@@ -34,3 +34,5 @@ Start with All genres or pick a genre. Draw one album edition from active local,
 
 ### Playback indicator in the MANTRA emblem
 Use the selected copper-knot logo. In the player, keep the knot and lettering stationary and place a miniature vinyl record at the center. Give its label a small off-center highlight so rotation is visible. Drive the animation from actual playback state: rotate while playing, freeze on pause or buffering, and rest on stop. Respect reduced-motion settings. Verify state transitions without touching the audio path.
+
+Preview 0.7 implements continuous native FLAC album playback for matching source formats. Windows listening verification and converted-track transitions remain open.

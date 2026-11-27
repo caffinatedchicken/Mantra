@@ -45,3 +45,16 @@ with tempfile.TemporaryDirectory() as temp:
             assert max(abs(at(i,0)-signal(2*i,1000)) for i in middle)<20
             assert max(abs(at(i,1)) for i in middle)<20
         print(f"PASS 192 -> 96 kHz, {frames} stereo input frames")
+
+    parts = []
+    expected = bytearray()
+    for i, (frames, rate) in enumerate([(73,96000),(11,96000),(3,96000),(121,96000),(19,44100)]):
+        raw = random.Random(i).randbytes(frames*6)
+        part = tmp/f"part{i}.flac"
+        subprocess.run(["ffmpeg","-v","error","-f","s24le","-ar",str(rate),"-ac","2",
+                        "-i","pipe:0",str(part)],input=raw,check=True)
+        parts.append(part)
+        if rate==96000:
+            expected.extend(raw)
+    assert subprocess.check_output([queue,parts[0],"3","album",*parts[1:]]) == expected
+    print("PASS contiguous album PCM across exact, partial and short blocks and stop at rate change")

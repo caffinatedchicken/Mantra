@@ -4,6 +4,12 @@
 enum { QUEUE_BLOCKS = 8 };
 typedef struct {
     drflac *decoder;
+    drflac *owned;
+    drflac *(*open_next)(void *, unsigned);
+    void *playlist;
+    unsigned track, block_track[QUEUE_BLOCKS];
+    drflac_uint64 track_frames;
+    int finished, incomplete;
     HalfRate rate;
     UINT32 frames;
     unsigned width;
@@ -14,12 +20,47 @@ typedef struct {
     UINT32 used[QUEUE_BLOCKS];
 } DecodeQueue;
 
+/* Fill even a partially occupied endpoint buffer from the next native FLAC.
+   Leave alignment padding exclusively to the end of the compatible run. */
+static unsigned read_album_frames(DecodeQueue *q, unsigned *last_track) {
+    unsigned count=0;
+    while (count<q->frames && !q->finished) {
+        drflac *current=q->owned ? q->owned : q->decoder;
+        unsigned got=(unsigned)drflac_read_pcm_frames_s32(current,q->frames-count,
+            q->scratch+(size_t)count*current->channels);
+        if (got) {
+            count+=got;
+            q->track_frames+=got;
+            *last_track=q->track;
+            continue;
+        }
+        if (current->totalPCMFrameCount && current->totalPCMFrameCount!=q->track_frames) {
+            q->incomplete=1;
+            q->finished=1;
+            break;
+        }
+        drflac *next=q->open_next ? q->open_next(q->playlist,q->track) : NULL;
+        if (!next || next->sampleRate!=current->sampleRate ||
+            next->bitsPerSample!=current->bitsPerSample || next->channels!=current->channels) {
+            if (next) drflac_close(next);
+            q->finished=1;
+            break;
+        }
+        if (q->owned) drflac_close(q->owned);
+        q->owned=next;
+        q->track++;
+        q->track_frames=0;
+    }
+    return count;
+}
+
 static DWORD WINAPI decode_ahead(void *argument) {
     DecodeQueue *q=argument;
     HANDLE waits[]={q->stop,q->free_slots};
     unsigned index=0, produced=0;
     while (WaitForMultipleObjects(2,waits,FALSE,INFINITE)==WAIT_OBJECT_0+1) {
-        unsigned count=q->rate.filter ? read_half_rate(&q->rate,q->decoder,q->frames,q->scratch) : (unsigned)drflac_read_pcm_frames_s32(q->decoder,q->frames,q->scratch);
+        q->block_track[index]=q->track;
+        unsigned count=q->rate.filter ? read_half_rate(&q->rate,q->decoder,q->frames,q->scratch) : read_album_frames(q,&q->block_track[index]);
         size_t sample_count=(size_t)count*q->decoder->channels;
         BYTE *block=q->blocks+index*q->block_size;
         pack_pcm(block,q->scratch,sample_count,q->width);

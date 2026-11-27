@@ -62,3 +62,5 @@ Run the localhost Windows 11 case first. During a controlled authorized transfer
 
 ### Preview 0.3 checks
 Run cc tests/formats.c -o /tmp/mantra-layouts and then /tmp/mantra-layouts on Linux to check the probe candidates. Run python3 tests/test_pcm.py for integer precision and queue checks. Use Rate-test on the actual output device to check all three tracks advance and the driver follows their rates.
+
+For preview 0.7 run python3 tests/test_pcm.py to compare decoded album PCM byte for byte. On Windows add the bundled Gapless-test folder, play track 01 and listen through track 02 for one steady six-second tone. Record any click or silence.

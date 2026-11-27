@@ -32,11 +32,22 @@ static int ReleaseSemaphore(HANDLE h,int n,void *old) {
     slot=(slot+1)%QUEUE_BLOCKS;
     return 1;
 }
+static char **following;
+static uint64_t total_frames;
+static drflac *next_file(void *ctx,unsigned index) {
+    if (!following[index]) return NULL;
+    drflac *next=drflac_open_file(following[index],NULL);
+    if (!next) exit(4);
+    if(next->sampleRate==q.decoder->sampleRate && next->bitsPerSample==q.decoder->bitsPerSample && next->channels==q.decoder->channels)
+        total_frames+=next->totalPCMFrameCount;
+    return next;
+}
 int main(int argc,char **argv){
-    if(argc!=3 && argc!=4)return 1;
+    if(argc<3)return 1;
     q.decoder=drflac_open_file(argv[1],NULL); if(!q.decoder)return 1;
     q.frames=73; q.width=atoi(argv[2]);
-    if(argc==4) {
+    if(argc>=4 && !strcmp(argv[3],"album")) {following=argv+4;q.open_next=next_file;}
+    else if(argc==4) {
         int error;
         q.rate.valid=q.width*8;
         q.rate.filter=speex_resampler_init(q.decoder->channels,192000,96000,10,&error);
@@ -48,9 +59,10 @@ int main(int argc,char **argv){
     if(!q.blocks||!q.scratch)return 1;
     memset(q.blocks,0x55,QUEUE_BLOCKS*q.block_size);
     decode_ahead(&q);
-    uint64_t frames=q.decoder->totalPCMFrameCount;
+    uint64_t frames=total_frames+q.decoder->totalPCMFrameCount;
     if(q.rate.filter){frames=(frames+1)/2;speex_resampler_destroy(q.rate.filter);}
     unsigned expected=(unsigned)((frames+q.frames-1)/q.frames)+1;
+    if(q.owned) drflac_close(q.owned);
     drflac_close(q.decoder);free(q.blocks);free(q.scratch);
-    return notifications!=expected || !primed || q.rate.failed;
+    return notifications!=expected || !primed || q.rate.failed || q.incomplete;
 }

@@ -18,7 +18,8 @@ static HBRUSH dark, panel;
 static HANDLE thread;
 static Playback job;
 static BOOL album_selection;
-static wchar_t selected[32768];
+static wchar_t selected[32768], playing_path[32768];
+static int album_start;
 static const wchar_t regpath[]=L"Software\\MANTRA\\Phase1\\Albums";
 
 static HWND control(const wchar_t *cls,const wchar_t *text,DWORD style,int id,int x,int y,int w,int h) {
@@ -30,6 +31,8 @@ static void status(const wchar_t *s){SetWindowTextW(signal,s);}
 static void halt(void) {
     if(thread){SetEvent(job.stop);WaitForSingleObject(thread,INFINITE);CloseHandle(thread);CloseHandle(job.stop);thread=NULL;}
     ShowWindow(retry_button,SW_HIDE);
+    for(unsigned i=0;i<job.following_count;i++)free(job.following[i]);
+    free(job.following);job.following=NULL;job.following_count=0;
     ++job.generation;
     SetWindowTextW(pause_button,L"Pause");
 }
@@ -78,12 +81,32 @@ static void list_devices(void) {
     SendMessageW(devices,CB_SETCURSEL,0,0);
     load_output_policy();
 }
+static void snapshot_album(void) {
+    if(!album_selection)return;
+    album_start=(int)SendMessageW(tracks,LB_GETCURSEL,0,0);
+    int total=(int)SendMessageW(tracks,LB_GETCOUNT,0,0);
+    const wchar_t *slash=wcsrchr(selected,L'\\');
+    if(album_start<0 || total<=album_start+1 || !slash)return;
+    size_t prefix=(size_t)(slash-selected)+1;
+    job.following=calloc((size_t)(total-album_start-1),sizeof(*job.following));
+    if(!job.following)return;
+    for(int i=album_start+1;i<total;i++){
+        LRESULT len=SendMessageW(tracks,LB_GETTEXTLEN,i,0);
+        if(len<0 || prefix+len>=32768)break;
+        wchar_t *path=calloc(prefix+(size_t)len+1,sizeof(wchar_t));
+        if(!path)break;
+        wmemcpy(path,selected,prefix);
+        SendMessageW(tracks,LB_GETTEXT,i,(LPARAM)(path+prefix));
+        job.following[job.following_count++]=path;
+    }
+}
 static void play(int convert) {
     halt();
     int i=(int)SendMessageW(devices,CB_GETCURSEL,0,0);
     if(i<0 || !selected[0]) {status(L"Choose an output device and a FLAC file first.");return;}
     const wchar_t *id=(const wchar_t*)SendMessageW(devices,CB_GETITEMDATA,i,0);
     if(!id || wcslen(id)>=1024){status(L"Cannot identify this device.");return;}
+    snapshot_album();wcscpy(playing_path,selected);
     wcscpy(job.device,id); wcscpy(job.file,selected);job.window=win;job.paused=0;job.convert=convert;
     job.always96=SendMessageW(always_button,BM_GETCHECK,0,0)==BST_CHECKED;
     SendMessageW(devices,CB_GETLBTEXT,i,(LPARAM)job.label);
@@ -218,8 +241,17 @@ static LRESULT CALLBACK wnd(HWND h,UINT msg,WPARAM wp,LPARAM lp){
     case WM_OFFER_96:
         if(wp==job.generation && wcscmp(selected,job.file)==0) ShowWindow(retry_button,SW_SHOW);
         return 0;
+    case WM_ALBUM_POSITION:
+        if(wp==job.generation && lp>0 && (unsigned)lp<=job.following_count){
+            const wchar_t *path=job.following[lp-1];
+            if(album_selection && wcscmp(playing_path,selected)==0){
+                SendMessageW(tracks,LB_SETCURSEL,album_start+lp,0);choose_track();
+            }
+            wcscpy(playing_path,path);SetWindowTextW(now,path);
+        }
+        return 0;
     case WM_TRACK_ENDED:
-        if(wp==job.generation && album_selection && wcscmp(selected,job.file)==0) {
+        if(wp==job.generation && album_selection && wcscmp(selected,playing_path)==0) {
             int t=(int)SendMessageW(tracks,LB_GETCURSEL,0,0);
             if(t>=0 && t+1<SendMessageW(tracks,LB_GETCOUNT,0,0)){
                 SendMessageW(tracks,LB_SETCURSEL,t+1,0);choose_track();play(0);
@@ -238,7 +270,7 @@ int WINAPI wWinMain(HINSTANCE instance,HINSTANCE previous,LPWSTR cmd,int show){
     c.hCursor=LoadCursorW(NULL,IDC_ARROW);c.hIcon=LoadIconW(instance,MAKEINTRESOURCEW(1));RegisterClassW(&c);
     DWORD style=WS_OVERLAPPED|WS_CAPTION|WS_SYSMENU|WS_MINIMIZEBOX;
     RECT r={0,0,705,570};AdjustWindowRect(&r,style,FALSE);
-    HWND h=CreateWindowW(c.lpszClassName,L"MANTRA   /   Local listening preview 0.6",style,CW_USEDEFAULT,CW_USEDEFAULT,r.right-r.left,r.bottom-r.top,NULL,NULL,instance,NULL);
+    HWND h=CreateWindowW(c.lpszClassName,L"MANTRA   /   Local listening preview 0.7",style,CW_USEDEFAULT,CW_USEDEFAULT,r.right-r.left,r.bottom-r.top,NULL,NULL,instance,NULL);
     if(!h){CoUninitialize();return 1;} ShowWindow(h,show);
     MSG m;while(GetMessageW(&m,NULL,0,0)>0){if(!IsDialogMessageW(h,&m)){TranslateMessage(&m);DispatchMessageW(&m);}}
     CoUninitialize();return 0;

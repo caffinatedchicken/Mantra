@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.7 · Continuous album playback
+
+Consecutive native FLAC tracks with the same sample rate, bit depth and channel count share an exclusive stream. Recorded silence is preserved. Hardware listening test pending.
+
 ## Phase 1 preview 0.6
 
 - Added a persistent per-output-device checkbox for all 192 kHz tracks, including after restart. Other rates keep native playback.

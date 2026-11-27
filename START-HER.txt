@@ -1,4 +1,4 @@
-MANTRA · Første Windows-test · 0.6
+MANTRA · Første Windows-test · 0.7
 
 1. Højreklik på ZIP-filen og vælg “Udpak alle”.
 2. Åbn MANTRA.exe i den udpakkede mappe.
@@ -20,3 +20,5 @@ afprøvet her. Du kan lade source.zip ligge; den er til udviklere.
 Test: Vælg “Add album folder...” og mappen Rate-test fra ZIP-filen. Vælg første spor og tryk Play. Tre stille toner afprøver skiftet 44,1 → 96 → 44,1 kHz. Lad sporene skifte selv. Signal Path kan vise 16-bit kilde og 24-bit output; de ekstra bit er nuller.
 
 Sæt ét flueben ved “Always play 192 kHz at 96 kHz” med DragonFly valgt. Det gælder alle 192 kHz-filer på denne enhed, også efter genstart. Fjern fluebenet for at vende tilbage til original samplerate ved næste start af et spor.
+
+Test sporskift: Tilføj mappen Gapless-test med “Add album folder...”. Vælg spor 01 og tryk Play én gang. Lyt efter én sammenhængende tone i seks sekunder, især midtvejs.

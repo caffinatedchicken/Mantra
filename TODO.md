@@ -6,3 +6,5 @@
 4. Close the gapless and callback timing tests before graduating Phase 1 or claiming verified bit-perfect output.
 5. After Phase 1 passes, connect two servers using small test collections. Confirm an original stream by content, measure temporary disk use under concurrent reads, and benchmark indexed browsing using 300,000 synthetic track rows. Record machine, cold/warm timings and peak memory.
 6. Defer optional modules, public packaging and external service credentials until their roadmap phase. Record a separate license and provenance decision for each shipped dependency.
+
+Verify preview 0.7 on the DragonFly with the supplied two-track fixture and a continuous album side. Measure transitions that reopen the device separately.

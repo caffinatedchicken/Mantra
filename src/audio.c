@@ -40,6 +40,12 @@ static WAVEFORMATEXTENSIBLE format_for(drflac *f, PcmLayout layout, unsigned rat
 
 #include "decode_queue.h"
 
+static drflac *open_following(void *context,unsigned index) {
+    Playback *p=context;
+    if(index>=p->following_count || WaitForSingleObject(p->stop,0)==WAIT_OBJECT_0)return NULL;
+    return drflac_open_file_w(p->following[index],NULL);
+}
+
 DWORD WINAPI play_audio(void *argument) {
     Playback *p = argument;
     drflac *f = NULL;
@@ -106,6 +112,7 @@ DWORD WINAPI play_audio(void *argument) {
     if (!event) {hr=HRESULT_FROM_WIN32(GetLastError());goto done;}
     CHECK(IAudioClient_SetEventHandle(client,event));
     CHECK(IAudioClient_GetService(client,&IID_IAudioRenderClient,(void**)&render));
+    queue.playlist=p; queue.open_next=open_following;
     queue.decoder=f; queue.frames=frames; queue.width=w.Format.wBitsPerSample/8;
     queue.stop=p->stop; queue.block_size=(size_t)frames*w.Format.nBlockAlign;
     queue.blocks=calloc(QUEUE_BLOCKS,queue.block_size);
@@ -132,7 +139,7 @@ DWORD WINAPI play_audio(void *argument) {
     if (ready!=WAIT_OBJECT_0+1) {stage=L"Waiting for decoded audio";hr=E_FAIL;goto done;}
     stage=L"Stream interrupted";
     HANDLE handles[]={p->stop,event};
-    drflac_uint64 played=0;
+    unsigned announced=0;
     for (;;) {
         if (WaitForSingleObject(p->stop,0)==WAIT_OBJECT_0) goto done;
         if (running) {
@@ -153,7 +160,7 @@ DWORD WINAPI play_audio(void *argument) {
         }
         unsigned got=queue.used[slot];
         if (!got) {
-            if (queue.rate.failed || (!convert && f->totalPCMFrameCount && played!=f->totalPCMFrameCount)) {stage=L"Incomplete FLAC";hr=E_FAIL;goto done;}
+            if (queue.rate.failed || queue.incomplete) {stage=L"Incomplete FLAC";hr=E_FAIL;goto done;}
             /* Let the last endpoint buffer drain before stopping. */
             WaitForSingleObject(p->stop,(DWORD)((1000ULL*frames+rate-1)/rate)+2);
             report(p,L"Finished. Exclusive output released.");
@@ -163,9 +170,12 @@ DWORD WINAPI play_audio(void *argument) {
         CHECK(IAudioRenderClient_GetBuffer(render,frames,&dst));
         memcpy(dst,queue.blocks+slot*queue.block_size,queue.block_size);
         CHECK(IAudioRenderClient_ReleaseBuffer(render,frames,0));
+        if(queue.block_track[slot]!=announced){
+            announced=queue.block_track[slot];
+            PostMessageW(p->window,WM_ALBUM_POSITION,p->generation,announced);
+        }
         slot=(slot+1)%QUEUE_BLOCKS;
         ReleaseSemaphore(queue.free_slots,1,NULL);
-        played+=got;
         if (!running) {
             CHECK(IAudioClient_Start(client));running=1;
             swprintf(message,1400,L"%ls\r\nDecoder: integer PCM | %ls\r\nDriver accepted: %u valid bits in %u-bit PCM / %u Hz / WASAPI Exclusive\r\n%ls | DAC internals: unverified",source,convert ? L"DSP: sample-rate conversion | 192000 -> 96000 Hz" : L"DSP: off | Resampling: off",w.Samples.wValidBitsPerSample,w.Format.wBitsPerSample,rate,p->label);
@@ -185,6 +195,7 @@ done:
     if (queue.rate.filter) speex_resampler_destroy(queue.rate.filter);
     free(queue.blocks); free(queue.scratch);
     if (event) CloseHandle(event);
+    if (queue.owned) drflac_close(queue.owned);
     if (f) drflac_close(f);
     if (com) CoUninitialize();
     if (FAILED(hr)) {
