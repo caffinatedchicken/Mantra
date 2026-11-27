@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.19 · Navidrome albums and FLAC playback
+
+Resolve tracks on selection, queue albums and stream original FLAC over authenticated HTTPS. Refresh an existing source once to register credentials.
+
 ## 0.18 · Library catalog and visible selections
 
 Red album selection, resolution-based playlist icons, and persistent Navidrome catalog import and refresh.

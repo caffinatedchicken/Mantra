@@ -62,3 +62,5 @@ Preview 0.16 adds remembered panel layouts, single-entry removal and local FLAC 
 0.17 adds local multi-album queueing and named playlists. The first Phase 2 experiment is an HTTPS album listing. Next steps include verifying the endpoint on Windows, stable source IDs, original-format streaming and unified indexing.
 
 0.18 adds persistent Navidrome album catalogs to Music folders. Remote tracks, queue integration and streaming remain planned.
+
+0.19 experimental Navidrome original FLAC playback, per-album browsing and queue integration. Hardware and live server validation are pending.

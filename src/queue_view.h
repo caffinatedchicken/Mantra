@@ -5,6 +5,7 @@ typedef struct {unsigned id;int row,medium;unsigned bits,rate;wchar_t path[32768
 static QueueInfo info;
 static HANDLE info_thread;
 static DWORD WINAPI read_queue_info(void *unused){
+    if(!wcsncmp(info.path,L"nav://",6))return 0;
     AlbumTags tags={0};
     drflac *f=drflac_open_file_with_metadata_w(info.path,album_tags,&tags,NULL);
     if(f){info.bits=f->bitsPerSample;info.rate=f->sampleRate;drflac_close(f);}

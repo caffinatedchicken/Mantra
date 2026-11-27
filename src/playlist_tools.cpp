@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "m3u_lines.h"
+#include "nav_ref.h"
+#include <deque>
 #include <algorithm>
 #include <filesystem>
 #include <fstream>
@@ -32,21 +34,42 @@ extern "C" void toggle_mark(HWND tree,HTREEITEM item){
     if(add)marked.push_back(item);else forget_mark(item);
     bold(tree,item,add);
 }
+extern bool nav_prepare(HTREEITEM album,std::wstring &key,std::string &id);
+extern int nav_paths(const std::wstring &key,const std::string &id,Paths &out);
+struct AlbumDrop{wstring key;std::string id;Paths files;};
+static std::deque<std::vector<AlbumDrop>> drops;
+extern "C" void cancel_drops(){drops.clear();}
+extern "C" int finish_drop(int (*append)(const wchar_t*)){
+    if(drops.empty())return 0;
+    for(auto &album:drops.front()){
+        if(album.key.empty())continue;
+        int ready=nav_paths(album.key,album.id,album.files);
+        if(!ready)return 0;
+        if(ready<0){drops.pop_front();return -1;}
+        album.key.clear();
+    }
+    auto group=std::move(drops.front());drops.pop_front();
+    for(auto &album:group)for(auto &p:album.files)if(!append(p.c_str()))return -1;
+    return 1;
+}
 extern "C" bool drop_albums(HWND tree,HTREEITEM item,int (*append)(const wchar_t*)){
     auto group=is_marked(item)?marked:std::vector<HTREEITEM>{item};
+    std::vector<AlbumDrop> plan;
     for(auto album:group){
+        plan.emplace_back();auto &entry=plan.back();
+        if(nav_prepare(album,entry.key,entry.id))continue;
         TVITEMW t{};t.mask=TVIF_PARAM;t.hItem=album;
         if(!TreeView_GetItem(tree,&t) || !t.lParam)return false;
         fs::path folder((const wchar_t*)t.lParam);
-        Paths paths;std::error_code ec;
+        auto &paths=entry.files;std::error_code ec;
         for(fs::directory_iterator it(folder,ec),end;!ec && it!=end;it.increment(ec)){
             auto p=it->path();
             if(!_wcsicmp(p.extension().c_str(),L".flac") && it->is_regular_file(ec))paths.push_back(p.native());
         }
         if(ec)return false;
         std::sort(paths.begin(),paths.end(),[](auto &a,auto &b){return CompareStringOrdinal(a.c_str(),-1,b.c_str(),-1,TRUE)==CSTR_LESS_THAN;});
-        for(auto &p:paths)if(!append(p.c_str()))return false;
     }
+    drops.push_back(std::move(plan));
     return true;
 }
 extern "C" bool write_m3u(const wchar_t *file,int count,const wchar_t* (*path)(int)){
@@ -70,6 +93,7 @@ extern "C" bool add_m3u(const wchar_t *file,int (*append)(const wchar_t*)){
         int len=MultiByteToWideChar(CP_UTF8,MB_ERR_INVALID_CHARS,line.data(),line.size(),nullptr,0);
         if(!len || len>=32768)return false;
         wstring w(len,0);MultiByteToWideChar(CP_UTF8,MB_ERR_INVALID_CHARS,line.data(),line.size(),w.data(),len);
+        NavRef ref;if(nav_ref(w,ref)){files.push_back(w);return true;}
         auto p=(fs::path(file).parent_path()/w).lexically_normal();
         if(w.find(L"://")!=w.npos || _wcsicmp(p.extension().c_str(),L".flac") || p.native().size()>=32768)return false;
         files.push_back(p.native());return true;

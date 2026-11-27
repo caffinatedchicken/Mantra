@@ -11,13 +11,17 @@
 #include <shlwapi.h>
 #include <xmllite.h>
 #include <atomic>
+#include <wincred.h>
+#include "nav_ref.h"
 #include <memory>
 #include <string>
 #include <vector>
 using std::wstring;
 using std::string;
 struct Query{
-    wstring url,user,password,status;
+    wstring url,user,password,status,key;
+    string album_id,song_id;
+    std::vector<wstring> songs;
     std::vector<NavAlbum> albums;
     std::set<string> ids;
     unsigned offset=0,rows=0;
@@ -27,12 +31,25 @@ struct Query{
     ~Query(){SecureZeroMemory(password.data(),password.size()*sizeof(wchar_t));}
 };
 struct Internet{
-    HINTERNET h;
+    HINTERNET h=nullptr;
     ~Internet(){if(h)WinHttpCloseHandle(h);}
 };
 static string utf8(const wstring &w){
     int n=WideCharToMultiByte(CP_UTF8,0,w.data(),w.size(),nullptr,0,nullptr,nullptr);
     string s(n,0);WideCharToMultiByte(CP_UTF8,0,w.data(),w.size(),s.data(),n,nullptr,nullptr);return s;
+}
+static string hex(const BYTE*,size_t);
+static bool store_login(const Query &q,const wstring &key){
+    wstring target=L"MANTRA/Navidrome/"+key;
+    CREDENTIALW c{};c.Type=CRED_TYPE_GENERIC;c.TargetName=target.data();c.UserName=(LPWSTR)q.user.c_str();
+    c.Comment=(LPWSTR)q.url.c_str();c.CredentialBlob=(BYTE*)q.password.data();c.CredentialBlobSize=q.password.size()*sizeof(wchar_t);
+    c.Persist=CRED_PERSIST_LOCAL_MACHINE;return CredWriteW(&c,0);
+}
+static bool load_login(Query &q){
+    PCREDENTIALW c=nullptr;
+    if(!nav_key(q.key) || !CredReadW((L"MANTRA/Navidrome/"+q.key).c_str(),CRED_TYPE_GENERIC,0,&c))return false;
+    q.url=c->Comment?c->Comment:L"";q.user=c->UserName?c->UserName:L"";
+    q.password.assign((wchar_t*)c->CredentialBlob,c->CredentialBlobSize/sizeof(wchar_t));CredFree(c);return true;
 }
 #include "nav_tree.inc"
 static string hex(const BYTE *p,size_t n){
@@ -51,7 +68,7 @@ static bool auth(Query &q,string &body){
         ok=CryptHashData(hash,(BYTE*)pass.data(),pass.size(),0) && CryptHashData(hash,(BYTE*)salt.data(),salt.size(),0)
             && CryptGetHashParam(hash,HP_HASHVAL,digest,&size,0);
         SecureZeroMemory(pass.data(),pass.size());
-        if(ok)body="v=1.16.1&c=MANTRA&type="+string(q.sync?"alphabeticalByName&size=200":"newest&size=50")+"&offset="+std::to_string(q.offset)+"&u="+encoded(utf8(q.user))+"&s="+salt+"&t="+hex(digest,size);
+        if(ok)body="v=1.16.1&c=MANTRA&u="+encoded(utf8(q.user))+"&s="+salt+"&t="+hex(digest,size);
     }
     if(hash)CryptDestroyHash(hash);CryptReleaseContext(provider,0);return ok;
 }
@@ -72,6 +89,16 @@ static bool parse(Query &q,const std::vector<BYTE> &bytes){
             const wchar_t *name=nullptr;r->GetLocalName(&name,nullptr);
             if(!name)continue;
             if(!wcscmp(name,L"subsonic-response"))root=attribute(r,L"status")==L"ok";
+            else if(root && !q.album_id.empty() && !wcscmp(name,L"album") && utf8(attribute(r,L"id"))==q.album_id)list=true;
+            else if(list && !q.album_id.empty() && !wcscmp(name,L"song")){
+                auto suffix=attribute(r,L"suffix"),mime=attribute(r,L"contentType"),title=attribute(r,L"title");
+                if(_wcsicmp(suffix.c_str(),L"flac") && _wcsicmp(mime.c_str(),L"audio/flac") && _wcsicmp(mime.c_str(),L"audio/x-flac"))continue;
+                auto id=utf8(attribute(r,L"id"));if(id.empty() || id.size()>2048)continue;
+                for(auto &c:title)if(c<32 || c==L'\\' || c==L'/')c=L' ';
+                auto encoded_id=hex((BYTE*)id.data(),id.size());
+                wchar_t num[24];swprintf(num,24,L"%04u · ",(unsigned)q.songs.size()+1);
+                q.songs.push_back(L"nav://"+q.key+L"/"+wide(encoded_id)+L"\\"+num+title.substr(0,512)+L".flac");
+            }
             else if(root && !wcscmp(name,L"albumList2"))list=true;
             else if(list && !wcscmp(name,L"album")){
                 auto title=attribute(r,L"name"),artist=attribute(r,L"artist");
@@ -84,33 +111,41 @@ static bool parse(Query &q,const std::vector<BYTE> &bytes){
     }
     stream->Release();return hr==S_FALSE && root && list;
 }
-static void fetch(Query &q){
+struct Request{Internet session,conn,req;};
+static bool open_request(Query &q,Request &r){
     URL_COMPONENTS u{};u.dwStructSize=sizeof(u);u.dwHostNameLength=u.dwUrlPathLength=u.dwExtraInfoLength=u.dwUserNameLength=u.dwPasswordLength=(DWORD)-1;
     if(!WinHttpCrackUrl(q.url.c_str(),0,0,&u) || u.nScheme!=INTERNET_SCHEME_HTTPS || !u.dwHostNameLength || u.dwExtraInfoLength || u.dwUserNameLength || u.dwPasswordLength){
-        q.status=L"Enter an HTTPS base URL with no username, query or fragment.";return;
+        q.status=L"Enter an HTTPS base URL with no username, query or fragment.";return false;
     }
     wstring host(u.lpszHostName,u.dwHostNameLength),path;
     if(u.dwUrlPathLength)path.assign(u.lpszUrlPath,u.dwUrlPathLength);
     while(!path.empty() && path.back()==L'/')path.pop_back();
-    path+=L"/rest/getAlbumList2.view";
+    path+=q.song_id.empty()?(q.album_id.empty()?L"/rest/getAlbumList2.view":L"/rest/getAlbum.view"):L"/rest/stream.view";
     string body;q.status=L"Could not prepare the secure request.";
-    if(!auth(q,body))return;
-    Internet session{WinHttpOpen(L"MANTRA/0.18",WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY,nullptr,nullptr,0)};
-    if(!session.h)return;
-    WinHttpSetTimeouts(session.h,5000,8000,8000,10000);
-    Internet conn{WinHttpConnect(session.h,host.c_str(),u.nPort,0)};if(!conn.h)return;
-    Internet req{WinHttpOpenRequest(conn.h,L"POST",path.c_str(),nullptr,nullptr,nullptr,WINHTTP_FLAG_SECURE)};
+    if(!auth(q,body))return false;
+    if(!q.song_id.empty())body+="&format=raw&id="+encoded(q.song_id);
+    else if(!q.album_id.empty())body+="&id="+encoded(q.album_id);
+    else body+="&type="+string(q.sync?"alphabeticalByName&size=200":"newest&size=50")+"&offset="+std::to_string(q.offset);
+    r.session.h=WinHttpOpen(L"MANTRA/0.19",WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY,nullptr,nullptr,0);
+    if(!r.session.h)return false;
+    WinHttpSetTimeouts(r.session.h,5000,8000,8000,10000);
+    r.conn.h=WinHttpConnect(r.session.h,host.c_str(),u.nPort,0);if(!r.conn.h)return false;
+    r.req.h=WinHttpOpenRequest(r.conn.h,L"POST",path.c_str(),nullptr,nullptr,nullptr,WINHTTP_FLAG_SECURE);
     DWORD redirects=WINHTTP_OPTION_REDIRECT_POLICY_NEVER;
-    if(!req.h || !WinHttpSetOption(req.h,WINHTTP_OPTION_REDIRECT_POLICY,&redirects,sizeof(redirects)))return;
+    if(!r.req.h || !WinHttpSetOption(r.req.h,WINHTTP_OPTION_REDIRECT_POLICY,&redirects,sizeof(redirects)))return false;
     q.status=L"Connection failed. Check the HTTPS address and certificate.";
-    if(!WinHttpSendRequest(req.h,L"Content-Type: application/x-www-form-urlencoded\r\n",(DWORD)-1,body.data(),body.size(),body.size(),0) || !WinHttpReceiveResponse(req.h,nullptr))return;
+    if(!WinHttpSendRequest(r.req.h,L"Content-Type: application/x-www-form-urlencoded\r\n",(DWORD)-1,body.data(),body.size(),body.size(),0) || !WinHttpReceiveResponse(r.req.h,nullptr))return false;
     DWORD code=0,size=sizeof(code);
-    if(!WinHttpQueryHeaders(req.h,WINHTTP_QUERY_STATUS_CODE|WINHTTP_QUERY_FLAG_NUMBER,nullptr,&code,&size,nullptr) || code!=200){
-        q.status=L"Server returned HTTP "+std::to_wstring(code)+L". Check the server base URL.";return;
+    if(!WinHttpQueryHeaders(r.req.h,WINHTTP_QUERY_STATUS_CODE|WINHTTP_QUERY_FLAG_NUMBER,nullptr,&code,&size,nullptr) || code!=200){
+        q.status=L"Server returned HTTP "+std::to_wstring(code)+L". Check the server base URL.";return false;
     }
+    return true;
+}
+static void fetch(Query &q){
+    Request r;if(!open_request(q,r))return;
     std::vector<BYTE> bytes;BYTE chunk[8192];DWORD n;
     q.status=L"Could not read the album list.";
-    do{if(!WinHttpReadData(req.h,chunk,sizeof(chunk),&n) || bytes.size()+n>1024*1024)return;
+    do{if(!WinHttpReadData(r.req.h,chunk,sizeof(chunk),&n) || bytes.size()+n>1024*1024)return;
        bytes.insert(bytes.end(),chunk,chunk+n);}while(n);
     q.ok=parse(q,bytes);
 }
@@ -124,9 +159,11 @@ static DWORD WINAPI worker(void *arg){
         q.offset+=q.rows;
     }while(!q.cancelled);
     if(q.ok)q.status=L"Albums: "+std::to_wstring(q.albums.size());
-    SecureZeroMemory(q.password.data(),q.password.size()*sizeof(wchar_t));q.done=true;
+    if(!q.sync)SecureZeroMemory(q.password.data(),q.password.size()*sizeof(wchar_t));
+    q.done=true;
     if(SUCCEEDED(hr))CoUninitialize();return 0;
 }
+#include "nav_tracks.inc"
 static wstring input(HWND h,int id){
     HWND edit=GetDlgItem(h,id);wstring s(GetWindowTextLengthW(edit)+1,0);
     s.resize(GetWindowTextW(edit,s.data(),s.size()));return s;

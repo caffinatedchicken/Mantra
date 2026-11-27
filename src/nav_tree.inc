@@ -4,6 +4,7 @@ struct Source{fs::path file;NavCatalog catalog;};
 static std::map<HTREEITEM,Source> sources;
 static std::map<HTREEITEM,std::pair<HTREEITEM,size_t>> ranges;
 static HWND library_tree;
+static std::map<HTREEITEM,std::pair<wstring,string>> leaves;
 static fs::path catalog_dir(){
     wchar_t home[MAX_PATH];
     if(FAILED(SHGetFolderPathW(nullptr,CSIDL_LOCAL_APPDATA,nullptr,0,home)))return {};
@@ -35,7 +36,10 @@ extern "C" bool nav_expand(HTREEITEM item){
         return true;
     }
     auto &list=root->second.catalog.albums;
-    for(size_t i=start;i<std::min(start+batch,list.size());i++)node(item,wide(list[i].title),false);
+    for(size_t i=start;i<std::min(start+batch,list.size());i++){
+        auto leaf=node(item,wide(list[i].title),false);
+        if(leaf)leaves[leaf]={root->second.file.stem().wstring(),list[i].id};
+    }
     return true;
 }
 static void mount(Source source){
@@ -52,6 +56,8 @@ extern "C" void nav_load(HWND tree){
     }
 }
 static void unmount(HTREEITEM h){
+    auto key=sources.at(h).file.stem().wstring();
+    for(auto it=leaves.begin();it!=leaves.end();)if(it->second.first==key)it=leaves.erase(it);else ++it;
     TreeView_DeleteItem(library_tree,h);
     for(auto it=ranges.begin();it!=ranges.end();){
         if(it->second.first==h)it=ranges.erase(it);else ++it;
@@ -61,6 +67,7 @@ static void unmount(HTREEITEM h){
 extern "C" bool nav_remove(HTREEITEM h){
     auto it=sources.find(h);if(it==sources.end())return false;
     std::error_code ec;fs::remove(it->second.file,ec);if(ec)return false;
+    CredDeleteW((L"MANTRA/Navidrome/"+it->second.file.stem().wstring()).c_str(),CRED_TYPE_GENERIC,0);
     unmount(h);return true;
 }
 static bool save_source(const Query &q){
@@ -77,5 +84,6 @@ static bool save_source(const Query &q){
     if(!f || size>64*1024*1024 || !MoveFileExW(temp.c_str(),file.c_str(),MOVEFILE_REPLACE_EXISTING|MOVEFILE_WRITE_THROUGH)){
         DeleteFileW(temp.c_str());return false;
     }
+    if(!store_login(q,file.stem().wstring()))return false;
     if(old)unmount(old);mount({file,std::move(c)});return true;
 }

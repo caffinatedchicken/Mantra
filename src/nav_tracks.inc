@@ -1,0 +1,88 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+using AlbumKey=std::pair<wstring,string>;
+static std::map<AlbumKey,std::shared_ptr<Query>> lookups;
+static HTREEITEM viewing;
+static std::vector<wstring> visible;
+static std::shared_ptr<Query> lookup(const AlbumKey &key){
+    auto found=lookups.find(key);if(found!=lookups.end())return found->second;
+    auto q=std::make_shared<Query>();q->key=key.first;q->album_id=key.second;
+    if(!load_login(*q)){q->status=L"Sign in under Sources > Navidrome > Add / refresh library once.";q->done=true;}
+    else{
+        auto arg=new std::shared_ptr<Query>(q);
+        HANDLE t=CreateThread(nullptr,0,worker,arg,0,nullptr);
+        if(t)CloseHandle(t);else{delete arg;q->status=L"Could not start album lookup.";q->done=true;}
+    }
+    lookups[key]=q;return q;
+}
+extern "C" void nav_view(HTREEITEM item){
+    visible.clear();viewing=item;
+    auto leaf=leaves.find(item);if(leaf==leaves.end())return;
+    auto it=lookups.find(leaf->second);
+    if(it!=lookups.end() && it->second->done && !it->second->ok)lookups.erase(it);
+    lookup(leaf->second);
+}
+extern "C" bool nav_poll(HWND list,HWND info){
+    auto it=leaves.find(viewing);if(it==leaves.end())return false;
+    auto q=lookup(it->second);
+    if(!q->done){SetWindowTextW(info,L"Loading FLAC tracks over HTTPS…");return false;}
+    viewing=nullptr;
+    if(!q->ok || q->songs.empty()){SetWindowTextW(info,q->ok?L"No original FLAC tracks in this album.":q->status.c_str());return false;}
+    visible=q->songs;
+    for(size_t i=0;i<visible.size();i++){
+        auto row=SendMessageW(list,LB_ADDSTRING,0,(LPARAM)(wcsrchr(visible[i].c_str(),L'\\')+1));
+        if(row>=0)SendMessageW(list,LB_SETITEMDATA,row,i+1);
+    }
+    SendMessageW(list,LB_SETCURSEL,0,0);SetWindowTextW(info,L"Navidrome · original FLAC over HTTPS");return true;
+}
+extern "C" const wchar_t *nav_row(HWND list,int row){
+    auto i=SendMessageW(list,LB_GETITEMDATA,row,0);
+    return i>0 && (size_t)i<=visible.size()?visible[i-1].c_str():nullptr;
+}
+bool nav_prepare(HTREEITEM album,wstring &key,string &id){
+    auto it=leaves.find(album);if(it==leaves.end())return false;
+    key=it->second.first;id=it->second.second;return true;
+}
+int nav_paths(const wstring &key,const string &id,std::vector<wstring> &paths){
+    auto q=lookup({key,id});if(!q->done)return 0;
+    if(!q->ok || q->songs.empty())return -1;
+    paths=q->songs;return 1;
+}
+#include "stream_window.h"
+struct Stream{
+    std::unique_ptr<Request> request;
+    Query query;
+    HANDLE stop;
+    StreamWindow window;
+    bool restart(){
+        if(WaitForSingleObject(stop,0)==WAIT_OBJECT_0)return false;
+        auto next=std::make_unique<Request>();
+        if(!open_request(query,*next))return false;
+        request=std::move(next);return true;
+    }
+    size_t receive(unsigned char *dst,size_t size){
+        DWORD got=0;
+        if(WaitForSingleObject(stop,0)==WAIT_OBJECT_0 ||
+           !WinHttpReadData(request->req.h,dst,(DWORD)size,&got))return 0;
+        return got;
+    }
+};
+extern "C" size_t nav_read(void *p,void *out,size_t n){
+    auto &s=*(Stream*)p;
+    return s.window.read(out,n,[&](auto dst,auto size){return s.receive(dst,size);});
+}
+extern "C" bool nav_seek(void *p,int offset,int origin){
+    auto &s=*(Stream*)p;
+    if(origin==2)return false;
+    int64_t pos=(origin==0?0:(int64_t)s.window.pos)+(int64_t)offset;
+    return pos>=0 && s.window.seek(pos,[&](auto dst,auto size){return s.receive(dst,size);},[&]{return s.restart();});
+}
+extern "C" void *nav_stream(const wchar_t *path,HANDLE stop){
+    NavRef ref;if(!nav_ref(path,ref))return nullptr;
+    auto s=std::make_unique<Stream>();s->stop=stop;s->query.key=ref.key;s->query.song_id=ref.id;
+    char signature[4];
+    if(!load_login(s->query) || !s->restart() || nav_read(s.get(),signature,4)!=4 ||
+       memcmp(signature,"fLaC",4) || !nav_seek(s.get(),0,0))return nullptr;
+    return s.release();
+}
+extern "C" size_t nav_pos(void *p){return ((Stream*)p)->window.pos;}
+extern "C" void nav_close(void *p){delete (Stream*)p;}

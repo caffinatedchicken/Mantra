@@ -30,6 +30,11 @@ extern bool drop_albums(HWND,HTREEITEM,int (*)(const wchar_t*));
 extern bool write_m3u(const wchar_t*,int,const wchar_t* (*)(int));
 extern bool add_m3u(const wchar_t*,int (*)(const wchar_t*));
 extern void navidrome(HWND);
+extern void nav_view(HTREEITEM);
+extern bool nav_poll(HWND,HWND);
+extern const wchar_t *nav_row(HWND,int);
+extern void cancel_drops(void);
+extern int finish_drop(int (*)(const wchar_t*));
 extern void nav_load(HWND);
 extern bool nav_expand(HTREEITEM);
 extern bool nav_remove(HTREEITEM);
@@ -146,6 +151,7 @@ static int snapshot_album(void) {
         int row=order_rows[i];
         wchar_t *path=NULL;
         if(queue_selected)path=_wcsdup(queue_path(row));
+        else if(nav_row(tracks,row) && listed)path=_wcsdup(nav_row(tracks,row));
         else if(!listed)path=_wcsdup(selected);
         else if(slash){
             wchar_t name[MAX_PATH];
@@ -193,8 +199,9 @@ static void open_file(void) {
 #include "album_tags.h"
 static HWND album_info;
 static void show_album_info(void) {
+    if(!wcsncmp(selected,L"nav://",6)){SetWindowTextW(album_info,L"Navidrome · original FLAC");return;}
     SetWindowTextW(album_info,L"");
-    if(!selected[0]){if(TreeView_GetSelection(albums) && !folder_path(TreeView_GetSelection(albums)))SetWindowTextW(album_info,L"Navidrome album catalog · streaming is planned");return;}
+    if(!selected[0]){if(TreeView_GetSelection(albums) && !folder_path(TreeView_GetSelection(albums)))SetWindowTextW(album_info,L"Navidrome · select an album to see its FLAC tracks");return;}
     AlbumTags tags={0};
     drflac *f=drflac_open_file_with_metadata_w(selected,album_tags,&tags,NULL);
     if(!f)return;
@@ -211,6 +218,7 @@ static void load_tracks(void) {
     EnableWindow(remove_button,item && !TreeView_GetParent(albums,item));
     SendMessageW(tracks,LB_RESETCONTENT,0,0);
     selected[0]=0;album_selection=FALSE;
+    nav_view(item);
     if(!folder)return;
     wchar_t *pattern=folder_join(folder,L"*.flac");
     if(!pattern)return;
@@ -227,7 +235,8 @@ static void choose_track(void) {
     ShowWindow(retry_button,SW_HIDE);
     const wchar_t *folder=folder_path(TreeView_GetSelection(albums));
     int t=(int)SendMessageW(tracks,LB_GETCURSEL,0,0);
-    if(!folder || t<0)return;
+    if(!folder){const wchar_t *song=t>=0?nav_row(tracks,t):NULL;if(song){wcscpy(selected,song);album_selection=TRUE;}return;}
+    if(t<0)return;
     wchar_t name[MAX_PATH];
     SendMessageW(tracks,LB_GETTEXT,t,(LPARAM)name);
     wchar_t *path=folder_join(folder,name);
@@ -449,7 +458,8 @@ static void drop_flac_files(HWND host,HDROP drop){
 }
 static void enqueue_rows(int first,int end){
     const wchar_t *folder=folder_path(TreeView_GetSelection(albums));
-    if(!folder || first<0)return;
+    if(first<0)return;
+    if(!folder){for(int i=first;i<end;i++){const wchar_t *song=nav_row(tracks,i);if(song)append_path(song);}save_playlist();return;}
     for(int i=first;i<end;i++){
         wchar_t name[MAX_PATH];
         if(SendMessageW(tracks,LB_GETTEXT,i,(LPARAM)name)==LB_ERR)break;
@@ -658,7 +668,14 @@ static LRESULT CALLBACK wnd(HWND h,UINT msg,WPARAM wp,LPARAM lp){
         HDC dc=(HDC)wp;BOOL box=msg==WM_CTLCOLORLISTBOX;
         SetTextColor(dc,RGB(244,225,202));SetBkColor(dc,box?RGB(47,43,40):RGB(27,25,24));return (LRESULT)(box?panel:dark);}
     case WM_ERASEBKGND:{RECT r;GetClientRect(h,&r);FillRect((HDC)wp,&r,dark);return 1;}
-    case WM_TIMER:refresh_position();refresh_queue_info();return 0;
+    case WM_TIMER:{
+        if(nav_poll(tracks,album_info) && !queue_selected)choose_track();
+        int before=(int)SendMessageW(playlist,LB_GETCOUNT,0,0);
+        int result=finish_drop(append_path);
+        if(result>0)save_playlist();
+        if(result<0){while(SendMessageW(playlist,LB_GETCOUNT,0,0)>before)delete_queue_entry(before);status(L"Album drop failed. Check Navidrome login and FLAC availability.");}
+        refresh_position();refresh_queue_info();return 0;
+    }
     case WM_HSCROLL:
         if((HWND)lp==seek_bar && LOWORD(wp)!=TB_ENDTRACK)
             seek_current((unsigned)SendMessageW(seek_bar,TBM_GETPOS,0,0));
@@ -759,6 +776,7 @@ static LRESULT CALLBACK wnd(HWND h,UINT msg,WPARAM wp,LPARAM lp){
                 if(HIWORD(wp)==LBN_DBLCLK)play(0);
             }break;
         case CLEAR_LIST:
+            cancel_drops();
             if(queue_playing){halt();status(L"Playlist stopped.");}
             if(queue_selected){queue_selected=FALSE;selected[0]=0;choose_track();}
             free_playlist();save_playlist();break;
@@ -801,7 +819,7 @@ int WINAPI wWinMain(HINSTANCE instance,HINSTANCE previous,LPWSTR cmd,int show){
     c.hCursor=LoadCursorW(NULL,IDC_ARROW);c.hIcon=LoadIconW(instance,MAKEINTRESOURCEW(1));RegisterClassW(&c);
     DWORD style=WS_OVERLAPPEDWINDOW;
     RECT r={0,0,1000,660};AdjustWindowRect(&r,style,FALSE);
-    HWND h=CreateWindowW(c.lpszClassName,L"MANTRA   /   Local listening preview 0.18",style,CW_USEDEFAULT,CW_USEDEFAULT,r.right-r.left,r.bottom-r.top,NULL,NULL,instance,NULL);
+    HWND h=CreateWindowW(c.lpszClassName,L"MANTRA   /   Local listening preview 0.19",style,CW_USEDEFAULT,CW_USEDEFAULT,r.right-r.left,r.bottom-r.top,NULL,NULL,instance,NULL);
     if(!h){CoUninitialize();return 1;} ShowWindow(h,show);restore_layout();
     MSG m;while(GetMessageW(&m,NULL,0,0)>0){if(!(roulette_window && IsDialogMessageW(roulette_window,&m)) && !(floats[0] && IsDialogMessageW(floats[0],&m)) && !(floats[1] && IsDialogMessageW(floats[1],&m)) && !IsDialogMessageW(h,&m)){TranslateMessage(&m);DispatchMessageW(&m);}}
     CoUninitialize();return 0;

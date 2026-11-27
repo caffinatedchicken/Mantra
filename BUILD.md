@@ -90,3 +90,5 @@ For 0.16 compile and run tests/source_hint.c, tests/playlist.c and tests/layout.
 For 0.17 run c++ -std=c++17 tests/m3u.cpp -o /tmp/test-m3u and /tmp/test-m3u. Build using the existing Zig toolchain. Windows smoke tests include Ctrl-dragging three albums across detached panels, saving and re-adding an M3U8, and logging in to a Navidrome HTTPS server with a trusted certificate.
 
 0.18: compile and run tests/nav_catalog.cpp with a C++17 compiler. Covers snapshot round-trip with Unicode, quotes, identical titles with distinct IDs, empty catalogs and incomplete input. Real Windows catalog sync needs server validation.
+
+For 0.19 run c++ -std=c++17 tests/nav_stream.cpp -o /tmp/nav-stream and /tmp/nav-stream path/to/24bit.flac. The test decodes a short-read transport and the file independently, comparing PCM including after a backward seek. Test authenticated playback, album selection, mixed playlists and credential persistence on Windows.

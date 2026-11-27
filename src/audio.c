@@ -39,6 +39,14 @@ static WAVEFORMATEXTENSIBLE format_for(drflac *f, PcmLayout layout, unsigned rat
     return w;
 }
 
+#include <stdbool.h>
+extern void *nav_stream(const wchar_t*,HANDLE);
+extern size_t nav_read(void*,void*,size_t);
+extern bool nav_seek(void*,int,int);
+extern size_t nav_pos(void*);
+extern void nav_close(void*);
+static drflac_bool32 stream_seek(void *p,int off,drflac_seek_origin origin){return nav_seek(p,off,origin);}
+static drflac_bool32 stream_tell(void *p,drflac_int64 *pos){*pos=nav_pos(p);return DRFLAC_TRUE;}
 #include "decode_queue.h"
 
 static int read_tuning(void *context){
@@ -50,6 +58,7 @@ static drflac *open_following(void *context,unsigned index) {
     Playback *p=context;
     index+=p->base_index+1;
     if(index>=p->following_count || WaitForSingleObject(p->stop,0)==WAIT_OBJECT_0)return NULL;
+    if(!wcsncmp(p->following[index],L"nav://",6))return NULL;
     return drflac_open_file_w(p->following[index],NULL);
 }
 
@@ -64,7 +73,7 @@ static void progress(Playback *p,unsigned track,unsigned rate,ULONGLONG frame,UL
 
 DWORD WINAPI play_audio(void *argument) {
     Playback *p = argument;
-    drflac *f = NULL;
+    drflac *f = NULL;void *remote=NULL;
     IMMDeviceEnumerator *devices = NULL;
     IMMDevice *device = NULL;
     IAudioClient *client = NULL;
@@ -79,7 +88,11 @@ DWORD WINAPI play_audio(void *argument) {
     HRESULT hr = CoInitializeEx(NULL,COINIT_MULTITHREADED);
     int com = SUCCEEDED(hr), running = 0;
     if (!com) goto done;
-    f = drflac_open_file_w(p->file,NULL);
+    if(!wcsncmp(p->file,L"nav://",6)){
+        stage=L"Open original Navidrome FLAC (check HTTPS login)";
+        remote=nav_stream(p->file,p->stop);
+        if(remote)f=drflac_open(nav_read,stream_seek,stream_tell,remote,NULL);
+    }else f=drflac_open_file_w(p->file,NULL);
     if (!f) { hr=E_FAIL; goto done; }
     swprintf(source,128,L"FLAC %u-bit / %u Hz / %u ch",f->bitsPerSample,f->sampleRate,f->channels);
     if (f->channels > 2 || (f->bitsPerSample != 16 && f->bitsPerSample != 24 && f->bitsPerSample != 32)) {
@@ -233,6 +246,7 @@ done:
     if (event) CloseHandle(event);
     if (queue.owned) drflac_close(queue.owned);
     if (f) drflac_close(f);
+    nav_close(remote);
     if (com) CoUninitialize();
     if (FAILED(hr)) {
         swprintf(message,1400,L"%ls\r\n%ls (0x%08lX).\r\nPlayback stopped. No shared output or resampling fallback.",source,stage,(unsigned long)hr);

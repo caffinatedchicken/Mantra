@@ -1,4 +1,4 @@
-MANTRA · Første Windows-test · 0.18
+MANTRA · Første Windows-test · 0.19
 
 1. Højreklik på ZIP-filen og vælg “Udpak alle”.
 2. Åbn MANTRA.exe i den udpakkede mappe.
@@ -48,3 +48,5 @@ Album Roulette: Åbn knappen øverst, og vælg All genres eller en genre. Draw a
 0.17: Klik på et album, hold Ctrl og klik på flere. Træk et markeret albumnavn over i playlisten. Playlist > Save playlist as gemmer din liste. Add saved playlist føjer den til køen. Sources > Navidrome (HTTPS) viser op til 50 nye albummer. Brug serverens HTTPS-adresse og skriv dit login i programmet. Denne prøve henter kun albumoplysninger.
 
 0.18: Markering er rød. Sølvskive betyder op til 16 bit, mørk plade over 16 bit. Sources > Navidrome > Add / refresh library henter albumkataloget. Luk dialogen og fold Navidrome ud i Music folders. Du kan bladre i albumnavnene. Streaming kommer senere.
+
+0.19: Efter opdateringen skal du én gang vælge Sources > Navidrome (HTTPS) > Add / refresh library med samme serveradresse og bruger. Login gemmes i Windows Legitimationsstyring. Fold gruppen 1–250 ud, klik på et albumnavn, og dobbeltklik på en FLAC i Tracks. Træk et nummer eller album til Playlist. Der kan være en kort pause ved skift mellem fjernnumre.
