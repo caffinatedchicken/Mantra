@@ -16,6 +16,7 @@
 #define DR_FLAC_NO_SIMD
 #include "../third_party/dr_flac.h"
 
+void visual_pcm(const BYTE*,unsigned,unsigned,unsigned,unsigned);
 static void report(Playback *p, const wchar_t *message) {
     Notice *n = calloc(1,sizeof(*n));
     if (!n) return;
@@ -210,6 +211,7 @@ DWORD WINAPI play_audio(void *argument) {
         CHECK(IAudioRenderClient_GetBuffer(render,frames,&dst));
         memcpy(dst,queue.blocks+slot*queue.block_size,queue.block_size);
         CHECK(IAudioRenderClient_ReleaseBuffer(render,frames,0));
+        visual_pcm(queue.blocks+slot*queue.block_size,got,f->channels,queue.width,rate);
         if(queue.block_track[slot]!=announced){
             announced=queue.block_track[slot];
             PostMessageW(p->window,WM_ALBUM_POSITION,p->generation,p->base_index+announced);

@@ -1,4 +1,4 @@
-MANTRA · Første Windows-test · 0.21
+MANTRA · Første Windows-test · 0.22
 
 1. Højreklik på ZIP-filen og vælg “Udpak alle”.
 2. Åbn MANTRA.exe i den udpakkede mappe.
@@ -56,3 +56,5 @@ Album Roulette: Åbn knappen øverst, og vælg All genres eller en genre. Draw a
 Valget 440/432 Hz gemmes straks og bruges ved næste start.
 
 0.21: Fold Navidrome ud i Music folders for én lang albumliste. Skriv kunstner eller album i søgefeltet over listen. Slet teksten for at se hele kataloget igen.
+
+0.22: Udpak hele ZIP-filen. Start et nummer og vælg Windows > Psychedelic Mode. Next skifter preset, Rotate skifter automatisk, og et dobbeltklik på billedet skifter fuldskærm. Album Roulette bruger både lokale og gemte Navidrome-albummer. All genres virker straks. Brug Add / refresh library én gang for at hente serverens genrer.

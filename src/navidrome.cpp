@@ -25,7 +25,7 @@ static std::mutex quality_lock;
 static std::map<std::pair<wstring,string>,NavQuality> hints,probed;
 struct Query{
     wstring url,user,password,status,key;
-    string album_id,song_id;
+    string album_id,song_id,cover_id;
     std::vector<wstring> songs;
     std::vector<NavQuality> qualities;
     std::vector<NavAlbum> albums;
@@ -95,7 +95,7 @@ static bool parse(Query &q,const std::vector<BYTE> &bytes){
             const wchar_t *name=nullptr;r->GetLocalName(&name,nullptr);
             if(!name)continue;
             if(!wcscmp(name,L"subsonic-response"))root=attribute(r,L"status")==L"ok";
-            else if(root && !q.album_id.empty() && !wcscmp(name,L"album") && utf8(attribute(r,L"id"))==q.album_id)list=true;
+            else if(root && !q.album_id.empty() && !wcscmp(name,L"album") && utf8(attribute(r,L"id"))==q.album_id){list=true;q.cover_id=utf8(attribute(r,L"coverArt"));}
             else if(list && !q.album_id.empty() && !wcscmp(name,L"song")){
                 auto suffix=attribute(r,L"suffix"),mime=attribute(r,L"contentType"),title=attribute(r,L"title");
                 if(_wcsicmp(suffix.c_str(),L"flac") && _wcsicmp(mime.c_str(),L"audio/flac") && _wcsicmp(mime.c_str(),L"audio/x-flac"))continue;
@@ -120,7 +120,7 @@ static bool parse(Query &q,const std::vector<BYTE> &bytes){
                 auto title=attribute(r,L"name"),artist=attribute(r,L"artist");
                 auto id=utf8(attribute(r,L"id"));++q.rows;
                 if(!id.empty() && q.ids.insert(id).second)
-                    q.albums.push_back({id,utf8(artist.empty()?title:artist+L" — "+title)});
+                    q.albums.push_back({id,utf8(artist.empty()?title:artist+L" — "+title),utf8(attribute(r,L"genre"))});
             }else if(!wcscmp(name,L"error"))q.status=L"Server rejected the request. Check your login and Subsonic API access.";
         }
         r->Release();
@@ -136,10 +136,11 @@ static bool open_request(Query &q,Request &r){
     wstring host(u.lpszHostName,u.dwHostNameLength),path;
     if(u.dwUrlPathLength)path.assign(u.lpszUrlPath,u.dwUrlPathLength);
     while(!path.empty() && path.back()==L'/')path.pop_back();
-    path+=q.song_id.empty()?(q.album_id.empty()?L"/rest/getAlbumList2.view":L"/rest/getAlbum.view"):L"/rest/stream.view";
+    path+=!q.cover_id.empty()?L"/rest/getCoverArt.view":q.song_id.empty()?(q.album_id.empty()?L"/rest/getAlbumList2.view":L"/rest/getAlbum.view"):L"/rest/stream.view";
     string body;q.status=L"Could not prepare the secure request.";
     if(!auth(q,body))return false;
-    if(!q.song_id.empty())body+="&format=raw&id="+encoded(q.song_id);
+    if(!q.cover_id.empty())body+="&size=256&id="+encoded(q.cover_id);
+    else if(!q.song_id.empty())body+="&format=raw&id="+encoded(q.song_id);
     else if(!q.album_id.empty())body+="&id="+encoded(q.album_id);
     else body+="&type="+string(q.sync?"alphabeticalByName&size=200":"newest&size=50")+"&offset="+std::to_string(q.offset);
     r.session.h=WinHttpOpen(L"MANTRA/0.20",WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY,nullptr,nullptr,0);
@@ -164,6 +165,22 @@ static void fetch(Query &q){
     do{if(!WinHttpReadData(r.req.h,chunk,sizeof(chunk),&n) || bytes.size()+n>1024*1024)return;
        bytes.insert(bytes.end(),chunk,chunk+n);}while(n);
     q.ok=parse(q,bytes);
+}
+HBITMAP cover_bytes(const BYTE*,unsigned);
+extern "C" HBITMAP nav_cover(const wchar_t *key,const char *id){
+    HRESULT com=CoInitializeEx(nullptr,COINIT_MULTITHREADED);
+    Query q;q.key=key;q.album_id=id;
+    if(load_login(q))fetch(q);
+    HBITMAP image=nullptr;Request r;
+    if(q.ok && !q.cover_id.empty() && open_request(q,r)){
+        std::vector<BYTE> bytes;BYTE piece[8192];DWORD got=0;
+        while(WinHttpReadData(r.req.h,piece,sizeof(piece),&got)){
+            if(!got){if(!bytes.empty())image=cover_bytes(bytes.data(),(unsigned)bytes.size());break;}
+            if(bytes.size()+got>2*1024*1024)break;
+            bytes.insert(bytes.end(),piece,piece+got);
+        }
+    }
+    if(SUCCEEDED(com))CoUninitialize();return image;
 }
 static DWORD WINAPI worker(void *arg){
     std::unique_ptr<std::shared_ptr<Query>> owner((std::shared_ptr<Query>*)arg);

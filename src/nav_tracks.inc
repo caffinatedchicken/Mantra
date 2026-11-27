@@ -89,3 +89,20 @@ extern "C" void *nav_stream(const wchar_t *path,HANDLE stop){
 }
 extern "C" size_t nav_pos(void *p){return ((Stream*)p)->window.pos;}
 extern "C" void nav_close(void *p){delete (Stream*)p;}
+
+#include "roulette.h"
+extern "C" int nav_roulette_catalog(Roulette *r){
+    for(auto &[h,s]:sources){
+        auto key=s.file.stem().wstring(),label=L"Navidrome · "+wide(s.catalog.url);
+        for(auto &a:s.catalog.albums)
+            if(!roulette_remote(r,key.c_str(),a.id.c_str(),a.title.c_str(),label.c_str(),a.genre.c_str()))return 0;
+    }
+    return 1;
+}
+extern "C" int nav_roulette_songs(const wchar_t *key,const char *id,int (*append)(const wchar_t*)){
+    auto q=lookup({key,id});
+    if(!q->done)return 0;
+    if(!q->ok || q->songs.empty())return -1;
+    for(auto &s:q->songs)if(!append(s.c_str()))return -1;
+    return 1;
+}

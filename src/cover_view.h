@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 HBITMAP load_cover(const wchar_t *,uint64_t,unsigned);
+HBITMAP nav_cover(const wchar_t *,const char *);
 typedef struct {LONG refs;Roulette *r;int index;HBITMAP bitmap;} CoverRequest;
 static CoverRequest *request;
 static HANDLE cover_thread;
@@ -14,7 +15,8 @@ static DWORD WINAPI cover_worker(void *ctx){
     CoverRequest *c=ctx;
     uint64_t offset;unsigned bytes;
     const wchar_t *sample=roulette_art(c->r,c->index,&offset,&bytes);
-    c->bitmap=load_cover(sample,offset,bytes);release_cover(c);return 0;
+    const wchar_t *server=roulette_server(c->r,c->index);
+    c->bitmap=*server?nav_cover(server,roulette_album_id(c->r,c->index)):load_cover(sample,offset,bytes);release_cover(c);return 0;
 }
 static void reset_cover(HWND d){
     KillTimer(d,2);

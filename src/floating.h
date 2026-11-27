@@ -153,6 +153,7 @@ static void init_window_menu(void){
     AppendMenuW(window_menu,MF_STRING,FLOAT_LIBRARY,L"Float albums / artists");
     AppendMenuW(window_menu,MF_STRING,FLOAT_QUEUE,L"Float playlist");
     AppendMenuW(window_menu,MF_SEPARATOR,0,NULL);
+    AppendMenuW(window_menu,MF_STRING,VISUALIZER,L"Psychedelic Mode…");
     AppendMenuW(window_menu,MF_STRING,ROULETTE,L"Album Roulette…");
     HMENU lists=CreatePopupMenu();
     AppendMenuW(lists,MF_STRING,SAVE_NAMED,L"Save playlist as…");

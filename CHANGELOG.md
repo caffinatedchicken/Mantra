@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.22 · Unified Roulette and Psychedelic Mode
+
+Draw local and remote albums together, fetch server covers and play or queue remote FLAC. Added an independent WebGL visualization window with four bundled Geiss presets.
+
 ## 0.21 · Flat Navidrome catalog and search
 
 Browse all albums directly under the server and filter by artist or album in the docked or floating library.

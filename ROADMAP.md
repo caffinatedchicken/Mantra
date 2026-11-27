@@ -68,3 +68,5 @@ Preview 0.16 adds remembered panel layouts, single-entry removal and local FLAC 
 0.20 adds remote track resolution before playback and restores Navidrome settings for configured sources.
 
 0.21 adds continuous Navidrome album browsing and artist/album search across mounted catalogs.
+
+0.22 ships the first Psychedelic Mode with four converted MilkDrop presets, and local plus Navidrome Album Roulette. Custom preset import, favorites and configurable 4K output remain planned.

@@ -32,3 +32,5 @@ BEGIN
     LTEXT "Add / refresh saves login in Windows Credential Manager for streaming.", 2105, 8, 94, 271, 22
     LISTBOX 2106, 8, 115, 271, 84, 0x50a10001
 END
+
+2400 RCDATA "build/visualizer.html"

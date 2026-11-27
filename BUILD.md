@@ -98,3 +98,5 @@ For 0.19 run c++ -std=c++17 tests/nav_stream.cpp -o /tmp/nav-stream and /tmp/nav
 Compile and run tests/saved_tuning.c for simulated registry restart and default-value checks.
 
 0.21: compile and run tests/nav_search.cpp with a C++17 compiler for whitespace, multiple terms, empty queries and matches across the former group boundaries. Verify the native tree in docked and floating layouts on Windows.
+
+0.22 builds from the vendored Butterchurn assets and SDK header using Python 3 and the existing Zig toolchain. Distribute build/WebView2Loader.dll beside MANTRA.exe. Test tests/visual_feed.c and tests/roulette_remote.cpp (link roulette.cpp and the dr_flac object; pass the three-folder album fixture). Run tests/visual_smoke.py with Playwright, Pillow and CHROMIUM pointing to a WebGL-capable Chromium. On Windows check the optional WebView2 window, fullscreen, monitors and audio continuity.

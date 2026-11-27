@@ -1,0 +1,41 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval' 'self'; style-src 'unsafe-inline'; img-src data:">
+<title>MANTRA · Psychedelic Mode</title>
+<style>
+*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#100e10;color:#f5e5d3;font:15px 'Segoe UI',sans-serif}canvas{display:block;width:100%;height:100%}
+nav{position:absolute;bottom:14px;left:14px;right:14px;display:flex;align-items:center;gap:8px;padding:8px;background:#161316df;border:1px solid #6e5147;border-radius:5px;transition:opacity .35s}body.quiet nav:not(:focus-within){opacity:0}nav:hover{opacity:1!important}button,select{font:inherit;color:inherit;background:#352a2b;border:1px solid #856253;border-radius:3px;padding:5px}select{max-width:55%}label{white-space:nowrap}output{position:absolute;inset:40% 10% auto;text-align:center}
+</style>
+<canvas></canvas><output></output><nav aria-label="Visualizer controls"><select aria-label="MilkDrop preset"></select><button id="next">Next</button><label><input id="auto" type="checkbox" checked> Rotate</label><button id="full">Fullscreen</button></nav>
+<script src="butterchurn.min.js"></script><script src="presets.js"></script><script>
+const canvas=document.querySelector('canvas'),select=document.querySelector('select'),error=document.querySelector('output');
+const names=Object.keys(presets),mix=new Uint8Array(1024),left=mix.slice(),right=mix.slice();
+for(const name of names)select.add(new Option(name,name));
+let visualizer,expiry=0,active=0,last=0,start=0;
+function silence(){mix.fill(128);left.fill(128);right.fill(128)}
+silence();
+function audioFrame(encoded){
+ const samples=atob(encoded);if(samples.length!==2048)return;
+ for(let i=0;i<1024;i++){left[i]=samples.charCodeAt(i*2);right[i]=samples.charCodeAt(i*2+1);mix[i]=(left[i]+right[i])>>1}
+ expiry=performance.now()+200;
+}
+function bounds(){const scale=Math.min(1,1920/innerWidth,1080/innerHeight);return {width:Math.max(2,Math.round(innerWidth*scale)),height:Math.max(2,Math.round(innerHeight*scale))}}
+function choose(index,blend){active=index;select.selectedIndex=index;visualizer.loadPreset(presets[names[index]],blend);start=performance.now()}
+function next(){choose((active+1+Math.floor(Math.random()*(names.length-1)))%names.length,1.5)}
+function fullscreen(){if(window.chrome?.webview)window.chrome.webview.postMessage('fullscreen');else if(document.fullscreenElement)document.exitFullscreen();else document.documentElement.requestFullscreen()}
+document.querySelector('#full').onclick=fullscreen;canvas.ondblclick=fullscreen;
+onkeydown=e=>{if(e.key==='F11'||(e.key==='Escape' && window.chrome?.webview)){e.preventDefault();if(e.key==='Escape')window.chrome.webview.postMessage('exit-fullscreen');else fullscreen()}};
+let hide;onpointermove=()=>{document.body.classList.remove('quiet');clearTimeout(hide);hide=setTimeout(()=>document.body.classList.add('quiet'),3000)};
+try{
+ const size=bounds();canvas.width=size.width;canvas.height=size.height;
+ visualizer=(butterchurn.default||butterchurn).createVisualizer(null,canvas,size);choose(0,0);
+ select.onchange=()=>choose(select.selectedIndex,1);document.querySelector('#next').onclick=next;
+ onresize=()=>{const s=bounds();visualizer.setRendererSize(s.width,s.height)};
+ window.chrome?.webview?.addEventListener('message',e=>audioFrame(e.data));
+ function frame(t){
+  if(t-last>=1000/31){last=t;if(expiry && t>expiry){silence();expiry=0}if(document.querySelector('#auto').checked && t-start>30000)next();
+   visualizer.render({audioLevels:{timeByteArray:mix,timeByteArrayL:left,timeByteArrayR:right}})}
+  requestAnimationFrame(frame)
+ }
+ requestAnimationFrame(frame);onpointermove()
+}catch(e){error.textContent='Visualizer could not start. WebGL 2 and a graphics driver are required. '+e.message}
+</script></html>

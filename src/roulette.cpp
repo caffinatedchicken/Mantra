@@ -13,7 +13,7 @@
 #include <windows.h>
 #endif
 namespace fs=std::filesystem;
-struct Edition {std::wstring path,sample;uint64_t offset=0;unsigned bytes=0;std::string title;std::vector<int> genres;};
+struct Edition {std::wstring path,sample,server;uint64_t offset=0;unsigned bytes=0;std::string title,id;std::vector<int> genres;};
 struct Roulette {
     std::atomic<unsigned> refs{1};
     std::atomic<bool> cancelled{false};
@@ -54,6 +54,14 @@ static void add_genres(Roulette &r,Edition &e,std::string values){
         start=end+1;
     }
 }
+int roulette_remote(Roulette *r,const wchar_t *key,const char *id,const char *title,const wchar_t *label,const char *genre){
+    try{
+        Edition e;e.server=key;e.id=id;e.title=title;e.path=label;add_genres(*r,e,genre);
+        r->albums.push_back(std::move(e));return 1;
+    }catch(...){return 0;}
+}
+const wchar_t *roulette_server(const Roulette *r,int i){return r->albums[i].server.c_str();}
+const char *roulette_album_id(const Roulette *r,int i){return r->albums[i].id.c_str();}
 struct EditionTags {AlbumTags tags{};uint64_t offset=0;unsigned bytes=0;bool front=false;};
 static void edition_tags(void *ctx,drflac_metadata *metadata){
     auto &e=*static_cast<EditionTags*>(ctx);

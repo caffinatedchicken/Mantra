@@ -61,3 +61,14 @@ extern "C" HBITMAP load_cover(const wchar_t *sample,uint64_t offset,unsigned byt
     if(SUCCEEDED(com))CoUninitialize();
     return image;
 }
+
+#include <shlwapi.h>
+HBITMAP cover_bytes(const BYTE *data,unsigned size){
+    auto stream=SHCreateMemStream(data,size);if(!stream)return nullptr;
+    Gdiplus::GdiplusStartupInput input;ULONG_PTR token;HBITMAP output=nullptr;
+    if(Gdiplus::GdiplusStartup(&token,&input,nullptr)==Gdiplus::Ok){
+        {Gdiplus::Bitmap image(stream);output=thumbnail(image);}
+        Gdiplus::GdiplusShutdown(token);
+    }
+    stream->Release();return output;
+}

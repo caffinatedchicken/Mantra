@@ -40,3 +40,5 @@ Verify 0.19 on a real Windows Navidrome connection: refresh once, expand a range
 Check 0.20 remote resolution labels with tagged and untagged files and check blank-password reconnect on Windows.
 
 Verify scrolling and fast query edits in 0.21 with a large real server catalog, plus drag-to-queue from filtered results in the detached library.
+
+Verify 0.22 on Windows with a real Navidrome-only library: cover, play, queue, genre refresh. Check WebView2 startup, preset rotation, monitor/fullscreen controls and uninterrupted DragonFly playback.

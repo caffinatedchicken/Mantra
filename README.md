@@ -2,12 +2,13 @@
 
 ![MANTRA copper knot and record grooves](assets/mantra-logo.png)
 
-**Windows 11 x64 portable preview** · [Download MANTRA 0.21](https://github.com/caffinatedchicken/Mantra/raw/refs/heads/main/downloads/MANTRA-0.21-Windows-x64.zip)
+**Windows 11 x64 portable preview** · [Download MANTRA 0.22](https://github.com/caffinatedchicken/Mantra/raw/refs/heads/main/downloads/MANTRA-0.22-Windows-x64.zip)
 
 Extract the ZIP, run MANTRA.exe and select a FLAC file. Each release includes the corresponding source and license. These are unsigned development previews.
 
 | Version | Change |
 |---|---|
+| [0.22](https://github.com/caffinatedchicken/Mantra/raw/refs/heads/main/downloads/MANTRA-0.22-Windows-x64.zip) | Unified Album Roulette and audio-reactive MilkDrop presets |
 | [0.21](https://github.com/caffinatedchicken/Mantra/raw/refs/heads/main/downloads/MANTRA-0.21-Windows-x64.zip) | Flat Navidrome album lists and artist/album search |
 | [0.20](https://github.com/caffinatedchicken/Mantra/raw/refs/heads/main/downloads/MANTRA-0.20-Windows-x64.zip) | Navidrome quality labels and remembered connection settings |
 | [0.19](https://github.com/caffinatedchicken/Mantra/raw/refs/heads/main/downloads/MANTRA-0.19-Windows-x64.zip) | Browse, queue and play original Navidrome FLACs |
@@ -40,7 +41,7 @@ Explore. Discover. Immerse.
 
 A proposed free Windows 11 music player for collectors who keep albums in more than one place. Pick an edition, see what reaches the audio driver, and listen to the whole record. Discovery and MilkDrop-style visuals are optional. Ordinary local listening requires no account.
 
-**Phase 1 · Windows x64 preview 0.21.** Extract the portable ZIP, open MANTRA.exe, select your output device, then choose Open FLAC. Use Add folder to register a music directory. Expand folders in the left tree, select an album, then press Play. Remove forgets a selected top-level entry. The player remembers folder paths under the current Windows user. A single file opens independently. Album tracks advance in filename order.
+**Phase 1 · Windows x64 preview 0.22.** Extract the portable ZIP, open MANTRA.exe, select your output device, then choose Open FLAC. Use Add folder to register a music directory. Expand folders in the left tree, select an album, then press Play. Remove forgets a selected top-level entry. The player remembers folder paths under the current Windows user. A single file opens independently. Album tracks advance in filename order.
 
 Includes a native desktop UI, a streaming integer FLAC decoder, strict WASAPI Exclusive output and driver-level Signal Path. The Windows binary was cross-built. Decoder and sample packing passed byte comparisons on Linux. Preview 0.1 launched on Windows 11 and opened the DragonFly Black at 24/96, but sounded distorted in the listening test. Preview 0.2 played several Maiden tracks cleanly at 24/96 on that device but rejected a stereo 16/44.1 file. Preview 0.3 negotiated 44.1 → 96 → 44.1 kHz on the DragonFly Black v1.5. Preview 0.4 offers an explicit per-track 96 kHz retry for an unsupported 192 kHz source. The listener subsequently confirmed 192 to 96 kHz playback on the DragonFly. No verified bit-perfect hardware claim. Preview 0.7 joins adjacent native FLAC tracks with matching rate, depth and channels in one exclusive session. PCM continuity passed a byte comparison. The listener confirmed a seamless 24/96 transition on a DragonFly Black. Click or drag the playback timeline to seek within the current track.
 
@@ -79,3 +80,7 @@ Select Sources → Navidrome → Add / refresh library to fetch the full album c
 Navidrome settings reopen on the selected source or most recently saved source. Leave the password blank to reuse its Windows credential. Tracks can display server-supplied resolution. The selected remote track and visible playlist entries can also inspect the original FLAC header. CD and Vinyl source labels use tags or folder hints.
 
 Expand a Navidrome source for a continuous list of albums. Type artist or album words in the search field above Music folders. Clear it to show the complete catalog again.
+
+Album Roulette now draws from every mounted Navidrome catalog and local folder, independently of the browser search. Existing catalogs work immediately with All genres. Refresh the server once to index its genre tags. Artwork and original FLAC track actions use the existing HTTPS connection.
+
+Extract the entire package. Play music and open Windows → Psychedelic Mode for four Geiss MilkDrop presets rendered by Butterchurn. Use Next, Rotate (30 seconds) or Fullscreen. F11 or double-click also toggles fullscreen. The window uses the installed Microsoft Edge WebView2 Runtime and WebGL 2.
