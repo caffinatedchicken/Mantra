@@ -281,7 +281,25 @@ static unsigned pointer_position(HWND bar,LPARAM lp) {
     if(x>=channel.right)return 10000;
     return (unsigned)(x-channel.left)*10000/(channel.right-channel.left);
 }
+#include "seek_paint.h"
 static LRESULT CALLBACK slider_input(HWND bar,UINT msg,WPARAM wp,LPARAM lp,UINT_PTR id,DWORD_PTR data) {
+    if(msg==WM_ERASEBKGND)return TRUE;
+    if(msg==WM_PAINT){
+        PAINTSTRUCT ps;HDC dc=BeginPaint(bar,&ps);
+        paint_timeline(bar,dc);EndPaint(bar,&ps);return 0;
+    }
+    if(msg==WM_PRINTCLIENT){paint_timeline(bar,(HDC)wp);return 0;}
+    if(msg==TBM_SETPOS){
+        /* Native partial thumb invalidation misses our differently sized handle. */
+        LRESULT old=SendMessageW(bar,TBM_GETPOS,0,0);
+        LRESULT result=DefSubclassProc(bar,msg,FALSE,lp);
+        if(wp && old!=lp)InvalidateRect(bar,NULL,FALSE);
+        return result;
+    }
+    if(msg==WM_SIZE || msg==WM_ENABLE || msg==WM_SETFOCUS || msg==WM_KILLFOCUS){
+        LRESULT result=DefSubclassProc(bar,msg,wp,lp);
+        InvalidateRect(bar,NULL,FALSE);return result;
+    }
     if(msg==WM_LBUTTONDOWN){
         SetFocus(bar);SetCapture(bar);dragging=TRUE;
     }
@@ -511,6 +529,7 @@ static LRESULT CALLBACK wnd(HWND h,UINT msg,WPARAM wp,LPARAM lp){
         RECT min={0,0,860,floats[0] && floats[1]?423:575};AdjustWindowRect(&min,WS_OVERLAPPEDWINDOW,TRUE);
         ((MINMAXINFO*)lp)->ptMinTrackSize=(POINT){min.right-min.left,min.bottom-min.top};return 0;
     }
+    case WM_WINDOWPOSCHANGED:if(win==h)move_attached(MAIN_PANEL);break;
     case WM_SIZE:if(wp!=SIZE_MINIMIZED)layout_panels();return 0;
     case WM_SETCURSOR:if((HWND)wp==win && LOWORD(lp)==HTCLIENT){
         POINT pt;GetCursorPos(&pt);ScreenToClient(win,&pt);
@@ -556,30 +575,6 @@ static LRESULT CALLBACK wnd(HWND h,UINT msg,WPARAM wp,LPARAM lp){
     }
     case WM_NOTIFY:{
         NMHDR *note=(NMHDR*)lp;
-        if(note->hwndFrom==seek_bar && note->code==NM_CUSTOMDRAW){
-            NMCUSTOMDRAW *d=(NMCUSTOMDRAW*)lp;
-            if(d->dwDrawStage!=CDDS_PREPAINT)break;
-            RECT channel,bounds;GetClientRect(seek_bar,&bounds);
-            SendMessageW(seek_bar,TBM_GETCHANNELRECT,0,(LPARAM)&channel);
-            HDC dc=d->hdc;FillRect(dc,&bounds,dark);
-            int y=(bounds.bottom-bounds.top)/2-2;
-            RECT rail={channel.left,y-2,channel.right,y+2};
-            HBRUSH brush=(HBRUSH)GetStockObject(DC_BRUSH);
-            SetDCBrushColor(dc,RGB(103,89,79));FillRect(dc,&rail,brush);
-            int pos=(int)SendMessageW(seek_bar,TBM_GETPOS,0,0);
-            int x=channel.left+MulDiv(channel.right-channel.left,pos,10000);
-            rail.right=x;SetDCBrushColor(dc,RGB(202,139,96));FillRect(dc,&rail,brush);
-            for(int i=0;i<=4;i++){
-                int mark=channel.left+MulDiv(channel.right-channel.left,i,4);
-                RECT tick={mark,y+4,mark+2,y+11};
-                SetDCBrushColor(dc,RGB(224,196,163));FillRect(dc,&tick,brush);
-            }
-            RECT handle={x-4,y-7,x+5,y+7};
-            SetDCBrushColor(dc,IsWindowEnabled(seek_bar)?RGB(247,216,174):RGB(135,120,103));
-            FillRect(dc,&handle,brush);
-            if(GetFocus()==seek_bar)DrawFocusRect(dc,&bounds);
-            return CDRF_SKIPDEFAULT;
-        }
         if(note->hwndFrom==albums){
             NMTREEVIEWW *tree=(NMTREEVIEWW*)lp;
             switch(note->code){
@@ -607,8 +602,8 @@ static LRESULT CALLBACK wnd(HWND h,UINT msg,WPARAM wp,LPARAM lp){
             }
         }break;
         case RETRY96:if(HIWORD(wp)==BN_CLICKED && IsWindowVisible(retry_button) && wcscmp(job.file,selected)==0)play(1);break;
-        case FLOAT_LIBRARY:toggle_float(LIBRARY_PANEL);break;
-        case FLOAT_QUEUE:toggle_float(QUEUE_PANEL);break;
+        case FLOAT_LIBRARY:if(floats[LIBRARY_PANEL] && IsIconic(floats[LIBRARY_PANEL]))ShowWindow(floats[LIBRARY_PANEL],SW_RESTORE);else toggle_float(LIBRARY_PANEL);break;
+        case FLOAT_QUEUE:if(floats[QUEUE_PANEL] && IsIconic(floats[QUEUE_PANEL]))ShowWindow(floats[QUEUE_PANEL],SW_RESTORE);else toggle_float(QUEUE_PANEL);break;
         case ROULETTE:open_roulette();break;
         case TUNING:if(HIWORD(wp)==CBN_SELCHANGE){
             int row=(int)SendMessageW((HWND)lp,CB_GETCURSEL,0,0);
@@ -676,7 +671,7 @@ int WINAPI wWinMain(HINSTANCE instance,HINSTANCE previous,LPWSTR cmd,int show){
     c.hCursor=LoadCursorW(NULL,IDC_ARROW);c.hIcon=LoadIconW(instance,MAKEINTRESOURCEW(1));RegisterClassW(&c);
     DWORD style=WS_OVERLAPPEDWINDOW;
     RECT r={0,0,1000,660};AdjustWindowRect(&r,style,FALSE);
-    HWND h=CreateWindowW(c.lpszClassName,L"MANTRA   /   Local listening preview 0.15",style,CW_USEDEFAULT,CW_USEDEFAULT,r.right-r.left,r.bottom-r.top,NULL,NULL,instance,NULL);
+    HWND h=CreateWindowW(c.lpszClassName,L"MANTRA   /   Local listening preview 0.15.1",style,CW_USEDEFAULT,CW_USEDEFAULT,r.right-r.left,r.bottom-r.top,NULL,NULL,instance,NULL);
     if(!h){CoUninitialize();return 1;} ShowWindow(h,show);
     MSG m;while(GetMessageW(&m,NULL,0,0)>0){if(!(roulette_window && IsDialogMessageW(roulette_window,&m)) && !(floats[0] && IsDialogMessageW(floats[0],&m)) && !(floats[1] && IsDialogMessageW(floats[1],&m)) && !IsDialogMessageW(h,&m)){TranslateMessage(&m);DispatchMessageW(&m);}}
     CoUninitialize();return 0;

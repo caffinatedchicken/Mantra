@@ -124,3 +124,5 @@ Each Roulette dialog takes a snapshot of local roots and scans directories on a 
 The modeless Roulette window owns a reference to its catalog. Each active worker has its own reference and cancellation flag on the same catalog. Closing destroys the window and releases the UI reference immediately. A delayed filesystem call can finish on the worker, which then releases the old catalog. Reopening creates an independent scan.
 
 Floating panels reparent existing browser and playlist controls into separate native windows, forwarding selection and drag messages to the player. Both panels dock by default. Roulette records embedded artwork offsets while scanning. A background task loads the selected image or a named local sidecar and scales a thumbnail via Windows GDI+. New draws supersede older results, and close releases the UI reference immediately.
+
+Owned floating tool windows share the main task-switcher entry. A 12-pixel edge tolerance attaches a panel during a manual move. Parent-relative offsets propagate moves along acyclic panel links. Timeline position updates invalidate the whole control and WM_PAINT draws the current frame.

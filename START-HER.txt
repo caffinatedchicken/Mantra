@@ -1,4 +1,4 @@
-MANTRA · Første Windows-test · 0.15
+MANTRA · Første Windows-test · 0.15.1
 
 1. Højreklik på ZIP-filen og vælg “Udpak alle”.
 2. Åbn MANTRA.exe i den udpakkede mappe.
@@ -40,3 +40,5 @@ Album Roulette: Åbn knappen øverst, og vælg All genres eller en genre. Draw a
 0.14.1: Du kan lukke Roulette under scanning med Esc, Close eller krydset og fortsætte i afspilleren.
 
 0.15: Træk i overskriften Playlist, Music folders eller Tracks, eller vælg Windows → Float playlist / Float albums / artists. Brug minus for at minimere et løst vindue. Krydset sætter panelet tilbage i afspilleren. Begge paneler starter i hovedvinduet efter genstart. Album Roulette viser et lokalt cover, når det findes.
+
+0.15.1: Træk et løst vindues titellinje tæt på kanten af MANTRA eller det andet panel. Slip, og flyt hovedvinduet for at flytte sættet. Træk panelet væk fra kanten for at løsne det. Alt+Tab skal nu vise MANTRA én gang.

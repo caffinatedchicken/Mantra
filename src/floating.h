@@ -3,6 +3,39 @@ enum { LIBRARY_PANEL, QUEUE_PANEL, PANEL_COUNT };
 static HWND floats[PANEL_COUNT];
 static RECT geometry[PANEL_COUNT];
 static HMENU window_menu;
+#include "magnets.h"
+enum { FREE_PANEL=-1, MAIN_PANEL=PANEL_COUNT };
+static int attached_to[PANEL_COUNT]={FREE_PANEL,FREE_PANEL};
+static POINT relative_pos[PANEL_COUNT];
+static HWND panel_window(int slot){return slot==MAIN_PANEL ? win : floats[slot];}
+static void move_attached(int parent){
+    HWND host=panel_window(parent);
+    if(!host || IsIconic(host))return;
+    RECT r;GetWindowRect(host,&r);
+    for(int i=0;i<PANEL_COUNT;i++){
+        if(attached_to[i]!=parent || !floats[i] || IsIconic(floats[i]) || IsZoomed(floats[i]))continue;
+        int x=r.left+relative_pos[i].x,y=r.top+relative_pos[i].y;
+        RECT old;GetWindowRect(floats[i],&old);
+        if(old.left!=x || old.top!=y)
+            SetWindowPos(floats[i],NULL,x,y,0,0,SWP_NOSIZE|SWP_NOZORDER|SWP_NOACTIVATE);
+    }
+}
+static void magnet_move(int group,RECT *proposed){
+    int best=13,anchor=FREE_PANEL,dx=0,dy=0;
+    RECT other={0};
+    for(int i=MAIN_PANEL;i>=0;i--){
+        HWND candidate=panel_window(i);
+        if(i==group || !candidate || IsIconic(candidate) || !IsWindowVisible(candidate))continue;
+        if(i!=MAIN_PANEL && attached_to[i]==group)continue;
+        RECT r;GetWindowRect(candidate,&r);
+        int x,y,dist=snap_edge(*proposed,r,12,&x,&y);
+        if(dist<best){best=dist;anchor=i;dx=x;dy=y;other=r;}
+    }
+    attached_to[group]=anchor;
+    if(anchor==FREE_PANEL)return;
+    OffsetRect(proposed,dx,dy);
+    relative_pos[group]=(POINT){proposed->left-other.left,proposed->top-other.top};
+}
 static int panel_group(Anchor c){
     int id=GetDlgCtrlID(c.h);
     if(c.h==playlist || id==CLEAR_LIST || (c.y==157 && c.x==700))return QUEUE_PANEL;
@@ -41,6 +74,10 @@ static LRESULT CALLBACK floating_proc(HWND h,UINT m,WPARAM wp,LPARAM lp){
     if(track_drag_msg && m==track_drag_msg)return SendMessageW(win,m,wp,lp);
     switch(m){
     case WM_GETMINMAXINFO:((MINMAXINFO*)lp)->ptMinTrackSize=(POINT){g==LIBRARY_PANEL?410:280,230};return 0;
+    case WM_MOVING:magnet_move(g,(RECT*)lp);return TRUE;
+    case WM_WINDOWPOSCHANGED:
+        if(floats[g]==h)move_attached(g);
+        break;
     case WM_SIZE:float_layout(g);return 0;
     case WM_CLOSE:toggle_float(g);return 0;
     case WM_DROPFILES:drop_flac_files(h,(HDROP)wp);return 0;
@@ -65,12 +102,14 @@ static void toggle_float(int group){
             GetWindowRect(win,&r);r.left+=45+group*115;r.top+=55+group*35;
             r.right=r.left+(group==LIBRARY_PANEL?640:420);r.bottom=r.top+365;
         }
-        target=CreateWindowExW(WS_EX_APPWINDOW,L"MantraPanel",group==LIBRARY_PANEL?L"MANTRA · Albums / artists":L"MANTRA · Playlist",
-            WS_OVERLAPPEDWINDOW,r.left,r.top,r.right-r.left,r.bottom-r.top,NULL,NULL,GetModuleHandleW(NULL),(void*)(INT_PTR)group);
+        target=CreateWindowExW(WS_EX_TOOLWINDOW,L"MantraPanel",group==LIBRARY_PANEL?L"MANTRA · Albums / artists":L"MANTRA · Playlist",
+            WS_OVERLAPPEDWINDOW,r.left,r.top,r.right-r.left,r.bottom-r.top,win,NULL,GetModuleHandleW(NULL),(void*)(INT_PTR)group);
         if(!target)return;
         floats[group]=target;
     }else{
         WINDOWPLACEMENT p={sizeof(p)};if(GetWindowPlacement(old,&p))geometry[group]=p.rcNormalPosition;
+        attached_to[group]=FREE_PANEL;
+        for(int i=0;i<PANEL_COUNT;i++)if(attached_to[i]==group)attached_to[i]=FREE_PANEL;
         floats[group]=NULL;
     }
     for(int i=0;i<anchors_count;i++){
@@ -78,20 +117,21 @@ static void toggle_float(int group){
         SetParent(a.h,target);
         if(old)MoveWindow(a.h,a.x,a.y,a.width,a.height,TRUE);
     }
-    if(old)DestroyWindow(old);
+    if(old){DestroyWindow(old);SetActiveWindow(win);}
     else{DragAcceptFiles(target,TRUE);float_layout(group);ShowWindow(target,SW_SHOW);}
     CheckMenuItem(window_menu,group==LIBRARY_PANEL?FLOAT_LIBRARY:FLOAT_QUEUE,MF_BYCOMMAND|(old?MF_UNCHECKED:MF_CHECKED));
     BOOL compact=floats[0] && floats[1];if(compact!=was_compact)sync_main_size(compact);
     layout_panels();
 }
 static LRESULT CALLBACK panel_header(HWND label,UINT msg,WPARAM wp,LPARAM lp,UINT_PTR id,DWORD_PTR group){
-    if(msg==WM_LBUTTONDOWN && !floats[group]){
+    if(msg==WM_LBUTTONDOWN){
         POINT at={GET_X_LPARAM(lp),GET_Y_LPARAM(lp)};ClientToScreen(label,&at);
         if(DragDetect(label,at)){
-            toggle_float((int)group);
+            BOOL detached=floats[group]!=NULL;
+            if(!detached)toggle_float((int)group);
             if(floats[group]){
                 GetCursorPos(&at);
-                SetWindowPos(floats[group],NULL,at.x-65,at.y-14,0,0,SWP_NOSIZE|SWP_NOZORDER);
+                if(!detached)SetWindowPos(floats[group],NULL,at.x-65,at.y-14,0,0,SWP_NOSIZE|SWP_NOZORDER);
                 SendMessageW(floats[group],WM_NCLBUTTONDOWN,HTCAPTION,MAKELPARAM(at.x,at.y));
             }
         }

@@ -26,3 +26,5 @@ Qualify the local Album Roulette dialog and album actions on Windows. Server sou
 Verify Roulette close/reopen and main-window exit during a slow scan on Windows. The reported intermittent freeze has not been reproduced on the original PC.
 
 Verify 0.15 dock/float, separate minimize, drag/drop between windows, and embedded/sidecar thumbnails on Windows.
+
+Verify 0.15.1 timeline redraw, magnetic drag, monitor transitions and Alt+Tab grouping in Windows 11.

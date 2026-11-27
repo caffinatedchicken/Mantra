@@ -82,3 +82,5 @@ Preview 0.14: tests/roulette.cpp exercises the scanner with a fixture root conta
 Preview 0.14.1: compile tests/roulette_close.cpp with src/roulette.cpp, the dr_flac implementation and pthread on Linux. The regression holds an old scan at a gate, releases the UI reference, and opens and finishes a fresh scan before allowing the old worker to exit. On Windows test Esc, Close, the title-bar X and exiting the player during a slow scan.
 
 For 0.15 compile tests/cover_source.cpp with src/roulette.cpp and the decoder as in the other Roulette tests. Supply a fixture album folder with an embedded front cover, then the matching original image path. On Windows test header dragging, independent minimize/restore, cross-window drops, redocking during playback, cover display on repeated draws and closing during image loading.
+
+0.15.1: compile and run tests/seek_paint.c and tests/magnets.c with a C compiler. On Windows check repeated progress updates and backward seeks at different window sizes. Snap both panels, move the main frame, pull one away, and Alt+Tab through other apps.

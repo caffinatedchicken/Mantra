@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.15.1 · Magnetic panels and timeline redraw
+
+Attach or release the playlist and library by dragging. Group the floating windows with MANTRA in the Windows task switcher. Fully repaint the timeline when its thumb moves. Geometry and raster tests passed. Windows desktop verification pending.
+
 ## 0.15 · Floating panels and Roulette covers
 
 Drag a panel heading or choose a Windows menu command to detach the album browser or playlist. The main transport stays available. Roulette loads local artwork asynchronously. Windows UI verification pending.
