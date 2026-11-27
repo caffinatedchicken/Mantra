@@ -1,4 +1,4 @@
-MANTRA · Første Windows-test · 0.1
+MANTRA · Første Windows-test · 0.2
 
 1. Højreklik på ZIP-filen og vælg “Udpak alle”.
 2. Åbn MANTRA.exe i den udpakkede mappe.
@@ -16,3 +16,5 @@ listen. Musikken bliver på din disk. Programmet husker kun albummappernes stier
 Dette er en usigneret testudgave til Windows 11 x64. Der er hverken installer
 eller ekstra værktøjer at installere. Windows og DragonFly er endnu ikke
 afprøvet her. Du kan lade source.zip ligge; den er til udviklere.
+
+Lyttetest: Start lavt. Åbn Quiet-24-96.flac. Du skal høre én blød, jævn tone i fem sekunder. Prøv derefter samme Maiden-spor som før.

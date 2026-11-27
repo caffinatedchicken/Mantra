@@ -1,5 +1,11 @@
 # Changelog
 
+## Phase 1 preview 0.2
+
+- The first listening test reported rough, distorted sound despite a successful 24/96 exclusive open. Cause unconfirmed.
+- Decode ahead into eight reusable PCM buffers. Request at least 40 ms per exclusive render period. Keep file I/O, FLAC decoding and sample packing off the render thread.
+- Include a five-second quiet 24/96 stereo reference tone. Compare the new producer's output with original samples at ten format/container combinations, including wraparound and the final partial block. Host tests do not exercise Windows scheduling.
+
 ## 2026-11-27 · Phase 1 preview 0.1
 
 - Added the Windows x64 player, original-rate WASAPI Exclusive session, FLAC integer decoder, driver-level Signal Path and folder-based album selection.

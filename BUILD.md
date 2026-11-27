@@ -1,6 +1,6 @@
 # Build and verification
 
-### Phase 1 preview 0.1
+### Phase 1 preview 0.2
 
 The portable ZIP contains MANTRA.exe, a Danish quick start, license and matching source archive with build scripts. Target: Windows 11 x64. The app uses Windows system libraries, needs no installer, and performs no network operations. The developer build used Zig 0.14.1 (83.2 MB compiler wheel; 337 MB extracted). No compiler is needed on the listening PC.
 

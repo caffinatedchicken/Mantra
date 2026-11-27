@@ -9,6 +9,8 @@ with tempfile.TemporaryDirectory() as temp:
     tmp = pathlib.Path(temp)
     test = tmp / "decode"
     subprocess.run(["cc", "-O2", str(root/"tests/decode.c"), "-o", str(test)], check=True)
+    queue = tmp / "queue"
+    subprocess.run(["cc", "-O2", str(root/"tests/queue.c"), "-o", str(queue)],check=True)
     for bits, rate, channels in [(16,44100,1), (16,48000,2), (24,96000,2), (24,192000,2)]:
         rng = random.Random(1979)
         limit = 1 << (bits-1)
@@ -22,4 +24,5 @@ with tempfile.TemporaryDirectory() as temp:
         for width in range(bits//8,5):
             decoded = subprocess.check_output([test,path,str(width)])
             assert decoded == reference(width), (bits,rate,channels,width)
+            assert subprocess.check_output([queue,path,str(width)]) == decoded
             print(f"PASS {bits}-bit/{rate} Hz, {channels} ch -> {width*8}-bit container")

@@ -36,6 +36,8 @@ static WAVEFORMATEXTENSIBLE format_for(drflac *f, unsigned bits, int plain) {
     return w;
 }
 
+#include "decode_queue.h"
+
 DWORD WINAPI play_audio(void *argument) {
     Playback *p = argument;
     drflac *f = NULL;
@@ -44,7 +46,9 @@ DWORD WINAPI play_audio(void *argument) {
     IAudioClient *client = NULL;
     IAudioRenderClient *render = NULL;
     HANDLE event = NULL;
-    int32_t *samples = NULL;
+    DecodeQueue queue={0};
+    HANDLE producer=NULL;
+    unsigned slot=0;
     wchar_t message[1400], source[128]=L"";
     const wchar_t *stage = L"Open FLAC";
     HRESULT hr = CoInitializeEx(NULL,COINIT_MULTITHREADED);
@@ -74,6 +78,7 @@ DWORD WINAPI play_audio(void *argument) {
     stage=L"Open exclusive session (device may be busy)";
     REFERENCE_TIME period=0;
     CHECK(IAudioClient_GetDevicePeriod(client,&period,NULL));
+    if (period<400000) period=400000; /* 40 ms: music playback can tolerate latency. */
     hr=IAudioClient_Initialize(client,AUDCLNT_SHAREMODE_EXCLUSIVE,AUDCLNT_STREAMFLAGS_EVENTCALLBACK,period,period,&w.Format,NULL);
     UINT32 frames=0;
     if (hr==AUDCLNT_E_BUFFER_SIZE_NOT_ALIGNED) {
@@ -89,8 +94,19 @@ DWORD WINAPI play_audio(void *argument) {
     if (!event) {hr=HRESULT_FROM_WIN32(GetLastError());goto done;}
     CHECK(IAudioClient_SetEventHandle(client,event));
     CHECK(IAudioClient_GetService(client,&IID_IAudioRenderClient,(void**)&render));
-    samples=calloc((size_t)frames*f->channels,sizeof(*samples));
-    if (!samples) {hr=E_OUTOFMEMORY;goto done;}
+    queue.decoder=f; queue.frames=frames; queue.width=w.Format.wBitsPerSample/8;
+    queue.stop=p->stop; queue.block_size=(size_t)frames*w.Format.nBlockAlign;
+    queue.blocks=calloc(QUEUE_BLOCKS,queue.block_size);
+    queue.scratch=calloc((size_t)frames*f->channels,sizeof(*queue.scratch));
+    if (!queue.blocks || !queue.scratch) {hr=E_OUTOFMEMORY;goto done;}
+    queue.free_slots=CreateSemaphoreW(NULL,QUEUE_BLOCKS,QUEUE_BLOCKS,NULL);
+    queue.ready_slots=CreateSemaphoreW(NULL,0,QUEUE_BLOCKS,NULL);
+    queue.primed=CreateEventW(NULL,TRUE,FALSE,NULL);
+    if (!queue.free_slots || !queue.ready_slots || !queue.primed) {hr=E_FAIL;goto done;}
+    producer=CreateThread(NULL,0,decode_ahead,&queue,0,NULL);
+    if (!producer) {hr=HRESULT_FROM_WIN32(GetLastError());goto done;}
+    HANDLE startup[]={p->stop,queue.primed};
+    if (WaitForMultipleObjects(2,startup,FALSE,INFINITE)!=WAIT_OBJECT_0+1) goto done;
     stage=L"Stream interrupted";
     HANDLE handles[]={p->stop,event};
     drflac_uint64 played=0;
@@ -109,7 +125,10 @@ DWORD WINAPI play_audio(void *argument) {
             if (resume_stream) {CHECK(IAudioClient_Start(client));running=1;}
             continue;
         }
-        unsigned got=(unsigned)drflac_read_pcm_frames_s32(f,frames,samples);
+        if (WaitForSingleObject(queue.ready_slots,0)!=WAIT_OBJECT_0) {
+            stage=L"PCM buffer underrun (decoder did not keep up)"; hr=E_FAIL; goto done;
+        }
+        unsigned got=queue.used[slot];
         if (!got) {
             if (f->totalPCMFrameCount && played!=f->totalPCMFrameCount) {stage=L"Incomplete FLAC";hr=E_FAIL;goto done;}
             /* Let the last endpoint buffer drain before stopping. */
@@ -119,9 +138,10 @@ DWORD WINAPI play_audio(void *argument) {
         }
         BYTE *dst=NULL;
         CHECK(IAudioRenderClient_GetBuffer(render,frames,&dst));
-        pack_pcm(dst,samples,(size_t)got*f->channels,w.Format.wBitsPerSample/8);
-        memset(dst+(size_t)got*w.Format.nBlockAlign,0,(size_t)(frames-got)*w.Format.nBlockAlign);
+        memcpy(dst,queue.blocks+slot*queue.block_size,queue.block_size);
         CHECK(IAudioRenderClient_ReleaseBuffer(render,frames,0));
+        slot=(slot+1)%QUEUE_BLOCKS;
+        ReleaseSemaphore(queue.free_slots,1,NULL);
         played+=got;
         if (!running) {
             CHECK(IAudioClient_Start(client));running=1;
@@ -135,9 +155,13 @@ done:
     if (client) IAudioClient_Release(client);
     if (device) IMMDevice_Release(device);
     if (devices) IMMDeviceEnumerator_Release(devices);
+    if (producer) {SetEvent(p->stop);WaitForSingleObject(producer,INFINITE);CloseHandle(producer);}
+    if (queue.primed) CloseHandle(queue.primed);
+    if (queue.free_slots) CloseHandle(queue.free_slots);
+    if (queue.ready_slots) CloseHandle(queue.ready_slots);
+    free(queue.blocks); free(queue.scratch);
     if (event) CloseHandle(event);
     if (f) drflac_close(f);
-    free(samples);
     if (com) CoUninitialize();
     if (FAILED(hr)) {
         swprintf(message,1400,L"%ls\r\n%ls (0x%08lX).\r\nPlayback stopped. No shared output or resampling fallback.",source,stage,(unsigned long)hr);

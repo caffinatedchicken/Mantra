@@ -8,9 +8,9 @@ Explore. Discover. Immerse.
 
 A proposed free Windows 11 music player for collectors who keep albums in more than one place. Pick an edition, see what reaches the audio driver, and listen to the whole record. Discovery and MilkDrop-style visuals are optional. Ordinary local listening requires no account.
 
-**Phase 1 · Windows x64 preview 0.1.** Extract the portable ZIP, open MANTRA.exe, select your output device, then choose Open FLAC. For an album, add its track folder and press Play. The player remembers folder paths under the current Windows user. A single file opens independently. Album tracks advance in filename order.
+**Phase 1 · Windows x64 preview 0.2.** Extract the portable ZIP, open MANTRA.exe, select your output device, then choose Open FLAC. For an album, add its track folder and press Play. The player remembers folder paths under the current Windows user. A single file opens independently. Album tracks advance in filename order.
 
-Includes a native desktop UI, a streaming integer FLAC decoder, strict WASAPI Exclusive output and driver-level Signal Path. The Windows binary was cross-built. Decoder and sample packing passed byte comparisons on Linux. Windows launch, UI behavior, DAC negotiation and audible playback await a Windows 11 hardware test. No verified bit-perfect hardware claim. Gapless transitions, animated vinyl and server libraries remain planned.
+Includes a native desktop UI, a streaming integer FLAC decoder, strict WASAPI Exclusive output and driver-level Signal Path. The Windows binary was cross-built. Decoder and sample packing passed byte comparisons on Linux. Preview 0.1 launched on Windows 11 and opened the DragonFly Black at 24/96, but sounded distorted in the listening test. Preview 0.2 requires a new hardware listening test. No verified bit-perfect hardware claim. Gapless transitions, animated vinyl and server libraries remain planned.
 
 | Read | Purpose |
 |---|---|
