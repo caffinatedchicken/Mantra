@@ -47,7 +47,11 @@ int main(int argc,char **argv){
     q.decoder=drflac_open_file(argv[1],NULL); if(!q.decoder)return 1;
     q.frames=73; q.width=atoi(argv[2]);
     if(argc>=4 && !strcmp(argv[3],"album")) {following=argv+4;q.open_next=next_file;}
-    else if(argc==4) {
+    if(argc>=4 && !strcmp(argv[3],"convert")) {
+        if(argc>4){
+            following=argv+4;q.open_next=next_file;
+            q.lengths=calloc(argc-4,sizeof(*q.lengths));if(!q.lengths)return 2;
+        }
         int error;
         q.rate.valid=q.width*8;
         q.rate.filter=speex_resampler_init(q.decoder->channels,192000,96000,10,&error);
@@ -66,6 +70,6 @@ int main(int argc,char **argv){
     if(q.rate.filter){frames=(frames+1)/2;speex_resampler_destroy(q.rate.filter);}
     unsigned expected=(unsigned)((frames+q.frames-1)/q.frames)+1;
     if(q.owned) drflac_close(q.owned);
-    drflac_close(q.decoder);free(q.blocks);free(q.scratch);
+    drflac_close(q.decoder);free(q.lengths);free(q.blocks);free(q.scratch);
     return notifications!=expected || !primed || q.rate.failed || q.incomplete;
 }

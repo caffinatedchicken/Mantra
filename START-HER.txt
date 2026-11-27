@@ -1,4 +1,4 @@
-MANTRA · Første Windows-test · 0.8
+MANTRA · Første Windows-test · 0.9
 
 1. Højreklik på ZIP-filen og vælg “Udpak alle”.
 2. Åbn MANTRA.exe i den udpakkede mappe.
@@ -24,3 +24,5 @@ Sæt ét flueben ved “Always play 192 kHz at 96 kHz” med DragonFly valgt. De
 Test sporskift: Tilføj mappen Gapless-test med “Add album folder...”. Vælg spor 01 og tryk Play én gang. Lyt efter én sammenhængende tone i seks sekunder, især midtvejs.
 
 Klik på tidslinjen under Play, eller træk markøren og slip. Tiden til højre viser position og længde. Prøv at hoppe til ti sekunder før slutningen og lad albummet spille videre.
+
+0.9: Sæt flueben ved Always play 192 kHz at 96 kHz. Tilføj mappen Gapless-192 med Add album folder. Afspil første spor og lad det skifte selv. Der skal være én seks sekunder lang, stille tone hen over skiftet midtvejs.

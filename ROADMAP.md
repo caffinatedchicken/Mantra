@@ -38,3 +38,5 @@ Use the selected copper-knot logo. In the player, keep the knot and lettering st
 Preview 0.7 implements continuous native FLAC album playback for matching source formats. Windows listening verification and converted-track transitions remain open.
 
 Phase 1 preview 0.8 adds a track timeline for navigating an album and checking transitions.
+
+Preview 0.9 extends continuous album playback to persistent 192 to 96 kHz conversion. Hardware listening verification is pending.

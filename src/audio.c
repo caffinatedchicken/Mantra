@@ -133,6 +133,12 @@ DWORD WINAPI play_audio(void *argument) {
     queue.primed=CreateEventW(NULL,TRUE,FALSE,NULL);
     if (!queue.free_slots || !queue.ready_slots || !queue.primed) {hr=E_FAIL;goto done;}
     if (convert) {
+        /* A one-track retry only authorizes conversion of the current track. */
+        if(!p->always96)queue.open_next=NULL;
+        if(queue.open_next && p->following_count>p->base_index){
+            queue.lengths=calloc(p->following_count-p->base_index,sizeof(*queue.lengths));
+            if(!queue.lengths){hr=E_OUTOFMEMORY;goto done;}
+        }
         int error=0;
         queue.rate.valid=w.Samples.wValidBitsPerSample;
         queue.rate.filter=speex_resampler_init(f->channels,192000,96000,10,&error);
@@ -206,7 +212,7 @@ done:
     if (queue.free_slots) CloseHandle(queue.free_slots);
     if (queue.ready_slots) CloseHandle(queue.ready_slots);
     if (queue.rate.filter) speex_resampler_destroy(queue.rate.filter);
-    free(queue.blocks); free(queue.scratch);
+    free(queue.lengths); free(queue.blocks); free(queue.scratch);
     if (event) CloseHandle(event);
     if (queue.owned) drflac_close(queue.owned);
     if (f) drflac_close(f);

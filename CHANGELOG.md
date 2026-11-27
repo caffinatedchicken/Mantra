@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.9 · Continuous converted album playback
+
+Adjacent matching 192 kHz FLAC tracks now share one 96 kHz conversion session when the saved preference is enabled. Split and unsplit input produced identical output in automated tests.
+
 ## 0.8 · Seek within FLAC tracks
 
 Click or drag the timeline to seek, including during pause or 192-to-96 playback. The listener confirmed the 0.7 gapless fixture on DragonFly. Windows seek interaction awaits a listening test.

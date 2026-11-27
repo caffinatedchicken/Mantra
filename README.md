@@ -2,14 +2,15 @@
 
 ![MANTRA copper knot and record grooves](assets/mantra-logo.png)
 
-**Windows 11 x64 portable preview** · [Download MANTRA 0.8](https://github.com/caffinatedchicken/Mantra/raw/refs/heads/main/downloads/MANTRA-0.8-Windows-x64.zip)
+**Windows 11 x64 portable preview** · [Download MANTRA 0.9](https://github.com/caffinatedchicken/Mantra/raw/refs/heads/main/downloads/MANTRA-0.9-Windows-x64.zip)
 
 Extract the ZIP, run MANTRA.exe and select a FLAC file. Each release includes the corresponding source and license. These are unsigned development previews.
 
 | Version | Change |
 |---|---|
+| [0.9](https://github.com/caffinatedchicken/Mantra/raw/refs/heads/main/downloads/MANTRA-0.9-Windows-x64.zip) | Continuous 192 to 96 kHz album conversion |
 | [0.8](https://github.com/caffinatedchicken/Mantra/raw/refs/heads/main/downloads/MANTRA-0.8-Windows-x64.zip) | Seek within a playing or paused FLAC |
-| [0.7](https://github.com/caffinatedchicken/Mantra/raw/refs/heads/main/downloads/MANTRA-0.7-Windows-x64.zip) | Continuous native FLAC album playback (hardware test pending) |
+| [0.7](https://github.com/caffinatedchicken/Mantra/raw/refs/heads/main/downloads/MANTRA-0.7-Windows-x64.zip) | Continuous native FLAC album playback |
 | [0.6](https://github.com/caffinatedchicken/Mantra/raw/refs/heads/main/downloads/MANTRA-0.6-Windows-x64.zip) | Remember conversion choice per output device |
 | [0.5](https://github.com/caffinatedchicken/Mantra/raw/refs/heads/main/downloads/MANTRA-0.5-Windows-x64.zip) | Conversion button focus fix |
 | [0.4](https://github.com/caffinatedchicken/Mantra/raw/refs/heads/main/downloads/MANTRA-0.4-Windows-x64.zip) | Optional 192 to 96 kHz conversion |
@@ -25,7 +26,7 @@ Explore. Discover. Immerse.
 
 A proposed free Windows 11 music player for collectors who keep albums in more than one place. Pick an edition, see what reaches the audio driver, and listen to the whole record. Discovery and MilkDrop-style visuals are optional. Ordinary local listening requires no account.
 
-**Phase 1 · Windows x64 preview 0.8.** Extract the portable ZIP, open MANTRA.exe, select your output device, then choose Open FLAC. For an album, add its track folder and press Play. The player remembers folder paths under the current Windows user. A single file opens independently. Album tracks advance in filename order.
+**Phase 1 · Windows x64 preview 0.9.** Extract the portable ZIP, open MANTRA.exe, select your output device, then choose Open FLAC. For an album, add its track folder and press Play. The player remembers folder paths under the current Windows user. A single file opens independently. Album tracks advance in filename order.
 
 Includes a native desktop UI, a streaming integer FLAC decoder, strict WASAPI Exclusive output and driver-level Signal Path. The Windows binary was cross-built. Decoder and sample packing passed byte comparisons on Linux. Preview 0.1 launched on Windows 11 and opened the DragonFly Black at 24/96, but sounded distorted in the listening test. Preview 0.2 played several Maiden tracks cleanly at 24/96 on that device but rejected a stereo 16/44.1 file. Preview 0.3 negotiated 44.1 → 96 → 44.1 kHz on the DragonFly Black v1.5. Preview 0.4 offers an explicit per-track 96 kHz retry for an unsupported 192 kHz source. The listener subsequently confirmed 192 to 96 kHz playback on the DragonFly. No verified bit-perfect hardware claim. Preview 0.7 joins adjacent native FLAC tracks with matching rate, depth and channels in one exclusive session. PCM continuity passed a byte comparison. The listener confirmed a seamless 24/96 transition on a DragonFly Black. Click or drag the playback timeline to seek within the current track.
 
@@ -40,3 +41,5 @@ Includes a native desktop UI, a streaming integer FLAC decoder, strict WASAPI Ex
 Start with the architecture decision. The first playable milestone should answer one question reliably: what happens when a 24-bit album asks a DAC to play a rate it cannot accept?
 
 Select **Always play 192 kHz at 96 kHz** once for the chosen output device. The setting persists across albums and restarts and applies on the next track start. Checking it after a native-format rejection retries the current track immediately. Other sample rates keep their native playback path.
+
+With the per-device 96 kHz preference enabled, matching 192 kHz album tracks share a converter and an exclusive stream. Use the Gapless-192 folder to check the transition on your device.

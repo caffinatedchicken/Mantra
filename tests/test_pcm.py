@@ -70,3 +70,26 @@ with tempfile.TemporaryDirectory() as temp:
         remaining = frames_192 - (frames_192-1)*fraction//10000
         assert len(converted) == 6*((remaining+1)//2)
     print("PASS seek forward, backward, end and beginning with native album continuation and 192 to 96 conversion")
+
+    def encode192(path, data):
+        subprocess.run(["ffmpeg","-v","error","-y","-f","s24le","-ar","192000","-ac","2",
+                        "-i","pipe:0",str(path)],input=data,check=True)
+
+    sizes = [13001, 7, 1, 7777, 12000]
+    data = random.Random(28).randbytes(sum(sizes)*6)
+    tracks = []
+    offset = 0
+    for i, size in enumerate(sizes):
+        track = tmp/f"converted{i}.flac"
+        encode192(track,data[6*offset:6*(offset+size)])
+        tracks.append(track)
+        offset += size
+    for fraction in [0, 9988]:
+        offset = (sizes[0]-1)*fraction//10000
+        whole = tmp/"reference192.flac"
+        encode192(whole,data[6*offset:])
+        reference = subprocess.check_output([queue,whole,"3","convert"])
+        joined = subprocess.check_output([queue,tracks[0],"3","convert",*tracks[1:],parts[0]],
+                                         env=dict(os.environ,MANTRA_TEST_SEEK=str(fraction)))
+        assert joined == reference
+    print("PASS converted album and seek near boundary match uninterrupted conversion byte for byte")

@@ -66,3 +66,5 @@ Run cc tests/formats.c -o /tmp/mantra-layouts and then /tmp/mantra-layouts on Li
 For preview 0.7 run python3 tests/test_pcm.py to compare decoded album PCM byte for byte. On Windows add the bundled Gapless-test folder, play track 01 and listen through track 02 for one steady six-second tone. Record any click or silence.
 
 Preview 0.8: run python3 tests/test_pcm.py for native seek/album byte comparisons and converted remaining-duration checks. On Windows click near the end, drag backward, pause, seek and resume. Repeat after an automatic album transition.
+
+The PCM harness compares a split 192 kHz album against a single conversion, including seeks and odd track lengths. On Windows play the bundled Gapless-192 folder with the persistent conversion option enabled.

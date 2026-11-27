@@ -10,3 +10,5 @@
 Verify preview 0.7 on the DragonFly with the supplied two-track fixture and a continuous album side. Measure transitions that reopen the device separately.
 
 Verify mouse and keyboard seeking on Windows with DragonFly, including paused and 192-to-96 playback.
+
+Verify converted splices on the DragonFly with Gapless-192 and a vinyl rip.

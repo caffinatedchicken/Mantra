@@ -9,6 +9,8 @@ typedef struct {
     void *playlist;
     unsigned track, block_track[QUEUE_BLOCKS];
     drflac_uint64 track_frames, end_frame[QUEUE_BLOCKS], total[QUEUE_BLOCKS];
+    drflac_uint64 *lengths, output_origin;
+    unsigned output_track;
     int finished, incomplete;
     HalfRate rate;
     UINT32 frames;
@@ -32,16 +34,17 @@ static int seek_source(DecodeQueue *q, unsigned fraction) {
     return 1;
 }
 
-static unsigned read_album_frames(DecodeQueue *q, unsigned *last_track) {
+static unsigned read_album_frames(DecodeQueue *q, unsigned frames, void *dst, int floating) {
     unsigned count=0;
-    while (count<q->frames && !q->finished) {
+    while (count<frames && !q->finished) {
         drflac *current=q->owned ? q->owned : q->decoder;
-        unsigned got=(unsigned)drflac_read_pcm_frames_s32(current,q->frames-count,
-            q->scratch+(size_t)count*current->channels);
+        size_t offset=(size_t)count*current->channels;
+        unsigned got=floating
+            ? (unsigned)drflac_read_pcm_frames_f32(current,frames-count,(float*)dst+offset)
+            : (unsigned)drflac_read_pcm_frames_s32(current,frames-count,(int32_t*)dst+offset);
         if (got) {
             count+=got;
             q->track_frames+=got;
-            *last_track=q->track;
             continue;
         }
         if (current->totalPCMFrameCount && current->totalPCMFrameCount!=q->track_frames) {
@@ -56,6 +59,7 @@ static unsigned read_album_frames(DecodeQueue *q, unsigned *last_track) {
             q->finished=1;
             break;
         }
+        if (q->lengths) q->lengths[q->track]=q->track_frames;
         if (q->owned) drflac_close(q->owned);
         q->owned=next;
         q->track++;
@@ -64,16 +68,31 @@ static unsigned read_album_frames(DecodeQueue *q, unsigned *last_track) {
     return count;
 }
 
+static unsigned read_float_album(void *context,unsigned frames,float *dst) {
+    return read_album_frames(context,frames,dst,1);
+}
+
 static DWORD WINAPI decode_ahead(void *argument) {
     DecodeQueue *q=argument;
     HANDLE waits[]={q->stop,q->free_slots};
     unsigned index=0, produced=0;
     while (WaitForMultipleObjects(2,waits,FALSE,INFINITE)==WAIT_OBJECT_0+1) {
-        q->block_track[index]=q->track;
-        unsigned count=q->rate.filter ? read_half_rate(&q->rate,q->decoder,q->frames,q->scratch) : read_album_frames(q,&q->block_track[index]);
+        unsigned count=q->rate.filter
+            ? read_half_rate(&q->rate,q->decoder->channels,read_float_album,q,q->frames,q->scratch)
+            : read_album_frames(q,q->frames,q->scratch,0);
         drflac *last=q->owned ? q->owned : q->decoder;
+        q->block_track[index]=q->track;
         q->total[index]=last->totalPCMFrameCount;
-        q->end_frame[index]=q->rate.filter ? q->rate.start_frame+2*q->rate.output_frames : q->track_frames;
+        q->end_frame[index]=q->track_frames;
+        if(q->rate.filter) {
+            /* The filter reads ahead. Display the track whose output is being submitted. */
+            drflac_uint64 end=q->rate.start_frame+2*q->rate.output_frames;
+            while(q->output_track<q->track && end-q->output_origin>q->lengths[q->output_track])
+                q->output_origin+=q->lengths[q->output_track++];
+            q->block_track[index]=q->output_track;
+            q->end_frame[index]=end-q->output_origin;
+            if(q->output_track<q->track)q->total[index]=q->lengths[q->output_track];
+        }
         size_t sample_count=(size_t)count*q->decoder->channels;
         BYTE *block=q->blocks+index*q->block_size;
         pack_pcm(block,q->scratch,sample_count,q->width);
