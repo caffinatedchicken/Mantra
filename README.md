@@ -2,6 +2,21 @@
 
 ![MANTRA copper knot and record grooves](assets/mantra-logo.png)
 
+**Windows 11 x64 portable preview** · [Download MANTRA 0.6](https://github.com/caffinatedchicken/Mantra/raw/refs/heads/main/downloads/MANTRA-0.6-Windows-x64.zip)
+
+Extract the ZIP, run MANTRA.exe and select a FLAC file. Each release includes the corresponding source and license. These are unsigned development previews.
+
+| Version | Change |
+|---|---|
+| [0.6](https://github.com/caffinatedchicken/Mantra/raw/refs/heads/main/downloads/MANTRA-0.6-Windows-x64.zip) | Remember conversion choice per output device |
+| [0.5](https://github.com/caffinatedchicken/Mantra/raw/refs/heads/main/downloads/MANTRA-0.5-Windows-x64.zip) | Conversion button focus fix |
+| [0.4](https://github.com/caffinatedchicken/Mantra/raw/refs/heads/main/downloads/MANTRA-0.4-Windows-x64.zip) | Optional 192 to 96 kHz conversion |
+| [0.3](https://github.com/caffinatedchicken/Mantra/raw/refs/heads/main/downloads/MANTRA-0.3-Windows-x64.zip) | Lossless 16-bit playback in wider PCM containers |
+| [0.2](https://github.com/caffinatedchicken/Mantra/raw/refs/heads/main/downloads/MANTRA-0.2-Windows-x64.zip) | Buffered playback |
+| [0.1](https://github.com/caffinatedchicken/Mantra/raw/refs/heads/main/downloads/MANTRA-0.1-Windows-x64.zip) | First local FLAC player with exclusive output |
+
+[Gapless listening fixture](https://github.com/caffinatedchicken/Mantra/raw/refs/heads/main/downloads/MANTRA-Gapless-test.zip) · Two consecutive 24/96 FLAC tracks for testing transitions.
+
 **Modern audio. Psychedelic soul.**
 
 Explore. Discover. Immerse.
