@@ -1,4 +1,4 @@
-MANTRA · Første Windows-test · 0.4
+MANTRA · Første Windows-test · 0.5
 
 1. Højreklik på ZIP-filen og vælg “Udpak alle”.
 2. Åbn MANTRA.exe i den udpakkede mappe.

@@ -83,7 +83,7 @@ DWORD WINAPI play_audio(void *argument) {
     }
     if (!supported) {
         if (!p->convert && rate==192000) PostMessageW(p->window,WM_OFFER_96,p->generation,0);
-        stage=L"Device rejected the original PCM format";hr=AUDCLNT_E_UNSUPPORTED_FORMAT;goto done;}
+        stage=p->convert ? L"Device rejected the 96 kHz output format" : L"Device rejected the original PCM format";hr=AUDCLNT_E_UNSUPPORTED_FORMAT;goto done;}
     stage=L"Open exclusive session (device may be busy)";
     REFERENCE_TIME period=0;
     CHECK(IAudioClient_GetDevicePeriod(client,&period,NULL));
@@ -122,8 +122,11 @@ DWORD WINAPI play_audio(void *argument) {
     }
     producer=CreateThread(NULL,0,decode_ahead,&queue,0,NULL);
     if (!producer) {hr=HRESULT_FROM_WIN32(GetLastError());goto done;}
+    if (p->convert) report(p,L"Preparing 96 kHz audio...");
     HANDLE startup[]={p->stop,queue.primed};
-    if (WaitForMultipleObjects(2,startup,FALSE,INFINITE)!=WAIT_OBJECT_0+1) goto done;
+    DWORD ready=WaitForMultipleObjects(2,startup,FALSE,INFINITE);
+    if (ready==WAIT_OBJECT_0) goto done;
+    if (ready!=WAIT_OBJECT_0+1) {stage=L"Waiting for decoded audio";hr=E_FAIL;goto done;}
     stage=L"Stream interrupted";
     HANDLE handles[]={p->stop,event};
     drflac_uint64 played=0;
@@ -184,6 +187,8 @@ done:
     if (FAILED(hr)) {
         swprintf(message,1400,L"%ls\r\n%ls (0x%08lX).\r\nPlayback stopped. No shared output or resampling fallback.",source,stage,(unsigned long)hr);
         report(p,message);
+        if (p->convert && hr!=AUDCLNT_E_UNSUPPORTED_FORMAT)
+            PostMessageW(p->window,WM_OFFER_96,p->generation,0);
     }
     return 0;
 }

@@ -9,6 +9,7 @@
 #include <stdlib.h>
 #include <wchar.h>
 #include "audio.h"
+#include "track_action.h"
 
 enum { ID_OPEN_FLAC=100, ALBUM_ADD, PLAY, PAUSE, STOP, DEVICE, ALBUMS, TRACKS, REFRESH, RETRY96 };
 static HWND win, devices, albums, tracks, signal, now, pause_button, retry_button;
@@ -66,7 +67,7 @@ static void play(int convert) {
     SendMessageW(devices,CB_GETLBTEXT,i,(LPARAM)job.label);
     job.stop=CreateEventW(NULL,TRUE,FALSE,NULL);
     if(!job.stop){status(L"Cannot create playback session.");return;}
-    status(L"Opening FLAC and checking the selected device...");
+    status(convert ? L"Starting 96 kHz playback..." : L"Opening FLAC and checking the selected device...");
     SetWindowTextW(now,selected);
     thread=CreateThread(NULL,0,play_audio,&job,0,NULL);
     if(!thread){CloseHandle(job.stop);status(L"Cannot start playback worker.");}
@@ -165,13 +166,19 @@ static LRESULT CALLBACK wnd(HWND h,UINT msg,WPARAM wp,LPARAM lp){
         switch(LOWORD(wp)){
         case ID_OPEN_FLAC:open_file();break;
         case ALBUM_ADD:add_album();break;
-        case RETRY96:if(IsWindowVisible(retry_button) && wcscmp(job.file,selected)==0)play(1);break;
+        case RETRY96:if(HIWORD(wp)==BN_CLICKED && IsWindowVisible(retry_button) && wcscmp(job.file,selected)==0)play(1);break;
         case PLAY:play(0);break;
         case STOP:halt();status(L"Stopped. Exclusive output released.");break;
         case REFRESH:halt();list_devices();status(L"Choose an output device.");break;
         case DEVICE:if(HIWORD(wp)==CBN_SELCHANGE){halt();status(L"Output changed. Press Play to open a new session.");}break;
         case ALBUMS:if(HIWORD(wp)==LBN_SELCHANGE){load_tracks();choose_track();}break;
-        case TRACKS:choose_track();if(HIWORD(wp)==LBN_DBLCLK)play(0);break;
+        case TRACKS:{
+            /* Moving focus to Retry must leave that button available for the click. */
+            enum TrackAction action=track_action(HIWORD(wp));
+            if(action!=TRACK_IGNORE) choose_track();
+            if(action==TRACK_PLAY) play(0);
+            break;
+        }
         case PAUSE:if(thread&&WaitForSingleObject(thread,0)==WAIT_TIMEOUT){
             LONG value=!InterlockedCompareExchange(&job.paused,0,0);InterlockedExchange(&job.paused,value);
             SetWindowTextW(pause_button,value?L"Resume":L"Pause");
@@ -200,7 +207,7 @@ int WINAPI wWinMain(HINSTANCE instance,HINSTANCE previous,LPWSTR cmd,int show){
     c.hCursor=LoadCursorW(NULL,IDC_ARROW);c.hIcon=LoadIconW(instance,MAKEINTRESOURCEW(1));RegisterClassW(&c);
     DWORD style=WS_OVERLAPPED|WS_CAPTION|WS_SYSMENU|WS_MINIMIZEBOX;
     RECT r={0,0,705,570};AdjustWindowRect(&r,style,FALSE);
-    HWND h=CreateWindowW(c.lpszClassName,L"MANTRA   /   Local listening preview 0.4",style,CW_USEDEFAULT,CW_USEDEFAULT,r.right-r.left,r.bottom-r.top,NULL,NULL,instance,NULL);
+    HWND h=CreateWindowW(c.lpszClassName,L"MANTRA   /   Local listening preview 0.5",style,CW_USEDEFAULT,CW_USEDEFAULT,r.right-r.left,r.bottom-r.top,NULL,NULL,instance,NULL);
     if(!h){CoUninitialize();return 1;} ShowWindow(h,show);
     MSG m;while(GetMessageW(&m,NULL,0,0)>0){if(!IsDialogMessageW(h,&m)){TranslateMessage(&m);DispatchMessageW(&m);}}
     CoUninitialize();return 0;

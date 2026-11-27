@@ -1,5 +1,9 @@
 # Changelog
 
+## Phase 1 preview 0.5
+
+- Ignore track-list focus notifications when handling selection. Clicking the 96 kHz retry button after selecting a track previously could hide the button before the click completed. Show conversion startup status and offer retry after a failed converted start. Windows click-through test pending.
+
 ## Phase 1 preview 0.4
 
 Add a per-track 192 → 96 kHz retry after the exact-rate probe fails. Ordinary Play keeps the original rate. Signal Path identifies the conversion.
