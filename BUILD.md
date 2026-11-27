@@ -74,3 +74,5 @@ For 0.10 test the folder tree on Windows with two artist folders containing iden
 0.11: compile tests/playlist.c with a C compiler and run it to exercise ordered path storage, duplicate entries, clearing and reload with a simulated registry. On Windows test track/album drops, Explorer FLAC drops, cross-album playback, relaunch, maximize and both splitters.
 
 Preview 0.12: compile and run tests/play_order.c to check shuffle permutations, first/last navigation, repeat-all wrapping and manual skips during repeat-one. On Windows verify the five timeline marks, click/drag, previous and next while browsing another album, and each repeat mode.
+
+Preview 0.13 uses the existing Zig toolchain with libc++. The Linux PCM tests require a C++17 compiler. Test live tuning with the bundled 12-second 440 Hz FLAC. Switch between all presets during playback and observe Signal Path. The automated test measures frequencies, checks output length and compares 440 Hz bypass PCM byte for byte at 44.1/96 kHz and during 192 to 96 conversion.

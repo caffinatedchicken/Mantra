@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.13 · Live tuning
+
+Select 440 Hz bypass or transpose to A4=432 or 528 Hz without reopening playback. Automated tests cover pitch, output duration and integer bypass. Hardware listening is pending.
+
 ## 0.12 · Playback controls
 
 New copper timeline with quarter marks, Previous, Play/Pause, Stop, Next, Shuffle and Repeat off/all/one. Listening order is independent of the saved playlist. Windows interaction and hardware listening tests are pending.

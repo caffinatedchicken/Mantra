@@ -40,6 +40,11 @@ static WAVEFORMATEXTENSIBLE format_for(drflac *f, PcmLayout layout, unsigned rat
 
 #include "decode_queue.h"
 
+static int read_tuning(void *context){
+    Playback *p=context;
+    return (int)InterlockedCompareExchange(&p->tuning,0,0);
+}
+
 static drflac *open_following(void *context,unsigned index) {
     Playback *p=context;
     index+=p->base_index+1;
@@ -146,6 +151,9 @@ DWORD WINAPI play_audio(void *argument) {
             stage=L"Start sample-rate converter"; hr=E_FAIL; goto done;
         }
     }
+    queue.pitch=pitch_open(rate,f->channels,frames,w.Samples.wValidBitsPerSample);
+    if(!queue.pitch){stage=L"Prepare tuning processor";hr=E_OUTOFMEMORY;goto done;}
+    queue.read_tuning=read_tuning;
     if (!seek_source(&queue,p->seek_fraction)) {stage=L"Seek in FLAC";hr=E_FAIL;goto done;}
     progress(p,p->base_index,f->sampleRate,queue.track_frames,f->totalPCMFrameCount);
     producer=CreateThread(NULL,0,decode_ahead,&queue,0,NULL);
@@ -157,7 +165,7 @@ DWORD WINAPI play_audio(void *argument) {
     if (ready!=WAIT_OBJECT_0+1) {stage=L"Waiting for decoded audio";hr=E_FAIL;goto done;}
     stage=L"Stream interrupted";
     HANDLE handles[]={p->stop,event};
-    unsigned announced=0;
+    unsigned announced=0,last_hz=0;
     for (;;) {
         if (WaitForSingleObject(p->stop,0)==WAIT_OBJECT_0) goto done;
         if (running) {
@@ -193,11 +201,18 @@ DWORD WINAPI play_audio(void *argument) {
             PostMessageW(p->window,WM_ALBUM_POSITION,p->generation,p->base_index+announced);
         }
         progress(p,p->base_index+announced,f->sampleRate,queue.end_frame[slot],queue.total[slot]);
+        unsigned active_hz=queue.block_hz[slot];
         slot=(slot+1)%QUEUE_BLOCKS;
         ReleaseSemaphore(queue.free_slots,1,NULL);
         if (!running) {
             CHECK(IAudioClient_Start(client));running=1;
-            swprintf(message,1400,L"%ls\r\nDecoder: integer PCM | %ls\r\nDriver accepted: %u valid bits in %u-bit PCM / %u Hz / WASAPI Exclusive\r\n%ls | DAC internals: unverified",source,convert ? L"DSP: sample-rate conversion | 192000 -> 96000 Hz" : L"DSP: off | Resampling: off",w.Samples.wValidBitsPerSample,w.Format.wBitsPerSample,rate,p->label);
+        }
+        if(active_hz!=last_hz){
+            last_hz=active_hz;
+            wchar_t dsp[190];
+            if(active_hz==440)wcscpy(dsp,convert ? L"DSP: sample-rate conversion | 192000 -> 96000 Hz" : L"DSP: off | Resampling: off");
+            else swprintf(dsp,190,L"DSP: pitch A4 440 -> %u Hz | %ls",active_hz,convert?L"192000 -> 96000 Hz":L"Original sample rate");
+            swprintf(message,1400,L"%ls\r\nDecoder: integer PCM | %ls\r\nDriver accepted: %u valid bits in %u-bit PCM / %u Hz / WASAPI Exclusive\r\n%ls | DAC internals: unverified",source,dsp,w.Samples.wValidBitsPerSample,w.Format.wBitsPerSample,rate,p->label);
             report(p,message);
         }
     }
@@ -212,6 +227,7 @@ done:
     if (queue.free_slots) CloseHandle(queue.free_slots);
     if (queue.ready_slots) CloseHandle(queue.ready_slots);
     if (queue.rate.filter) speex_resampler_destroy(queue.rate.filter);
+    pitch_close(queue.pitch);
     free(queue.lengths); free(queue.blocks); free(queue.scratch);
     if (event) CloseHandle(event);
     if (queue.owned) drflac_close(queue.owned);

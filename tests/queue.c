@@ -21,6 +21,12 @@ static int SetEvent(HANDLE);
 #include "../src/decode_queue.h"
 static DecodeQueue q;
 static unsigned slot, notifications, primed;
+static int tuning(void *unused){
+    const char *mode=getenv("MANTRA_TEST_HZ");
+    if(strcmp(mode,"live"))return atoi(mode);
+    unsigned second=notifications*q.frames/(q.rate.filter?96000:q.decoder->sampleRate);
+    return second==1?432:second==2?528:440;
+}
 static int SetEvent(HANDLE h) {primed++; return 1;}
 static int ReleaseSemaphore(HANDLE h,int n,void *old) {
     unsigned count=q.used[slot];
@@ -65,7 +71,12 @@ int main(int argc,char **argv){
     q.scratch=calloc(q.frames*q.decoder->channels,sizeof(*q.scratch));
     if(!q.blocks||!q.scratch)return 1;
     memset(q.blocks,0x55,QUEUE_BLOCKS*q.block_size);
-    decode_ahead(&q);
+    if(getenv("MANTRA_TEST_HZ")){
+        q.read_tuning=tuning;
+        q.pitch=pitch_open(q.rate.filter?96000:q.decoder->sampleRate,q.decoder->channels,q.frames,q.width*8);
+        if(!q.pitch)return 2;
+    }
+    decode_ahead(&q);pitch_close(q.pitch);
     uint64_t frames=total_frames+q.decoder->totalPCMFrameCount-start;
     if(q.rate.filter){frames=(frames+1)/2;speex_resampler_destroy(q.rate.filter);}
     unsigned expected=(unsigned)((frames+q.frames-1)/q.frames)+1;

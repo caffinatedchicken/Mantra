@@ -10,8 +10,10 @@ with tempfile.TemporaryDirectory() as temp:
     tmp = pathlib.Path(temp)
     test = tmp / "decode"
     subprocess.run(["cc", "-O2", str(root/"tests/decode.c"), "-o", str(test)], check=True)
+    pitch = tmp / "pitch.o"
+    subprocess.run(["c++","-std=c++17","-O2","-c",str(root/"src/pitch.cpp"),"-o",str(pitch)],check=True)
     queue = tmp / "queue"
-    subprocess.run(["cc", "-O2", str(root/"tests/queue.c"), "-DOUTSIDE_SPEEX","-DRANDOM_PREFIX=mantra","-DFLOATING_POINT",str(root/"third_party/speex/resample.c"),"-lm", "-o", str(queue)],check=True)
+    subprocess.run(["cc", "-O2", str(root/"tests/queue.c"), "-DOUTSIDE_SPEEX","-DRANDOM_PREFIX=mantra","-DFLOATING_POINT",str(root/"third_party/speex/resample.c"),str(pitch),"-lstdc++","-lm", "-o", str(queue)],check=True)
     for bits, rate, channels in [(16,44100,1), (16,44100,2), (16,48000,2), (24,96000,2), (24,192000,2)]:
         rng = random.Random(1979)
         limit = 1 << (bits-1)
@@ -93,3 +95,28 @@ with tempfile.TemporaryDirectory() as temp:
                                          env=dict(os.environ,MANTRA_TEST_SEEK=str(fraction)))
         assert joined == reference
     print("PASS converted album and seek near boundary match uninterrupted conversion byte for byte")
+
+    for rate, convert in [(44100,False),(96000,False),(192000,True)]:
+        import array
+        # Four seconds permit live bypass -> 432 -> 528 -> bypass in one worker.
+        tone=array.array("h",(round(8000*math.sin(2*math.pi*440*i/rate)) for i in range(rate*4)))
+        audio=tmp/"tuning.flac"
+        subprocess.run(["ffmpeg","-v","error","-y","-f","s16le","-ar",str(rate),"-ac","1",
+                        "-i","pipe:0",str(audio)],input=tone.tobytes(),check=True)
+        args=[queue,audio,"2"]+(["convert"] if convert else [])
+        original=subprocess.check_output(args)
+        def pitched(mode):
+            return subprocess.check_output(args,env=dict(os.environ,MANTRA_TEST_HZ=mode))
+        assert pitched("440")==original
+        pcm=pitched("live")
+        assert len(pcm)==len(original)
+        output_rate=96000 if convert else rate
+        assert pcm[7*output_rate:]==original[7*output_rate:]
+        samples=array.array("h");samples.frombytes(pcm)
+        for second,want in enumerate([440,432,528,440]):
+            begin=round((second+.25)*output_rate)
+            end=round((second+.85)*output_rate)
+            crossings=[i for i in range(begin,end) if samples[i]<=0<samples[i+1]]
+            measured=(len(crossings)-1)*output_rate/(crossings[-1]-crossings[0])
+            assert abs(measured-want)<1,(rate,second,want,measured)
+        print(f"PASS live 440/432/528/440, {rate} Hz input, exact duration and bypass")

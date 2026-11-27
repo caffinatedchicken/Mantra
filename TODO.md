@@ -18,3 +18,5 @@ Verify tree expansion and persistence on Windows. Global metadata search remains
 Verify native Windows drag/drop and splitter interactions on the desktop.
 
 Verify 0.12 transport and mode changes on Windows and DragonFly, including seek/pause, mixed rates and duplicate playlist entries.
+
+Listen for tuning-switch artifacts, startup latency and underruns on DragonFly. Verify a paused change, seeking and a full 192 kHz album converted to 96 kHz.

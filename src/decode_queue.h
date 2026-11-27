@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 /* One producer, one consumer. The render thread only copies prepared PCM. */
 #include "rate.h"
+#include "pitch.h"
 enum { QUEUE_BLOCKS = 8 };
 typedef struct {
     drflac *decoder;
@@ -13,6 +14,9 @@ typedef struct {
     unsigned output_track;
     int finished, incomplete;
     HalfRate rate;
+    PitchStream *pitch;
+    int (*read_tuning)(void *);
+    unsigned block_hz[QUEUE_BLOCKS];
     UINT32 frames;
     unsigned width;
     HANDLE stop, free_slots, ready_slots, primed;
@@ -72,27 +76,42 @@ static unsigned read_float_album(void *context,unsigned frames,float *dst) {
     return read_album_frames(context,frames,dst,1);
 }
 
+static unsigned decode_block(void *context,int32_t *destination,PitchPosition *position){
+    DecodeQueue *q=context;
+    unsigned count=q->rate.filter
+        ? read_half_rate(&q->rate,q->decoder->channels,read_float_album,q,q->frames,destination)
+        : read_album_frames(q,q->frames,destination,0);
+    drflac *last=q->owned ? q->owned : q->decoder;
+    position->track=q->track;
+    position->total=last->totalPCMFrameCount;
+    position->end=q->track_frames;
+    if(q->rate.filter) {
+        /* The filter reads ahead. Display the track whose output is being submitted. */
+        drflac_uint64 end=q->rate.start_frame+2*q->rate.output_frames;
+        while(q->output_track<q->track && end-q->output_origin>q->lengths[q->output_track])
+            q->output_origin+=q->lengths[q->output_track++];
+        position->track=q->output_track;
+        position->end=end-q->output_origin;
+        if(q->output_track<q->track)position->total=q->lengths[q->output_track];
+    }
+    return count;
+}
+
 static DWORD WINAPI decode_ahead(void *argument) {
     DecodeQueue *q=argument;
     HANDLE waits[]={q->stop,q->free_slots};
     unsigned index=0, produced=0;
     while (WaitForMultipleObjects(2,waits,FALSE,INFINITE)==WAIT_OBJECT_0+1) {
-        unsigned count=q->rate.filter
-            ? read_half_rate(&q->rate,q->decoder->channels,read_float_album,q,q->frames,q->scratch)
-            : read_album_frames(q,q->frames,q->scratch,0);
-        drflac *last=q->owned ? q->owned : q->decoder;
-        q->block_track[index]=q->track;
-        q->total[index]=last->totalPCMFrameCount;
-        q->end_frame[index]=q->track_frames;
-        if(q->rate.filter) {
-            /* The filter reads ahead. Display the track whose output is being submitted. */
-            drflac_uint64 end=q->rate.start_frame+2*q->rate.output_frames;
-            while(q->output_track<q->track && end-q->output_origin>q->lengths[q->output_track])
-                q->output_origin+=q->lengths[q->output_track++];
-            q->block_track[index]=q->output_track;
-            q->end_frame[index]=end-q->output_origin;
-            if(q->output_track<q->track)q->total[index]=q->lengths[q->output_track];
-        }
+        PitchPosition position={0};
+        int hz=q->read_tuning ? q->read_tuning(q->playlist) : 440;
+        int read=q->pitch ? pitch_read(q->pitch,hz,decode_block,q,q->scratch,&position)
+                          : (int)decode_block(q,q->scratch,&position);
+        if(read<0)q->incomplete=1;
+        unsigned count=read<0?0:(unsigned)read;
+        q->block_track[index]=position.track;
+        q->total[index]=position.total;
+        q->end_frame[index]=position.end;
+        q->block_hz[index]=hz;
         size_t sample_count=(size_t)count*q->decoder->channels;
         BYTE *block=q->blocks+index*q->block_size;
         pack_pcm(block,q->scratch,sample_count,q->width);

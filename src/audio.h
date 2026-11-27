@@ -8,7 +8,7 @@
 typedef struct {
     HWND window;
     HANDLE stop;
-    LONG paused;
+    LONG paused, tuning;
     unsigned base_index;
     unsigned seek_fraction; /* 0..10000 of source track */
     SRWLOCK progress_lock;
