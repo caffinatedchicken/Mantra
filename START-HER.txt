@@ -1,4 +1,4 @@
-MANTRA · Første Windows-test · 0.11
+MANTRA · Første Windows-test · 0.12
 
 1. Højreklik på ZIP-filen og vælg “Udpak alle”.
 2. Åbn MANTRA.exe i den udpakkede mappe.
@@ -30,3 +30,5 @@ Klik på tidslinjen under Play, eller træk markøren og slip. Tiden til højre 
 0.10: Vælg Add folder og din musikmappe. Fold mapper ud til venstre og vælg et album. Sporene står til højre. Markér en tilføjet topmappe og vælg Remove for at fjerne den fra MANTRA. Du kan tilføje den igen.
 
 0.11: Træk et spor fra midterlisten eller en albummappe fra træet over i Playlist. Du kan også slippe FLAC-filer fra Stifinder på listen. Dobbeltklik på et spor i Playlist. Listen huskes efter genstart. Træk i mellemrummene mellem de tre paneler, eller maksimér vinduet.
+
+0.12: Spolebjælken viser streger ved start, 25, 50, 75 % og slut. Previous og Next skifter spor. Play skifter til Pause, mens musikken spiller. Shuffle starter med dit valgte spor og blander resten. Klik på Repeat for at skifte mellem off, all og one. All gentager hele albummet eller playlisten, one gentager det aktuelle spor.

@@ -11,9 +11,10 @@
 #include <stdlib.h>
 #include <wchar.h>
 #include "audio.h"
+#include "play_order.h"
 #include "track_action.h"
 
-enum { ID_OPEN_FLAC=100, ALBUM_ADD, PLAY, PAUSE, STOP, DEVICE, ALBUMS, TRACKS, REFRESH, RETRY96, ALWAYS96, REMOVE_ROOT, PLAYLIST, CLEAR_LIST };
+enum { ID_OPEN_FLAC=100, ALBUM_ADD, PLAY, PAUSE, STOP, DEVICE, ALBUMS, TRACKS, REFRESH, RETRY96, ALWAYS96, REMOVE_ROOT, PLAYLIST, CLEAR_LIST, PREVIOUS, NEXT, SHUFFLE, REPEAT };
 static HWND win, devices, albums, tracks, signal, now, pause_button, retry_button, always_button;
 static HWND remove_button,playlist;
 static BOOL queue_selected,queue_playing;
@@ -29,7 +30,12 @@ static HANDLE thread;
 static Playback job;
 static BOOL album_selection;
 static wchar_t selected[32768], playing_path[32768];
-static int album_start;
+static int *order_rows;
+static BOOL shuffle_on;
+static enum RepeatMode repeat_mode;
+static unsigned seed;
+static HTREEITEM playing_folder;
+static HWND previous_button,next_button,repeat_button,shuffle_button;
 static HWND seek_bar, time_label;
 static unsigned shown_track;
 static BOOL dragging;
@@ -63,7 +69,7 @@ static void halt(void) {
     ShowWindow(retry_button,SW_HIDE);
     for(unsigned i=0;i<job.following_count;i++)free(job.following[i]);
     free(job.following);job.following=NULL;job.following_count=0;
-    SetWindowTextW(pause_button,L"Pause");
+    free(order_rows);order_rows=NULL;playing_folder=NULL;
 }
 /* Endpoint IDs are stable across launches; friendly names need not be unique. */
 static const wchar_t policy_key[]=L"Software\\MANTRA\\Phase1\\OutputRates";
@@ -110,37 +116,36 @@ static void list_devices(void) {
     SendMessageW(devices,CB_SETCURSEL,0,0);
     load_output_policy();
 }
-static void snapshot_album(void) {
-    if(queue_selected){
-        album_start=(int)SendMessageW(playlist,LB_GETCURSEL,0,0);
-        int count=(int)SendMessageW(playlist,LB_GETCOUNT,0,0);
-        if(album_start<0 || album_start+1>=count)return;
-        job.following=calloc(count-album_start-1,sizeof(*job.following));
-        if(!job.following)return;
-        for(int i=album_start+1;i<count;i++){
-            wchar_t *copy=_wcsdup(queue_path(i));
-            if(!copy)break;
-            job.following[job.following_count++]=copy;
-        }
-        return;
-    }
-    if(!album_selection)return;
-    album_start=(int)SendMessageW(tracks,LB_GETCURSEL,0,0);
-    int total=(int)SendMessageW(tracks,LB_GETCOUNT,0,0);
+static int snapshot_album(void) {
+    HWND list=queue_selected ? playlist : tracks;
+    int listed=queue_selected || album_selection;
+    int count=listed ? (int)SendMessageW(list,LB_GETCOUNT,0,0) : 1;
+    int start=listed ? (int)SendMessageW(list,LB_GETCURSEL,0,0) : 0;
+    if(start<0 || start>=count)return 0;
+    order_rows=calloc(count,sizeof(*order_rows));
+    job.following=calloc(count,sizeof(*job.following));
+    if(!order_rows || !job.following)return 0;
+    make_order(order_rows,count,start,shuffle_on,&seed);
+    job.base_index=shown_track=shuffle_on ? 0 : (unsigned)start;
+    playing_folder=album_selection ? TreeView_GetSelection(albums) : NULL;
     const wchar_t *slash=wcsrchr(selected,L'\\');
-    if(album_start<0 || total<=album_start+1 || !slash)return;
-    size_t prefix=(size_t)(slash-selected)+1;
-    job.following=calloc((size_t)(total-album_start-1),sizeof(*job.following));
-    if(!job.following)return;
-    for(int i=album_start+1;i<total;i++){
-        LRESULT len=SendMessageW(tracks,LB_GETTEXTLEN,i,0);
-        if(len<0 || prefix+len>=32768)break;
-        wchar_t *path=calloc(prefix+(size_t)len+1,sizeof(wchar_t));
-        if(!path)break;
-        wmemcpy(path,selected,prefix);
-        SendMessageW(tracks,LB_GETTEXT,i,(LPARAM)(path+prefix));
+    for(int i=0;i<count;i++){
+        int row=order_rows[i];
+        wchar_t *path=NULL;
+        if(queue_selected)path=_wcsdup(queue_path(row));
+        else if(!listed)path=_wcsdup(selected);
+        else if(slash){
+            wchar_t name[MAX_PATH];
+            if(SendMessageW(tracks,LB_GETTEXT,row,(LPARAM)name)==LB_ERR)return 0;
+            size_t prefix=(size_t)(slash-selected)+1,len=wcslen(name);
+            if(prefix+len>=32768)return 0;
+            path=calloc(prefix+len+1,sizeof(*path));
+            if(path){wmemcpy(path,selected,prefix);wcscpy(path+prefix,name);}
+        }
+        if(!path)return 0;
         job.following[job.following_count++]=path;
     }
+    return 1;
 }
 static void start_worker(void) {
     job.stop=CreateEventW(NULL,TRUE,FALSE,NULL);
@@ -158,7 +163,8 @@ static void play(int convert) {
     if(!id || wcslen(id)>=1024){status(L"Cannot identify this device.");return;}
     job.base_index=shown_track=job.seek_fraction=0;
     queue_playing=queue_selected;
-    snapshot_album();wcscpy(playing_path,selected);
+    if(!snapshot_album()){halt();status(L"Could not prepare track list.");return;}
+    job.repeat_one=repeat_mode==REPEAT_ONE;wcscpy(playing_path,selected);
     wcscpy(job.device,id); wcscpy(job.file,selected);job.window=win;job.paused=0;job.convert=convert;
     job.always96=SendMessageW(always_button,BM_GETCHECK,0,0)==BST_CHECKED;
     SendMessageW(devices,CB_GETLBTEXT,i,(LPARAM)job.label);
@@ -250,6 +256,10 @@ static void refresh_position(void) {
     ReleaseSRWLockShared(&job.progress_lock);
     BOOL active=thread && WaitForSingleObject(thread,0)==WAIT_TIMEOUT && total && rate && track==shown_track;
     EnableWindow(seek_bar,active);
+    const wchar_t *label=thread && WaitForSingleObject(thread,0)==WAIT_TIMEOUT &&
+        !InterlockedCompareExchange(&job.paused,0,0) ? L"Pause" : L"Play";
+    wchar_t old[12];GetWindowTextW(pause_button,old,12);
+    if(wcscmp(old,label))SetWindowTextW(pause_button,label);
     if(!active)return;
     if(dragging)frame=total*(unsigned)SendMessageW(seek_bar,TBM_GETPOS,0,0)/10000;
     else SendMessageW(seek_bar,TBM_SETPOS,TRUE,(LPARAM)(frame*10000/total));
@@ -290,6 +300,94 @@ static void choose_queue(int row){
     if(!path)return;
     SendMessageW(playlist,LB_SETCURSEL,row,0);wcscpy(selected,path);
     queue_selected=TRUE;album_selection=FALSE;
+}
+static void select_playing_row(unsigned index,BOOL reveal){
+    if(queue_playing){
+        if(queue_selected || reveal)choose_queue(order_rows[index]);
+    }else if(playing_folder && (reveal || (album_selection && TreeView_GetSelection(albums)==playing_folder))){
+        TreeView_SelectItem(albums,playing_folder);
+        SendMessageW(tracks,LB_SETCURSEL,order_rows[index],0);choose_track();
+    }
+}
+static void play_index(unsigned index){
+    stop_worker();
+    job.base_index=shown_track=index;
+    job.seek_fraction=0;job.paused=0;
+    /* The explicit conversion retry only authorizes the original track. */
+    if(wcscmp(job.file,job.following[index]))job.convert=0;
+    wcscpy(job.file,job.following[index]);wcscpy(playing_path,job.file);
+    select_playing_row(index,TRUE);
+    start_worker();
+}
+static void move_track(int step,BOOL automatic){
+    if(!job.following_count){
+        HWND list=queue_selected?playlist:tracks;
+        int row=(int)SendMessageW(list,LB_GETCURSEL,0,0);
+        int count=(int)SendMessageW(list,LB_GETCOUNT,0,0);
+        int target=neighbour(row,count,step,repeat_mode,0);
+        if(target<0 || !(queue_selected || album_selection))return;
+        if(queue_selected)choose_queue(target);
+        else {SendMessageW(tracks,LB_SETCURSEL,target,0);choose_track();}
+        play(0);return;
+    }
+    if(step>0 && shown_track+1==job.following_count && queue_playing &&
+       !(automatic && repeat_mode==REPEAT_ONE) &&
+       (unsigned)SendMessageW(playlist,LB_GETCOUNT,0,0)>job.following_count){
+        unsigned old=job.following_count;
+        unsigned count=(unsigned)SendMessageW(playlist,LB_GETCOUNT,0,0);
+        stop_worker();
+        int *new_rows=realloc(order_rows,count*sizeof(*order_rows));
+        if(!new_rows){status(L"Could not extend playback order.");return;}
+        order_rows=new_rows;
+        wchar_t **new_paths=realloc(job.following,count*sizeof(*job.following));
+        if(!new_paths){status(L"Could not extend playlist playback.");return;}
+        job.following=new_paths;
+        for(unsigned i=old;i<count;i++){
+            wchar_t *copy=_wcsdup(queue_path(i));
+            if(!copy){status(L"Could not prepare added tracks.");return;}
+            order_rows[i]=(int)i;job.following[i]=copy;job.following_count++;
+        }
+        if(shuffle_on)for(unsigned i=count-1;i>old;i--){
+            unsigned j=old+order_random(&seed)%(i-old+1);
+            int row=order_rows[i];order_rows[i]=order_rows[j];order_rows[j]=row;
+            wchar_t *path=job.following[i];job.following[i]=job.following[j];job.following[j]=path;
+        }
+        play_index(old);return;
+    }
+    int target=neighbour((int)shown_track,(int)job.following_count,step,repeat_mode,automatic);
+    if(target>=0)play_index((unsigned)target);
+}
+static void change_mode(BOOL shuffle){
+    BOOL was_one=repeat_mode==REPEAT_ONE;
+    if(shuffle){
+        shuffle_on=!shuffle_on;
+        SetWindowTextW(shuffle_button,shuffle_on?L"Shuffle: on":L"Shuffle: off");
+    }else{
+        repeat_mode=(repeat_mode+1)%3;
+        const wchar_t *labels[]={L"Repeat: off",L"Repeat: all",L"Repeat: one"};
+        SetWindowTextW(repeat_button,labels[repeat_mode]);
+    }
+    if(!shuffle && !was_one && repeat_mode!=REPEAT_ONE)return;
+    if(!job.following_count || !thread || WaitForSingleObject(thread,0)!=WAIT_TIMEOUT)return;
+    AcquireSRWLockShared(&job.progress_lock);
+    unsigned index=job.progress_total ? job.progress_track : shown_track;
+    unsigned fraction=job.progress_total ? (unsigned)(job.progress_frame*10000/job.progress_total) : job.seek_fraction;
+    ReleaseSRWLockShared(&job.progress_lock);
+    if(index>=job.following_count)return;
+    int row=order_rows[index];
+    if(shuffle){
+        wchar_t **by_row=calloc(job.following_count,sizeof(*by_row));
+        if(!by_row){shuffle_on=!shuffle_on;SetWindowTextW(shuffle_button,shuffle_on?L"Shuffle: on":L"Shuffle: off");return;}
+        stop_worker();
+        for(unsigned i=0;i<job.following_count;i++)by_row[order_rows[i]]=job.following[i];
+        make_order(order_rows,(int)job.following_count,row,shuffle_on,&seed);
+        for(unsigned i=0;i<job.following_count;i++)job.following[i]=by_row[order_rows[i]];
+        free(by_row);index=shuffle_on?0:(unsigned)row;
+    }else stop_worker();
+    job.repeat_one=repeat_mode==REPEAT_ONE;
+    job.base_index=shown_track=index;job.seek_fraction=fraction;
+    wcscpy(job.file,job.following[index]);wcscpy(playing_path,job.file);
+    select_playing_row(index,FALSE);start_worker();
 }
 static BOOL over_playlist(POINT point){
     RECT bounds;GetWindowRect(playlist,&bounds);return PtInRect(&bounds,point);
@@ -355,14 +453,18 @@ static void init_ui(void){
     restore_playlist();DragAcceptFiles(win,TRUE);
     track_drag_msg=RegisterWindowMessageW(DRAGLISTMSGSTRING);
     MakeDragList(tracks);
-    control(L"BUTTON",L"Play",WS_TABSTOP,PLAY,20,355,95,34);
-    pause_button=control(L"BUTTON",L"Pause",WS_TABSTOP,PAUSE,125,355,95,34);
-    control(L"BUTTON",L"Stop",WS_TABSTOP,STOP,230,355,95,34);
-    retry_button=control(L"BUTTON",L"Play at 96 kHz",WS_TABSTOP,RETRY96,355,355,175,34);
+    previous_button=control(L"BUTTON",L"Previous",WS_TABSTOP|BS_OWNERDRAW,PREVIOUS,20,399,106,36);
+    pause_button=control(L"BUTTON",L"Play",WS_TABSTOP|BS_OWNERDRAW,PLAY,132,399,96,36);
+    control(L"BUTTON",L"Stop",WS_TABSTOP|BS_OWNERDRAW,STOP,234,399,86,36);
+    next_button=control(L"BUTTON",L"Next",WS_TABSTOP|BS_OWNERDRAW,NEXT,326,399,86,36);
+    shuffle_button=control(L"BUTTON",L"Shuffle: off",WS_TABSTOP|BS_OWNERDRAW,SHUFFLE,430,399,108,36);
+    repeat_button=control(L"BUTTON",L"Repeat: off",WS_TABSTOP|BS_OWNERDRAW,REPEAT,544,399,111,36);
+    retry_button=control(L"BUTTON",L"Play at 96 kHz",WS_TABSTOP,RETRY96,665,399,150,36);
     ShowWindow(retry_button,SW_HIDE);
-    seek_bar=control(TRACKBAR_CLASSW,L"Playback position",WS_TABSTOP|TBS_NOTICKS,0,20,400,515,32);
-    time_label=control(L"STATIC",L"--:-- / --:--",SS_RIGHT,0,540,402,140,24);
+    seek_bar=control(TRACKBAR_CLASSW,L"Playback position",WS_TABSTOP,0,20,354,515,39);
+    time_label=control(L"STATIC",L"--:-- / --:--",SS_RIGHT,0,540,359,140,24);
     SendMessageW(seek_bar,TBM_SETRANGEMAX,FALSE,10000);
+    for(int tick=2500;tick<10000;tick+=2500)SendMessageW(seek_bar,TBM_SETTIC,0,tick);
     SendMessageW(seek_bar,TBM_SETLINESIZE,0,100);
     SetWindowSubclass(seek_bar,slider_input,1,0);
     EnableWindow(seek_bar,FALSE);SetTimer(win,1,120,NULL);
@@ -429,8 +531,45 @@ static LRESULT CALLBACK wnd(HWND h,UINT msg,WPARAM wp,LPARAM lp){
             seek_current((unsigned)SendMessageW(seek_bar,TBM_GETPOS,0,0));
         return 0;
     case WM_DROPFILES:drop_flac_files((HDROP)wp);return 0;
+    case WM_DRAWITEM:{
+        DRAWITEMSTRUCT *d=(DRAWITEMSTRUCT*)lp;
+        if(d->CtlType!=ODT_BUTTON)break;
+        BOOL accent=d->CtlID==PLAY || (d->CtlID==SHUFFLE && shuffle_on) || (d->CtlID==REPEAT && repeat_mode!=REPEAT_OFF);
+        HDC dc=d->hDC;RECT r=d->rcItem;
+        SetDCBrushColor(dc,(d->itemState&ODS_SELECTED)?RGB(116,76,57):accent?RGB(167,99,64):RGB(64,55,50));
+        FillRect(dc,&r,(HBRUSH)GetStockObject(DC_BRUSH));
+        SetBkMode(dc,TRANSPARENT);SetTextColor(dc,RGB(255,242,224));
+        wchar_t label[32];GetWindowTextW(d->hwndItem,label,32);
+        DrawTextW(dc,label,-1,&r,DT_SINGLELINE|DT_VCENTER|DT_CENTER);
+        if(d->itemState&ODS_FOCUS){InflateRect(&r,-3,-3);DrawFocusRect(dc,&r);}
+        return TRUE;
+    }
     case WM_NOTIFY:{
         NMHDR *note=(NMHDR*)lp;
+        if(note->hwndFrom==seek_bar && note->code==NM_CUSTOMDRAW){
+            NMCUSTOMDRAW *d=(NMCUSTOMDRAW*)lp;
+            if(d->dwDrawStage!=CDDS_PREPAINT)break;
+            RECT channel,bounds;GetClientRect(seek_bar,&bounds);
+            SendMessageW(seek_bar,TBM_GETCHANNELRECT,0,(LPARAM)&channel);
+            HDC dc=d->hdc;FillRect(dc,&bounds,dark);
+            int y=(bounds.bottom-bounds.top)/2-2;
+            RECT rail={channel.left,y-2,channel.right,y+2};
+            HBRUSH brush=(HBRUSH)GetStockObject(DC_BRUSH);
+            SetDCBrushColor(dc,RGB(103,89,79));FillRect(dc,&rail,brush);
+            int pos=(int)SendMessageW(seek_bar,TBM_GETPOS,0,0);
+            int x=channel.left+MulDiv(channel.right-channel.left,pos,10000);
+            rail.right=x;SetDCBrushColor(dc,RGB(202,139,96));FillRect(dc,&rail,brush);
+            for(int i=0;i<=4;i++){
+                int mark=channel.left+MulDiv(channel.right-channel.left,i,4);
+                RECT tick={mark,y+4,mark+2,y+11};
+                SetDCBrushColor(dc,RGB(224,196,163));FillRect(dc,&tick,brush);
+            }
+            RECT handle={x-4,y-7,x+5,y+7};
+            SetDCBrushColor(dc,IsWindowEnabled(seek_bar)?RGB(247,216,174):RGB(135,120,103));
+            FillRect(dc,&handle,brush);
+            if(GetFocus()==seek_bar)DrawFocusRect(dc,&bounds);
+            return CDRF_SKIPDEFAULT;
+        }
         if(note->hwndFrom==albums){
             NMTREEVIEWW *tree=(NMTREEVIEWW*)lp;
             switch(note->code){
@@ -438,7 +577,7 @@ static LRESULT CALLBACK wnd(HWND h,UINT msg,WPARAM wp,LPARAM lp){
                 TreeView_SelectItem(albums,tree->itemNew.hItem);
                 if(SendMessageW(tracks,LB_GETCOUNT,0,0)>0){album_drag=TRUE;SetCapture(win);}
                 break;
-            case TVN_DELETEITEMW:free((void*)tree->itemOld.lParam);break;
+            case TVN_DELETEITEMW:if(playing_folder==tree->itemOld.hItem)playing_folder=NULL;free((void*)tree->itemOld.lParam);break;
             case TVN_ITEMEXPANDINGW:if(tree->action==TVE_EXPAND)expand_folder(tree->itemNew.hItem);break;
             case TVN_SELCHANGEDW:load_tracks();choose_track();show_album_info();break;
             }
@@ -458,7 +597,17 @@ static LRESULT CALLBACK wnd(HWND h,UINT msg,WPARAM wp,LPARAM lp){
             }
         }break;
         case RETRY96:if(HIWORD(wp)==BN_CLICKED && IsWindowVisible(retry_button) && wcscmp(job.file,selected)==0)play(1);break;
-        case PLAY:play(0);break;
+        case PREVIOUS:move_track(-1,FALSE);break;
+        case NEXT:move_track(1,FALSE);break;
+        case SHUFFLE:change_mode(TRUE);break;
+        case REPEAT:change_mode(FALSE);break;
+        case PLAY:
+            if(thread && WaitForSingleObject(thread,0)==WAIT_TIMEOUT){
+                LONG paused=!InterlockedCompareExchange(&job.paused,0,0);
+                InterlockedExchange(&job.paused,paused);
+                SetWindowTextW(pause_button,paused?L"Play":L"Pause");
+            }else play(0);
+            break;
         case STOP:halt();status(L"Stopped. Exclusive output released.");break;
         case REFRESH:halt();list_devices();status(L"Choose an output device.");break;
         case DEVICE:if(HIWORD(wp)==CBN_SELCHANGE){halt();load_output_policy();status(L"Output changed. Press Play to open a new session.");}break;
@@ -479,39 +628,20 @@ static LRESULT CALLBACK wnd(HWND h,UINT msg,WPARAM wp,LPARAM lp){
             if(action==TRACK_PLAY) play(0);
             break;
         }
-        case PAUSE:if(thread&&WaitForSingleObject(thread,0)==WAIT_TIMEOUT){
-            LONG value=!InterlockedCompareExchange(&job.paused,0,0);InterlockedExchange(&job.paused,value);
-            SetWindowTextW(pause_button,value?L"Resume":L"Pause");
-        }break;
         }return 0;
     case WM_OFFER_96:
         if(wp==job.generation && wcscmp(selected,job.file)==0) ShowWindow(retry_button,SW_SHOW);
         return 0;
     case WM_ALBUM_POSITION:
-        if(wp==job.generation && lp>0 && (unsigned)lp<=job.following_count){
+        if(wp==job.generation && (unsigned)lp<job.following_count){
             shown_track=(unsigned)lp;
             if(dragging){dragging=FALSE;ReleaseCapture();}
-            const wchar_t *path=job.following[lp-1];
-            if(queue_playing){if(queue_selected)choose_queue(album_start+(int)lp);}
-            else if(album_selection && wcscmp(playing_path,selected)==0){
-                SendMessageW(tracks,LB_SETCURSEL,album_start+lp,0);choose_track();
-            }
-            wcscpy(playing_path,path);SetWindowTextW(now,path);
+            select_playing_row(shown_track,FALSE);
+            wcscpy(playing_path,job.following[shown_track]);SetWindowTextW(now,playing_path);
         }
         return 0;
     case WM_TRACK_ENDED:
-        if(wp==job.generation && queue_playing){
-            int next=album_start+(int)shown_track+1;
-            if(next<SendMessageW(playlist,LB_GETCOUNT,0,0)){choose_queue(next);play(0);}
-            else queue_playing=FALSE;
-            return 0;
-        }
-        if(wp==job.generation && album_selection && wcscmp(selected,playing_path)==0) {
-            int t=(int)SendMessageW(tracks,LB_GETCURSEL,0,0);
-            if(t>=0 && t+1<SendMessageW(tracks,LB_GETCOUNT,0,0)){
-                SendMessageW(tracks,LB_SETCURSEL,t+1,0);choose_track();play(0);
-            }
-        }
+        if(wp==job.generation)move_track(1,TRUE);
         return 0;
     case WM_AUDIO:{Notice *n=(Notice*)lp;if(n->generation==job.generation)status(n->text);free(n);return 0;}
     case WM_DESTROY:halt();free_playlist();PostQuitMessage(0);return 0;
@@ -519,6 +649,7 @@ static LRESULT CALLBACK wnd(HWND h,UINT msg,WPARAM wp,LPARAM lp){
     return DefWindowProcW(h,msg,wp,lp);
 }
 int WINAPI wWinMain(HINSTANCE instance,HINSTANCE previous,LPWSTR cmd,int show){
+    seed=GetTickCount()|1;
     (void)previous;(void)cmd;SetProcessDPIAware();
     if(FAILED(CoInitializeEx(NULL,COINIT_APARTMENTTHREADED)))return 1;
     INITCOMMONCONTROLSEX controls={sizeof(controls),ICC_BAR_CLASSES|ICC_TREEVIEW_CLASSES};
@@ -527,7 +658,7 @@ int WINAPI wWinMain(HINSTANCE instance,HINSTANCE previous,LPWSTR cmd,int show){
     c.hCursor=LoadCursorW(NULL,IDC_ARROW);c.hIcon=LoadIconW(instance,MAKEINTRESOURCEW(1));RegisterClassW(&c);
     DWORD style=WS_OVERLAPPEDWINDOW;
     RECT r={0,0,1000,660};AdjustWindowRect(&r,style,FALSE);
-    HWND h=CreateWindowW(c.lpszClassName,L"MANTRA   /   Local listening preview 0.11",style,CW_USEDEFAULT,CW_USEDEFAULT,r.right-r.left,r.bottom-r.top,NULL,NULL,instance,NULL);
+    HWND h=CreateWindowW(c.lpszClassName,L"MANTRA   /   Local listening preview 0.12",style,CW_USEDEFAULT,CW_USEDEFAULT,r.right-r.left,r.bottom-r.top,NULL,NULL,instance,NULL);
     if(!h){CoUninitialize();return 1;} ShowWindow(h,show);
     MSG m;while(GetMessageW(&m,NULL,0,0)>0){if(!IsDialogMessageW(h,&m)){TranslateMessage(&m);DispatchMessageW(&m);}}
     CoUninitialize();return 0;

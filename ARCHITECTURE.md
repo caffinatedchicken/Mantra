@@ -114,3 +114,5 @@ Preview 0.9 streams matching 192 kHz tracks through one resampler when the devic
 The native tree reads direct subfolders on expansion, skipping reparse points. A selected folder lists its direct FLACs and reads metadata from the first track. Existing registered folder paths become roots. Removal deletes only the registry value.
 
 A native list box stores playlist paths in insertion order. The playlist persists as a per-user registry string list. Playback snapshots the remaining entries, then uses the existing album engine. Appended entries are picked up when the snapshot finishes.
+
+Playback snapshots full paths and source row indices in playback order. Manual skips and mixed-format reopen use this snapshot. Enabling shuffle or changing single-track repeat during playback can reopen the stream at its reported position. Single-track repetition and repeat-all wrapping reopen the stream at their loop boundary.

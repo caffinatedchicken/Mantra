@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.12 · Playback controls
+
+New copper timeline with quarter marks, Previous, Play/Pause, Stop, Next, Shuffle and Repeat off/all/one. Listening order is independent of the saved playlist. Windows interaction and hardware listening tests are pending.
+
 ## 0.11 · Playlist and adjustable library panes
 
 Drag FLAC tracks or the direct tracks of an album folder into one persistent playlist. Double-click to play. Resize or maximize the window and drag the vertical splitters. Native Windows interaction testing is pending.

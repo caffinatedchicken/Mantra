@@ -44,3 +44,5 @@ Preview 0.9 extends continuous album playback to persistent 192 to 96 kHz conver
 Preview 0.10 adds lazy local folder navigation and persistent add/remove controls. A searchable album index remains planned.
 
 Phase 1 preview 0.11 includes an editable listening queue, saved across sessions, and adjustable library panes.
+
+Preview 0.12 adds timeline quarter marks, previous/next controls and album/playlist shuffle and repeat.

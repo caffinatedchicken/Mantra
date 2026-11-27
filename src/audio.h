@@ -14,7 +14,7 @@ typedef struct {
     SRWLOCK progress_lock;
     unsigned progress_track, progress_rate;
     ULONGLONG progress_frame, progress_total;
-    int convert, always96;
+    int convert, always96, repeat_one;
     wchar_t **following;
     unsigned following_count;
     unsigned generation;

@@ -42,7 +42,7 @@ static WAVEFORMATEXTENSIBLE format_for(drflac *f, PcmLayout layout, unsigned rat
 
 static drflac *open_following(void *context,unsigned index) {
     Playback *p=context;
-    index+=p->base_index;
+    index+=p->base_index+1;
     if(index>=p->following_count || WaitForSingleObject(p->stop,0)==WAIT_OBJECT_0)return NULL;
     return drflac_open_file_w(p->following[index],NULL);
 }
@@ -122,7 +122,7 @@ DWORD WINAPI play_audio(void *argument) {
     if (!event) {hr=HRESULT_FROM_WIN32(GetLastError());goto done;}
     CHECK(IAudioClient_SetEventHandle(client,event));
     CHECK(IAudioClient_GetService(client,&IID_IAudioRenderClient,(void**)&render));
-    queue.playlist=p; queue.open_next=open_following;
+    queue.playlist=p; queue.open_next=p->repeat_one ? NULL : open_following;
     queue.decoder=f; queue.frames=frames; queue.width=w.Format.wBitsPerSample/8;
     queue.stop=p->stop; queue.block_size=(size_t)frames*w.Format.nBlockAlign;
     queue.blocks=calloc(QUEUE_BLOCKS,queue.block_size);

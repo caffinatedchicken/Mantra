@@ -16,3 +16,5 @@ Verify converted splices on the DragonFly with Gapless-192 and a vinyl rip.
 Verify tree expansion and persistence on Windows. Global metadata search remains planned.
 
 Verify native Windows drag/drop and splitter interactions on the desktop.
+
+Verify 0.12 transport and mode changes on Windows and DragonFly, including seek/pause, mixed rates and duplicate playlist entries.
