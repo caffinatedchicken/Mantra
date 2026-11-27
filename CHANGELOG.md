@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.10 · Music folders
+
+Add and remove library roots, expand artist and album folders, and see FLAC tracks and first-track metadata. Prior saved albums appear as roots. Windows interaction testing is pending.
+
 ## 0.9 · Continuous converted album playback
 
 Adjacent matching 192 kHz FLAC tracks now share one 96 kHz conversion session when the saved preference is enabled. Split and unsplit input produced identical output in automated tests.

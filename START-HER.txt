@@ -1,4 +1,4 @@
-MANTRA · Første Windows-test · 0.9
+MANTRA · Første Windows-test · 0.10
 
 1. Højreklik på ZIP-filen og vælg “Udpak alle”.
 2. Åbn MANTRA.exe i den udpakkede mappe.
@@ -9,7 +9,7 @@ MANTRA · Første Windows-test · 0.9
 5. “Signal Path” viser filens opløsning og formatet, som Windows-driveren
    accepterede. Hvis du får en fejl, kan du sende teksten eller et skærmbillede.
 
-Til et helt album: “Add album folder...” → vælg mappen med selve FLAC-filerne
+Til et helt album: “Add folder...” → vælg mappen med selve FLAC-filerne
 → Play. Spor afspilles i filnavnsrækkefølge. Pause/Resume og Stop findes under
 listen. Musikken bliver på din disk. Programmet husker kun albummappernes stier.
 
@@ -17,12 +17,14 @@ Dette er en usigneret testudgave til Windows 11 x64. Der er hverken installer
 eller ekstra værktøjer at installere. Windows og DragonFly er endnu ikke
 afprøvet her. Du kan lade source.zip ligge; den er til udviklere.
 
-Test: Vælg “Add album folder...” og mappen Rate-test fra ZIP-filen. Vælg første spor og tryk Play. Tre stille toner afprøver skiftet 44,1 → 96 → 44,1 kHz. Lad sporene skifte selv. Signal Path kan vise 16-bit kilde og 24-bit output; de ekstra bit er nuller.
+Test: Vælg “Add folder...” og mappen Rate-test fra ZIP-filen. Vælg første spor og tryk Play. Tre stille toner afprøver skiftet 44,1 → 96 → 44,1 kHz. Lad sporene skifte selv. Signal Path kan vise 16-bit kilde og 24-bit output; de ekstra bit er nuller.
 
 Sæt ét flueben ved “Always play 192 kHz at 96 kHz” med DragonFly valgt. Det gælder alle 192 kHz-filer på denne enhed, også efter genstart. Fjern fluebenet for at vende tilbage til original samplerate ved næste start af et spor.
 
-Test sporskift: Tilføj mappen Gapless-test med “Add album folder...”. Vælg spor 01 og tryk Play én gang. Lyt efter én sammenhængende tone i seks sekunder, især midtvejs.
+Test sporskift: Tilføj mappen Gapless-test med “Add folder...”. Vælg spor 01 og tryk Play én gang. Lyt efter én sammenhængende tone i seks sekunder, især midtvejs.
 
 Klik på tidslinjen under Play, eller træk markøren og slip. Tiden til højre viser position og længde. Prøv at hoppe til ti sekunder før slutningen og lad albummet spille videre.
 
-0.9: Sæt flueben ved Always play 192 kHz at 96 kHz. Tilføj mappen Gapless-192 med Add album folder. Afspil første spor og lad det skifte selv. Der skal være én seks sekunder lang, stille tone hen over skiftet midtvejs.
+0.9: Sæt flueben ved Always play 192 kHz at 96 kHz. Tilføj mappen Gapless-192 med Add folder. Afspil første spor og lad det skifte selv. Der skal være én seks sekunder lang, stille tone hen over skiftet midtvejs.
+
+0.10: Vælg Add folder og din musikmappe. Fold mapper ud til venstre og vælg et album. Sporene står til højre. Markér en tilføjet topmappe og vælg Remove for at fjerne den fra MANTRA. Du kan tilføje den igen.

@@ -110,3 +110,5 @@ For the initial Windows 11 setup, connect to the local daemon over authenticated
 Seeking starts a fresh playback worker at a source PCM frame and discards queued audio. The worker retains the album snapshot, output policy and pause state. Progress follows submitted endpoint buffers.
 
 Preview 0.9 streams matching 192 kHz tracks through one resampler when the device preference authorizes album conversion. A single-track retry ends at the track boundary. The filter drains only at the end of the compatible run.
+
+The native tree reads direct subfolders on expansion, skipping reparse points. A selected folder lists its direct FLACs and reads metadata from the first track. Existing registered folder paths become roots. Removal deletes only the registry value.

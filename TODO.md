@@ -12,3 +12,5 @@ Verify preview 0.7 on the DragonFly with the supplied two-track fixture and a co
 Verify mouse and keyboard seeking on Windows with DragonFly, including paused and 192-to-96 playback.
 
 Verify converted splices on the DragonFly with Gapless-192 and a vinyl rip.
+
+Verify tree expansion and persistence on Windows. Global metadata search remains planned.

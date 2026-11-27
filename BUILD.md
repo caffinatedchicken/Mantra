@@ -68,3 +68,5 @@ For preview 0.7 run python3 tests/test_pcm.py to compare decoded album PCM byte 
 Preview 0.8: run python3 tests/test_pcm.py for native seek/album byte comparisons and converted remaining-duration checks. On Windows click near the end, drag backward, pause, seek and resume. Repeat after an automatic album transition.
 
 The PCM harness compares a split 192 kHz album against a single conversion, including seeks and odd track lengths. On Windows play the bundled Gapless-192 folder with the persistent conversion option enabled.
+
+For 0.10 test the folder tree on Windows with two artist folders containing identically named albums. Expand both, check their tracks, remove one added root, restart, and verify the files are still on disk. The metadata regression reads a 96 kHz FLAC tagged with album Edition B, artist Guest and albumartist Various using tests/album_tags.c.

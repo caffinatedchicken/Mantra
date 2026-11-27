@@ -13,8 +13,9 @@
 #include "audio.h"
 #include "track_action.h"
 
-enum { ID_OPEN_FLAC=100, ALBUM_ADD, PLAY, PAUSE, STOP, DEVICE, ALBUMS, TRACKS, REFRESH, RETRY96, ALWAYS96 };
+enum { ID_OPEN_FLAC=100, ALBUM_ADD, PLAY, PAUSE, STOP, DEVICE, ALBUMS, TRACKS, REFRESH, RETRY96, ALWAYS96, REMOVE_ROOT };
 static HWND win, devices, albums, tracks, signal, now, pause_button, retry_button, always_button;
+static HWND remove_button;
 static HFONT font, heading;
 static HBRUSH dark, panel;
 static HANDLE thread;
@@ -146,43 +147,71 @@ static void open_file(void) {
     o.lpstrFilter=L"FLAC audio\0*.flac\0\0";o.Flags=OFN_FILEMUSTEXIST|OFN_PATHMUSTEXIST|OFN_NOCHANGEDIR|OFN_EXPLORER;
     if(GetOpenFileNameW(&o)){album_selection=FALSE;wcscpy(selected,path);play(0);}
 }
+#include "folders.h"
+#include "album_tags.h"
+static HWND album_info;
+static void show_album_info(void) {
+    SetWindowTextW(album_info,L"");
+    if(!selected[0])return;
+    AlbumTags tags={0};
+    drflac *f=drflac_open_file_with_metadata_w(selected,album_tags,&tags,NULL);
+    if(!f)return;
+    wchar_t artist[512]=L"",album[512]=L"",line[1200];
+    MultiByteToWideChar(CP_UTF8,0,tags.artist,-1,artist,512);
+    MultiByteToWideChar(CP_UTF8,0,tags.album,-1,album,512);
+    swprintf(line,1200,L"%ls%ls%ls%lsFirst track: %u-bit / %u Hz",artist,
+        *artist && *album ? L" — " : L"",album,*artist || *album ? L"   ·   " : L"",f->bitsPerSample,f->sampleRate);
+    drflac_close(f);SetWindowTextW(album_info,line);
+}
 static void load_tracks(void) {
-    int i=(int)SendMessageW(albums,LB_GETCURSEL,0,0);
-    SendMessageW(tracks,LB_RESETCONTENT,0,0); selected[0]=0;
-    if(i<0)return;
-    wchar_t folder[MAX_PATH],pattern[MAX_PATH+10];
-    SendMessageW(albums,LB_GETTEXT,i,(LPARAM)folder);
-    swprintf(pattern,MAX_PATH+10,L"%ls\\*.flac",folder);
+    HTREEITEM item=TreeView_GetSelection(albums);
+    const wchar_t *folder=folder_path(item);
+    EnableWindow(remove_button,item && !TreeView_GetParent(albums,item));
+    SendMessageW(tracks,LB_RESETCONTENT,0,0);
+    selected[0]=0;album_selection=FALSE;
+    if(!folder)return;
+    wchar_t *pattern=folder_join(folder,L"*.flac");
+    if(!pattern)return;
     WIN32_FIND_DATAW ent;HANDLE h=FindFirstFileW(pattern,&ent);
     if(h!=INVALID_HANDLE_VALUE){
         do{if(!(ent.dwFileAttributes&FILE_ATTRIBUTE_DIRECTORY))SendMessageW(tracks,LB_ADDSTRING,0,(LPARAM)ent.cFileName);}while(FindNextFileW(h,&ent));
         FindClose(h);
     }
+    free(pattern);
     SendMessageW(tracks,LB_SETCURSEL,0,0);
-    if(SendMessageW(tracks,LB_GETCOUNT,0,0)==0)status(L"No FLAC tracks in this folder. Add the folder containing the tracks.");
 }
 static void choose_track(void) {
     ShowWindow(retry_button,SW_HIDE);
-    int a=(int)SendMessageW(albums,LB_GETCURSEL,0,0), t=(int)SendMessageW(tracks,LB_GETCURSEL,0,0);
-    if(a<0||t<0)return;
-    album_selection=TRUE;
-    wchar_t folder[MAX_PATH],name[MAX_PATH];
-    SendMessageW(albums,LB_GETTEXT,a,(LPARAM)folder);SendMessageW(tracks,LB_GETTEXT,t,(LPARAM)name);
-    swprintf(selected,32768,L"%ls\\%ls",folder,name);
+    const wchar_t *folder=folder_path(TreeView_GetSelection(albums));
+    int t=(int)SendMessageW(tracks,LB_GETCURSEL,0,0);
+    if(!folder || t<0)return;
+    wchar_t name[MAX_PATH];
+    SendMessageW(tracks,LB_GETTEXT,t,(LPARAM)name);
+    wchar_t *path=folder_join(folder,name);
+    if(path){wcscpy(selected,path);free(path);album_selection=TRUE;}
 }
 static void add_album(void) {
-    BROWSEINFOW b={0};b.hwndOwner=win;b.lpszTitle=L"Select one album folder containing FLAC tracks";b.ulFlags=BIF_RETURNONLYFSDIRS|BIF_NEWDIALOGSTYLE;
+    BROWSEINFOW b={0};b.hwndOwner=win;b.lpszTitle=L"Add a music folder to MANTRA";b.ulFlags=BIF_RETURNONLYFSDIRS|BIF_NEWDIALOGSTYLE;
     PIDLIST_ABSOLUTE item=SHBrowseForFolderW(&b);if(!item)return;
     wchar_t path[MAX_PATH];BOOL ok=SHGetPathFromIDListW(item,path);CoTaskMemFree(item);if(!ok)return;
-    LRESULT i=SendMessageW(albums,LB_FINDSTRINGEXACT,-1,(LPARAM)path);
-    if(i==LB_ERR){
-        i=SendMessageW(albums,LB_ADDSTRING,0,(LPARAM)path);
-        HKEY key;
-        if(i>=0 && RegCreateKeyExW(HKEY_CURRENT_USER,regpath,0,NULL,0,KEY_SET_VALUE,NULL,&key,NULL)==ERROR_SUCCESS){
-            RegSetValueExW(key,path,0,REG_SZ,(BYTE*)path,(DWORD)((wcslen(path)+1)*sizeof(wchar_t)));RegCloseKey(key);
+    HTREEITEM root=TreeView_GetRoot(albums);
+    while(root && _wcsicmp(folder_path(root),path))root=TreeView_GetNextSibling(albums,root);
+    if(!root){
+        if(RegSetKeyValueW(HKEY_CURRENT_USER,regpath,path,REG_SZ,path,(DWORD)((wcslen(path)+1)*sizeof(wchar_t)))!=ERROR_SUCCESS){
+            status(L"Could not save the music folder.");return;
         }
+        root=insert_folder(TVI_ROOT,path,path);
     }
-    SendMessageW(albums,LB_SETCURSEL,i,0);load_tracks();choose_track();
+    if(root){TreeView_SelectItem(albums,root);TreeView_Expand(albums,root,TVE_EXPAND);}
+}
+static void remove_root(void) {
+    HTREEITEM root=TreeView_GetSelection(albums);
+    const wchar_t *path=folder_path(root);
+    if(!path || TreeView_GetParent(albums,root))return;
+    LONG rc=RegDeleteKeyValueW(HKEY_CURRENT_USER,regpath,path);
+    if(rc!=ERROR_SUCCESS && rc!=ERROR_FILE_NOT_FOUND){status(L"Could not remove the saved folder.");return;}
+    TreeView_DeleteItem(albums,root);
+    load_tracks();choose_track();show_album_info();
 }
 static void show_time(ULONGLONG frame,ULONGLONG total,unsigned rate) {
     wchar_t label[64];
@@ -243,27 +272,30 @@ static void init_ui(void){
     devices=control(L"COMBOBOX",L"",CBS_DROPDOWNLIST|WS_VSCROLL|WS_TABSTOP,DEVICE,150,62,415,240);
     control(L"BUTTON",L"Refresh",WS_TABSTOP,REFRESH,580,61,100,30);
     control(L"BUTTON",L"Open FLAC...",WS_TABSTOP,ID_OPEN_FLAC,20,105,138,34);
-    control(L"BUTTON",L"Add album folder...",WS_TABSTOP,ALBUM_ADD,170,105,175,34);
+    control(L"BUTTON",L"Add folder...",WS_TABSTOP,ALBUM_ADD,165,105,95,34);
+    remove_button=control(L"BUTTON",L"Remove",WS_TABSTOP,REMOVE_ROOT,266,105,79,34);
     always_button=control(L"BUTTON",L"Always play 192 kHz at 96 kHz",BS_AUTOCHECKBOX|WS_TABSTOP,ALWAYS96,355,105,325,34);
-    control(L"STATIC",L"Album folders",0,0,20,157,295,22);
+    control(L"STATIC",L"Music folders",0,0,20,157,295,22);
     control(L"STATIC",L"Tracks",0,0,355,157,325,22);
     DWORD liststyle=LBS_NOTIFY|LBS_SORT|WS_VSCROLL|WS_TABSTOP|WS_BORDER|LBS_NOINTEGRALHEIGHT;
-    albums=control(L"LISTBOX",L"",liststyle,ALBUMS,20,184,320,140);
+    albums=control(WC_TREEVIEWW,L"Music folders",TVS_HASLINES|TVS_HASBUTTONS|TVS_LINESATROOT|TVS_SHOWSELALWAYS|WS_TABSTOP|WS_BORDER,ALBUMS,20,184,320,140);
+    TreeView_SetBkColor(albums,RGB(47,43,40));TreeView_SetTextColor(albums,RGB(244,225,202));
     tracks=control(L"LISTBOX",L"",liststyle,TRACKS,355,184,325,140);
-    control(L"BUTTON",L"Play",WS_TABSTOP,PLAY,20,343,95,34);
-    pause_button=control(L"BUTTON",L"Pause",WS_TABSTOP,PAUSE,125,343,95,34);
-    control(L"BUTTON",L"Stop",WS_TABSTOP,STOP,230,343,95,34);
-    retry_button=control(L"BUTTON",L"Play at 96 kHz",WS_TABSTOP,RETRY96,355,343,175,34);
+    control(L"BUTTON",L"Play",WS_TABSTOP,PLAY,20,355,95,34);
+    pause_button=control(L"BUTTON",L"Pause",WS_TABSTOP,PAUSE,125,355,95,34);
+    control(L"BUTTON",L"Stop",WS_TABSTOP,STOP,230,355,95,34);
+    retry_button=control(L"BUTTON",L"Play at 96 kHz",WS_TABSTOP,RETRY96,355,355,175,34);
     ShowWindow(retry_button,SW_HIDE);
-    seek_bar=control(TRACKBAR_CLASSW,L"Playback position",WS_TABSTOP|TBS_NOTICKS,0,20,388,515,32);
-    time_label=control(L"STATIC",L"--:-- / --:--",SS_RIGHT,0,540,390,140,24);
+    seek_bar=control(TRACKBAR_CLASSW,L"Playback position",WS_TABSTOP|TBS_NOTICKS,0,20,400,515,32);
+    time_label=control(L"STATIC",L"--:-- / --:--",SS_RIGHT,0,540,402,140,24);
     SendMessageW(seek_bar,TBM_SETRANGEMAX,FALSE,10000);
     SendMessageW(seek_bar,TBM_SETLINESIZE,0,100);
     SetWindowSubclass(seek_bar,slider_input,1,0);
     EnableWindow(seek_bar,FALSE);SetTimer(win,1,120,NULL);
-    now=control(L"STATIC",L"",SS_PATHELLIPSIS,0,20,432,660,24);
-    control(L"STATIC",L"Signal Path",0,0,20,466,130,22);
-    signal=control(L"STATIC",L"Select your DAC, then open a local FLAC.",0,0,20,493,660,110);
+    now=control(L"STATIC",L"",SS_PATHELLIPSIS,0,20,444,660,24);
+    control(L"STATIC",L"Signal Path",0,0,20,478,130,22);
+    signal=control(L"STATIC",L"Select your DAC, then open a local FLAC.",0,0,20,505,660,110);
+    album_info=control(L"STATIC",L"",SS_ENDELLIPSIS,0,20,328,660,22);
     list_devices();
     HKEY key;
     if(RegOpenKeyExW(HKEY_CURRENT_USER,regpath,0,KEY_QUERY_VALUE,&key)==ERROR_SUCCESS){
@@ -271,12 +303,12 @@ static void init_ui(void){
             wchar_t path[MAX_PATH];DWORD chars=MAX_PATH;
             LONG rc=RegEnumValueW(key,i,path,&chars,NULL,NULL,NULL,NULL);
             if(rc==ERROR_NO_MORE_ITEMS)break;
-            if(rc==ERROR_SUCCESS)SendMessageW(albums,LB_ADDSTRING,0,(LPARAM)path);
+            if(rc==ERROR_SUCCESS)insert_folder(TVI_ROOT,path,path);
             else if(rc!=ERROR_MORE_DATA)break;
         }
         RegCloseKey(key);
     }
-    SendMessageW(albums,LB_SETCURSEL,0,0);load_tracks();choose_track();
+    TreeView_SelectItem(albums,TreeView_GetRoot(albums));load_tracks();choose_track();
 }
 static LRESULT CALLBACK wnd(HWND h,UINT msg,WPARAM wp,LPARAM lp){
     switch(msg){
@@ -290,6 +322,18 @@ static LRESULT CALLBACK wnd(HWND h,UINT msg,WPARAM wp,LPARAM lp){
         if((HWND)lp==seek_bar && LOWORD(wp)!=TB_ENDTRACK)
             seek_current((unsigned)SendMessageW(seek_bar,TBM_GETPOS,0,0));
         return 0;
+    case WM_NOTIFY:{
+        NMHDR *note=(NMHDR*)lp;
+        if(note->hwndFrom==albums){
+            NMTREEVIEWW *tree=(NMTREEVIEWW*)lp;
+            switch(note->code){
+            case TVN_DELETEITEMW:free((void*)tree->itemOld.lParam);break;
+            case TVN_ITEMEXPANDINGW:if(tree->action==TVE_EXPAND)expand_folder(tree->itemNew.hItem);break;
+            case TVN_SELCHANGEDW:load_tracks();choose_track();show_album_info();break;
+            }
+        }
+        break;
+    }
     case WM_COMMAND:
         switch(LOWORD(wp)){
         case ID_OPEN_FLAC:open_file();break;
@@ -307,7 +351,7 @@ static LRESULT CALLBACK wnd(HWND h,UINT msg,WPARAM wp,LPARAM lp){
         case STOP:halt();status(L"Stopped. Exclusive output released.");break;
         case REFRESH:halt();list_devices();status(L"Choose an output device.");break;
         case DEVICE:if(HIWORD(wp)==CBN_SELCHANGE){halt();load_output_policy();status(L"Output changed. Press Play to open a new session.");}break;
-        case ALBUMS:if(HIWORD(wp)==LBN_SELCHANGE){load_tracks();choose_track();}break;
+        case REMOVE_ROOT:remove_root();break;
         case TRACKS:{
             /* Moving focus to Retry must leave that button available for the click. */
             enum TrackAction action=track_action(HIWORD(wp));
@@ -350,13 +394,13 @@ static LRESULT CALLBACK wnd(HWND h,UINT msg,WPARAM wp,LPARAM lp){
 int WINAPI wWinMain(HINSTANCE instance,HINSTANCE previous,LPWSTR cmd,int show){
     (void)previous;(void)cmd;SetProcessDPIAware();
     if(FAILED(CoInitializeEx(NULL,COINIT_APARTMENTTHREADED)))return 1;
-    INITCOMMONCONTROLSEX controls={sizeof(controls),ICC_BAR_CLASSES};
+    INITCOMMONCONTROLSEX controls={sizeof(controls),ICC_BAR_CLASSES|ICC_TREEVIEW_CLASSES};
     if(!InitCommonControlsEx(&controls))return 1;
     WNDCLASSW c={0};c.lpfnWndProc=wnd;c.hInstance=instance;c.lpszClassName=L"MantraPhaseOne";
     c.hCursor=LoadCursorW(NULL,IDC_ARROW);c.hIcon=LoadIconW(instance,MAKEINTRESOURCEW(1));RegisterClassW(&c);
     DWORD style=WS_OVERLAPPED|WS_CAPTION|WS_SYSMENU|WS_MINIMIZEBOX;
-    RECT r={0,0,705,610};AdjustWindowRect(&r,style,FALSE);
-    HWND h=CreateWindowW(c.lpszClassName,L"MANTRA   /   Local listening preview 0.9",style,CW_USEDEFAULT,CW_USEDEFAULT,r.right-r.left,r.bottom-r.top,NULL,NULL,instance,NULL);
+    RECT r={0,0,705,625};AdjustWindowRect(&r,style,FALSE);
+    HWND h=CreateWindowW(c.lpszClassName,L"MANTRA   /   Local listening preview 0.10",style,CW_USEDEFAULT,CW_USEDEFAULT,r.right-r.left,r.bottom-r.top,NULL,NULL,instance,NULL);
     if(!h){CoUninitialize();return 1;} ShowWindow(h,show);
     MSG m;while(GetMessageW(&m,NULL,0,0)>0){if(!IsDialogMessageW(h,&m)){TranslateMessage(&m);DispatchMessageW(&m);}}
     CoUninitialize();return 0;
