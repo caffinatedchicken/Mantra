@@ -2,10 +2,12 @@
 #include "source_hint.h"
 /* Only inspect visible rows. Each worker owns its path even if a row disappears. */
 typedef struct {unsigned id;int row,medium;unsigned bits,rate;wchar_t path[32768];} QueueInfo;
+extern bool nav_quality(const wchar_t*,unsigned*,unsigned*,int*);
+static wchar_t last_nav_selection[32768];
 static QueueInfo info;
 static HANDLE info_thread;
 static DWORD WINAPI read_queue_info(void *unused){
-    if(!wcsncmp(info.path,L"nav://",6))return 0;
+    if(!wcsncmp(info.path,L"nav://",6)){nav_quality(info.path,&info.bits,&info.rate,&info.medium);return 0;}
     AlbumTags tags={0};
     drflac *f=drflac_open_file_with_metadata_w(info.path,album_tags,&tags,NULL);
     if(f){info.bits=f->bitsPerSample;info.rate=f->sampleRate;drflac_close(f);}
@@ -22,13 +24,27 @@ static void refresh_queue_info(void){
     if(info_thread){
         if(WaitForSingleObject(info_thread,0)!=WAIT_OBJECT_0)return;
         CloseHandle(info_thread);info_thread=NULL;
-        QueueEntry *e=queue_entry(info.row);
+        if(info.row<0 && album_selection && !wcscmp(selected,info.path)){
+            wchar_t selected_quality[100];
+            if(info.bits && info.rate)swprintf(selected_quality,100,L"Navidrome · FLAC %u-bit / %g kHz%ls",info.bits,info.rate/1000.0,
+                info.medium==SOURCE_VINYL?L" · Vinyl":info.medium==SOURCE_CD?L" · CD":info.bits==16 && info.rate==44100?L" · CD quality":L"");
+            else wcscpy(selected_quality,L"Navidrome · FLAC · resolution unavailable");
+            SetWindowTextW(album_info,selected_quality);
+        }
+        QueueEntry *e=info.row<0?NULL:queue_entry(info.row);
         if(e && e->id==info.id){
             e->medium=info.medium;e->bits=info.bits;e->rate=info.rate;e->scanned=1;
             RECT row;if(SendMessageW(playlist,LB_GETITEMRECT,info.row,(LPARAM)&row)!=LB_ERR)
                 InvalidateRect(playlist,&row,FALSE);
         }
     }
+    if(album_selection && !wcsncmp(selected,L"nav://",6)){
+        if(wcscmp(last_nav_selection,selected)){
+            info=(QueueInfo){.row=-1};wcscpy(info.path,selected);
+            info_thread=CreateThread(NULL,0,read_queue_info,NULL,0,NULL);
+            if(info_thread)wcscpy(last_nav_selection,selected);return;
+        }
+    }else last_nav_selection[0]=0;
     RECT r;GetClientRect(playlist,&r);
     int first=(int)SendMessageW(playlist,LB_GETTOPINDEX,0,0);
     int height=(int)SendMessageW(playlist,LB_GETITEMHEIGHT,0,0);

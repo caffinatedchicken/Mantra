@@ -13,15 +13,21 @@
 #include <atomic>
 #include <wincred.h>
 #include "nav_ref.h"
+#include "nav_quality.h"
+#include "source_hint.h"
+#include <mutex>
 #include <memory>
 #include <string>
 #include <vector>
 using std::wstring;
 using std::string;
+static std::mutex quality_lock;
+static std::map<std::pair<wstring,string>,NavQuality> hints,probed;
 struct Query{
     wstring url,user,password,status,key;
     string album_id,song_id;
     std::vector<wstring> songs;
+    std::vector<NavQuality> qualities;
     std::vector<NavAlbum> albums;
     std::set<string> ids;
     unsigned offset=0,rows=0;
@@ -94,6 +100,16 @@ static bool parse(Query &q,const std::vector<BYTE> &bytes){
                 auto suffix=attribute(r,L"suffix"),mime=attribute(r,L"contentType"),title=attribute(r,L"title");
                 if(_wcsicmp(suffix.c_str(),L"flac") && _wcsicmp(mime.c_str(),L"audio/flac") && _wcsicmp(mime.c_str(),L"audio/x-flac"))continue;
                 auto id=utf8(attribute(r,L"id"));if(id.empty() || id.size()>2048)continue;
+                NavQuality meta{};
+                auto numeric=[&](const wchar_t *name,unsigned limit){
+                    auto value=attribute(r,name);wchar_t *end=nullptr;auto n=wcstoul(value.c_str(),&end,10);
+                    return *end || n>limit?0u:(unsigned)n;
+                };
+                meta.bits=numeric(L"bitDepth",32);meta.rate=numeric(L"samplingRate",1048575);
+                auto path=attribute(r,L"path");auto slash=path.find_last_of(L"/\\");
+                if(slash!=wstring::npos)meta.medium=medium_words(path.substr(0,slash).c_str());
+                q.qualities.push_back(meta);
+                {std::lock_guard<std::mutex> lock(quality_lock);hints[{q.key,id}]=meta;}
                 for(auto &c:title)if(c<32 || c==L'\\' || c==L'/')c=L' ';
                 auto encoded_id=hex((BYTE*)id.data(),id.size());
                 wchar_t num[24];swprintf(num,24,L"%04u · ",(unsigned)q.songs.size()+1);
@@ -126,7 +142,7 @@ static bool open_request(Query &q,Request &r){
     if(!q.song_id.empty())body+="&format=raw&id="+encoded(q.song_id);
     else if(!q.album_id.empty())body+="&id="+encoded(q.album_id);
     else body+="&type="+string(q.sync?"alphabeticalByName&size=200":"newest&size=50")+"&offset="+std::to_string(q.offset);
-    r.session.h=WinHttpOpen(L"MANTRA/0.19",WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY,nullptr,nullptr,0);
+    r.session.h=WinHttpOpen(L"MANTRA/0.20",WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY,nullptr,nullptr,0);
     if(!r.session.h)return false;
     WinHttpSetTimeouts(r.session.h,5000,8000,8000,10000);
     r.conn.h=WinHttpConnect(r.session.h,host.c_str(),u.nPort,0);if(!r.conn.h)return false;
@@ -163,6 +179,28 @@ static DWORD WINAPI worker(void *arg){
     q.done=true;
     if(SUCCEEDED(hr))CoUninitialize();return 0;
 }
+extern "C" bool nav_quality(const wchar_t *path,unsigned *bits,unsigned *rate,int *medium){
+    NavRef ref;if(!nav_ref(path,ref))return false;
+    auto key=std::make_pair(ref.key,ref.id);NavQuality meta;
+    {std::lock_guard<std::mutex> lock(quality_lock);
+     auto it=hints.find(key);if(it!=hints.end())meta=it->second;
+     auto saved=probed.find(key);if(saved!=probed.end()){
+         *bits=saved->second.bits;*rate=saved->second.rate;*medium=saved->second.medium;return true;
+     }}
+    Query q;q.key=ref.key;q.song_id=ref.id;Request req;
+    if(load_login(q) && open_request(q,req)){
+        auto read=[&](unsigned char *dst,size_t len){
+            while(len){DWORD n=0;if(!WinHttpReadData(req.req.h,dst,(DWORD)len,&n) || !n)return false;dst+=n;len-=n;}
+            return true;
+        };
+        string tag;NavQuality real=meta;
+        if(probe_flac(read,real,tag)){
+            if(!tag.empty())real.medium=medium_words(wide(tag).c_str());
+            meta=real;std::lock_guard<std::mutex> lock(quality_lock);probed[key]=meta;
+        }
+    }
+    *bits=meta.bits;*rate=meta.rate;*medium=meta.medium;return meta.bits && meta.rate;
+}
 #include "nav_tracks.inc"
 static wstring input(HWND h,int id){
     HWND edit=GetDlgItem(h,id);wstring s(GetWindowTextLengthW(edit)+1,0);
@@ -171,11 +209,31 @@ static wstring input(HWND h,int id){
 static INT_PTR CALLBACK dialog(HWND h,UINT m,WPARAM w,LPARAM){
     auto state=(std::shared_ptr<Query>*)GetWindowLongPtrW(h,DWLP_USER);
     if(m==WM_INITDIALOG){SetWindowLongPtrW(h,DWLP_USER,(LONG_PTR)new std::shared_ptr<Query>());
-        SetDlgItemTextW(h,2101,L"https://");return TRUE;}
+        auto root=TreeView_GetSelection(library_tree);
+        while(root && TreeView_GetParent(library_tree,root))root=TreeView_GetParent(library_tree,root);
+        auto it=sources.find(root);
+        if(it==sources.end()){
+            wchar_t last[40]={};DWORD bytes=sizeof(last);
+            RegGetValueW(HKEY_CURRENT_USER,L"Software\\MANTRA\\Phase1",L"LastNavSource",RRF_RT_REG_SZ,nullptr,last,&bytes);
+            it=std::find_if(sources.begin(),sources.end(),[&](auto &s){return s.second.file.stem().wstring()==last;});
+            if(it==sources.end())it=sources.begin();
+        }
+        if(it==sources.end())SetDlgItemTextW(h,2101,L"https://");
+        else{
+            SetDlgItemTextW(h,2101,wide(it->second.catalog.url).c_str());SetDlgItemTextW(h,2102,wide(it->second.catalog.user).c_str());
+            SetDlgItemTextW(h,2105,L"Leave password blank to use the saved login, or enter a new password.");
+        }
+        return TRUE;}
     if(m==WM_CLOSE || (m==WM_COMMAND && LOWORD(w)==IDCANCEL)){EndDialog(h,0);return TRUE;}
     if(m==WM_DESTROY){KillTimer(h,1);if(state && *state)(*state)->cancelled=true;delete state;return TRUE;}
     if(m==WM_COMMAND && (LOWORD(w)==2104 || LOWORD(w)==2107) && state && !*state){
         auto q=std::make_shared<Query>();q->sync=LOWORD(w)==2107;q->url=input(h,2101);q->user=input(h,2102);q->password=input(h,2103);
+        if(q->password.empty())for(auto &[handle,source]:sources){
+            if(!same_login(q->url,q->user,wide(source.catalog.url),wide(source.catalog.user)))continue;
+            Query saved;saved.key=source.file.stem().wstring();
+            if(load_login(saved) && same_login(q->url,q->user,saved.url,saved.user))q->password.swap(saved.password);
+            break;
+        }
         if(q->user.empty() || q->password.empty()){SetDlgItemTextW(h,2105,L"Enter your username and password.");return TRUE;}
         auto arg=new std::shared_ptr<Query>(q);
         HANDLE t=CreateThread(nullptr,0,worker,arg,0,nullptr);

@@ -134,3 +134,5 @@ Visible playlist rows are inspected one at a time on a worker. Results are match
 0.18 pages through getAlbumList2, identifies editions by server album ID, and saves complete catalogs under LocalAppData/MANTRA/Navidrome per base URL and username. Snapshots use temporary files and atomic replacement. Tree branches materialize in groups of 250. Credentials and audio are excluded from snapshots.
 
 0.19 resolves Navidrome album IDs with getAlbum and requests original FLAC using stream with format=raw. References contain a local source GUID, encoded track ID and display title. WinHTTP uses the trusted source URL and login in Windows Credential Manager, independent of the playlist. The decoder reads a 64 KiB sliding window and can restart a request to seek backwards. Remote tracks use individual playback sessions.
+
+0.20 uses server song attributes and bounded original FLAC metadata reads for remote quality display. The worker reads up to 256 KiB per probe and caches successful header results per source and song for the session. Saved credentials can be reused only for the stored URL and username. Only the last source identifier is recorded as a preference.

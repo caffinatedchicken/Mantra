@@ -64,3 +64,5 @@ Preview 0.16 adds remembered panel layouts, single-entry removal and local FLAC 
 0.18 adds persistent Navidrome album catalogs to Music folders. Remote tracks, queue integration and streaming remain planned.
 
 0.19 experimental Navidrome original FLAC playback, per-album browsing and queue integration. Hardware and live server validation are pending.
+
+0.20 adds remote track resolution before playback and restores Navidrome settings for configured sources.

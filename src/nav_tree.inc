@@ -85,5 +85,6 @@ static bool save_source(const Query &q){
         DeleteFileW(temp.c_str());return false;
     }
     if(!store_login(q,file.stem().wstring()))return false;
+    auto key=file.stem().wstring();RegSetKeyValueW(HKEY_CURRENT_USER,L"Software\\MANTRA\\Phase1",L"LastNavSource",REG_SZ,key.c_str(),(DWORD)((key.size()+1)*sizeof(wchar_t)));
     if(old)unmount(old);mount({file,std::move(c)});return true;
 }

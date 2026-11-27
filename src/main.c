@@ -558,16 +558,17 @@ static LRESULT CALLBACK queue_keys(HWND h,UINT msg,WPARAM wp,LPARAM lp,UINT_PTR 
     if(msg==WM_KEYDOWN && wp==VK_DELETE){if(!(lp&(1L<<30)))delete_selected_row();return 0;}
     return DefSubclassProc(h,msg,wp,lp);
 }
+#include "saved_tuning.h"
 static void init_ui(void){
     font=CreateFontW(-16,0,0,0,FW_NORMAL,0,0,0,DEFAULT_CHARSET,0,0,CLEARTYPE_QUALITY,0,L"Segoe UI");
     heading=CreateFontW(-30,0,0,0,FW_SEMIBOLD,0,0,0,DEFAULT_CHARSET,0,0,CLEARTYPE_QUALITY,0,L"Segoe UI");
     dark=CreateSolidBrush(RGB(27,25,24));panel=CreateSolidBrush(RGB(47,43,40));
-    job.tuning=440;
+    job.tuning=read_tuning_preference();
     control(L"STATIC",L"Tuning (A4)",0,0,280,26,100,24);
     HWND tuning=control(L"COMBOBOX",L"",CBS_DROPDOWNLIST|WS_TABSTOP,TUNING,383,21,170,135);
     const wchar_t *tunings[]={L"440 Hz (original)",L"432 Hz"};
     for(int i=0;i<2;i++)SendMessageW(tuning,CB_ADDSTRING,0,(LPARAM)tunings[i]);
-    SendMessageW(tuning,CB_SETCURSEL,0,0);
+    SendMessageW(tuning,CB_SETCURSEL,job.tuning==432?1:0,0);
     control(L"BUTTON",L"Album Roulette",WS_TABSTOP,ROULETTE,580,19,150,32);
     HWND emblem=control(L"STATIC",L"",SS_ICON,0,20,17,32,32);
     SendMessageW(emblem,STM_SETICON,(WPARAM)LoadIconW(GetModuleHandleW(NULL),MAKEINTRESOURCEW(1)),0);
@@ -754,7 +755,9 @@ static LRESULT CALLBACK wnd(HWND h,UINT msg,WPARAM wp,LPARAM lp){
         case ROULETTE:open_roulette();break;
         case TUNING:if(HIWORD(wp)==CBN_SELCHANGE){
             int row=(int)SendMessageW((HWND)lp,CB_GETCURSEL,0,0);
-            InterlockedExchange(&job.tuning,row==1?432:440);
+            DWORD hz=row==1?432:440;
+            InterlockedExchange(&job.tuning,hz);
+            if(!save_tuning_preference(hz))status(L"Tuning changed for this session. Windows could not save it.");
         }break;
         case PREVIOUS:move_track(-1,FALSE);break;
         case NEXT:move_track(1,FALSE);break;
@@ -819,7 +822,7 @@ int WINAPI wWinMain(HINSTANCE instance,HINSTANCE previous,LPWSTR cmd,int show){
     c.hCursor=LoadCursorW(NULL,IDC_ARROW);c.hIcon=LoadIconW(instance,MAKEINTRESOURCEW(1));RegisterClassW(&c);
     DWORD style=WS_OVERLAPPEDWINDOW;
     RECT r={0,0,1000,660};AdjustWindowRect(&r,style,FALSE);
-    HWND h=CreateWindowW(c.lpszClassName,L"MANTRA   /   Local listening preview 0.19",style,CW_USEDEFAULT,CW_USEDEFAULT,r.right-r.left,r.bottom-r.top,NULL,NULL,instance,NULL);
+    HWND h=CreateWindowW(c.lpszClassName,L"MANTRA   /   Local listening preview 0.20",style,CW_USEDEFAULT,CW_USEDEFAULT,r.right-r.left,r.bottom-r.top,NULL,NULL,instance,NULL);
     if(!h){CoUninitialize();return 1;} ShowWindow(h,show);restore_layout();
     MSG m;while(GetMessageW(&m,NULL,0,0)>0){if(!(roulette_window && IsDialogMessageW(roulette_window,&m)) && !(floats[0] && IsDialogMessageW(floats[0],&m)) && !(floats[1] && IsDialogMessageW(floats[1],&m)) && !IsDialogMessageW(h,&m)){TranslateMessage(&m);DispatchMessageW(&m);}}
     CoUninitialize();return 0;

@@ -92,3 +92,7 @@ For 0.17 run c++ -std=c++17 tests/m3u.cpp -o /tmp/test-m3u and /tmp/test-m3u. Bu
 0.18: compile and run tests/nav_catalog.cpp with a C++17 compiler. Covers snapshot round-trip with Unicode, quotes, identical titles with distinct IDs, empty catalogs and incomplete input. Real Windows catalog sync needs server validation.
 
 For 0.19 run c++ -std=c++17 tests/nav_stream.cpp -o /tmp/nav-stream and /tmp/nav-stream path/to/24bit.flac. The test decodes a short-read transport and the file independently, comparing PCM including after a backward seek. Test authenticated playback, album selection, mixed playlists and credential persistence on Windows.
+
+0.20: compile tests/nav_quality.cpp with a C++17 compiler. Pass Rate-test/01-44k.flac and Rate-test/02-96k.flac. Verify the restored source fields, empty password reuse and row painting on Windows.
+
+Compile and run tests/saved_tuning.c for simulated registry restart and default-value checks.

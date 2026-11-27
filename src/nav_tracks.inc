@@ -29,7 +29,10 @@ extern "C" bool nav_poll(HWND list,HWND info){
     if(!q->ok || q->songs.empty()){SetWindowTextW(info,q->ok?L"No original FLAC tracks in this album.":q->status.c_str());return false;}
     visible=q->songs;
     for(size_t i=0;i<visible.size();i++){
-        auto row=SendMessageW(list,LB_ADDSTRING,0,(LPARAM)(wcsrchr(visible[i].c_str(),L'\\')+1));
+        wstring label=wcsrchr(visible[i].c_str(),L'\\')+1;
+        auto meta=q->qualities[i];
+        if(meta.bits && meta.rate){wchar_t quality[64];swprintf(quality,64,L"   ·   %u-bit / %g kHz",meta.bits,meta.rate/1000.0);label+=quality;}
+        auto row=SendMessageW(list,LB_ADDSTRING,0,(LPARAM)label.c_str());
         if(row>=0)SendMessageW(list,LB_SETITEMDATA,row,i+1);
     }
     SendMessageW(list,LB_SETCURSEL,0,0);SetWindowTextW(info,L"Navidrome · original FLAC over HTTPS");return true;

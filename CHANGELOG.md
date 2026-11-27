@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.20 · Remote file quality and saved connection settings
+
+Show FLAC resolution for Navidrome selections and playlist entries. Reopen connection settings with the saved URL and user, and reuse the matching Windows credential.
+
+The A4 tuning selector saves its value on change and restores it at launch.
+
 ## 0.19 · Navidrome albums and FLAC playback
 
 Resolve tracks on selection, queue albums and stream original FLAC over authenticated HTTPS. Refresh an existing source once to register credentials.
