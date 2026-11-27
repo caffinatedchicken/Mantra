@@ -1,4 +1,4 @@
-MANTRA · Første Windows-test · 0.14
+MANTRA · Første Windows-test · 0.14.1
 
 1. Højreklik på ZIP-filen og vælg “Udpak alle”.
 2. Åbn MANTRA.exe i den udpakkede mappe.
@@ -36,3 +36,5 @@ Klik på tidslinjen under Play, eller træk markøren og slip. Tiden til højre 
 0.13: Vælg Tuning (A4), mens musikken spiller. 440 Hz (original) slår tonehøjdeskift fra. 432 Hz sænker tonen lidt. Tempoet er det samme. Prøv Tuning-test/440Hz.flac og se DSP-linjen. Afspilningsbufferen giver en kort forsinkelse ved skift.
 
 Album Roulette: Åbn knappen øverst, og vælg All genres eller en genre. Draw again trækker en ny plade. Play now starter på spor 1 og slår Shuffle og Repeat one fra. Add to playlist føjer albummet til den gemte liste. Hver mappe med FLAC-filer tæller som én udgave.
+
+0.14.1: Du kan lukke Roulette under scanning med Esc, Close eller krydset og fortsætte i afspilleren.

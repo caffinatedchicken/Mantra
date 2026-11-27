@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.14.1 · Roulette close during scanning
+
+Closing Roulette now releases the window immediately, including when a filesystem call has yet to return. Reopening starts an independent scan. Tested worker ownership under delayed cancellation. Windows UI verification pending.
+
 ## 0.14 · Local Album Roulette
 
 Draw a local album by genre, play its tracks in album order or append them to the playlist. Removed the 528 Hz preset. Windows interaction testing is pending.

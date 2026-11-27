@@ -2,11 +2,15 @@
 #include "roulette.h"
 enum { R_GENRE=2001,R_DRAW,R_TITLE,R_PATH,R_PLAY,R_ADD };
 static Roulette *catalog;
-static LONG cancel_scan;
+static HWND roulette_window;
 static HANDLE scanner;
 static int picked;
-static int scan_cancelled(void){return InterlockedCompareExchange(&cancel_scan,0,0)!=0;}
-static DWORD WINAPI scan_albums(void *unused){return (DWORD)roulette_scan(catalog,scan_cancelled);}
+static DWORD WINAPI scan_albums(void *context){
+    Roulette *scan=context;
+    int result=roulette_scan(scan,NULL);
+    roulette_free(scan);
+    return (DWORD)result;
+}
 static void utf8_label(const char *text,wchar_t *out,int capacity){
     out[0]=0;MultiByteToWideChar(CP_UTF8,0,text,-1,out,capacity);
 }
@@ -41,20 +45,25 @@ static HTREEITEM album_node(const wchar_t *path){
 static INT_PTR CALLBACK roulette_dialog(HWND d,UINT msg,WPARAM wp,LPARAM lp){
     switch(msg){
     case WM_INITDIALOG:{
-        catalog=roulette_create();picked=-1;InterlockedExchange(&cancel_scan,0);
+        roulette_window=d;catalog=roulette_create();picked=-1;
         BOOL ok=catalog!=NULL;
         for(HTREEITEM p=TreeView_GetRoot(albums);ok && p;p=TreeView_GetNextSibling(albums,p))
             ok=roulette_root(catalog,folder_path(p));
         for(int id=R_GENRE;id<=R_ADD;id++)if(id!=R_TITLE && id!=R_PATH)EnableWindow(GetDlgItem(d,id),FALSE);
-        if(ok)scanner=CreateThread(NULL,0,scan_albums,NULL,0,NULL);
-        if(scanner)SetTimer(d,1,100,NULL);
+        if(ok){
+            roulette_retain(catalog);
+            scanner=CreateThread(NULL,0,scan_albums,catalog,0,NULL);
+            if(!scanner)roulette_free(catalog);
+        }
+        if(scanner){
+            if(!SetTimer(d,1,100,NULL))SetDlgItemTextW(d,R_TITLE,L"Could not monitor scan. Close Roulette and try again.");
+        }
         else SetDlgItemTextW(d,R_TITLE,L"Could not start the library scan.");
         return TRUE;
     }
     case WM_TIMER:
         if(scanner && WaitForSingleObject(scanner,0)==WAIT_OBJECT_0){
             DWORD result=0;GetExitCodeThread(scanner,&result);CloseHandle(scanner);scanner=NULL;KillTimer(d,1);
-            if(scan_cancelled()){EndDialog(d,0);return TRUE;}
             if(result!=1){SetDlgItemTextW(d,R_TITLE,L"Could not finish the library scan.");return TRUE;}
             SendDlgItemMessageW(d,R_GENRE,CB_ADDSTRING,0,(LPARAM)L"All genres");
             for(int i=0;i<roulette_genres(catalog);i++){
@@ -76,22 +85,29 @@ static INT_PTR CALLBACK roulette_dialog(HWND d,UINT msg,WPARAM wp,LPARAM lp){
             TreeView_SelectItem(albums,item);load_tracks();choose_track();show_album_info();
             int count=(int)SendMessageW(tracks,LB_GETCOUNT,0,0);
             if(count<=0){SetDlgItemTextW(d,R_TITLE,L"No FLAC tracks available in this folder.");return TRUE;}
-            if(LOWORD(wp)==R_ADD){enqueue_rows(0,count);EndDialog(d,0);return TRUE;}
+            if(LOWORD(wp)==R_ADD){enqueue_rows(0,count);DestroyWindow(d);return TRUE;}
             shuffle_on=FALSE;SetWindowTextW(shuffle_button,L"Shuffle: off");
             if(repeat_mode==REPEAT_ONE){repeat_mode=REPEAT_OFF;SetWindowTextW(repeat_button,L"Repeat: off");}
-            play(0);EndDialog(d,0);return TRUE;
+            play(0);DestroyWindow(d);return TRUE;
         }
         case IDCANCEL:SendMessageW(d,WM_CLOSE,0,0);return TRUE;
         }break;
     case WM_CLOSE:
-        if(scanner){InterlockedExchange(&cancel_scan,1);SetDlgItemTextW(d,R_TITLE,L"Closing...");}
-        else EndDialog(d,0);
+        DestroyWindow(d);
+        return TRUE;
+    case WM_DESTROY:
+        KillTimer(d,1);
+        roulette_cancel(catalog);
+        if(scanner){CloseHandle(scanner);scanner=NULL;}
+        roulette_free(catalog);catalog=NULL;
+        roulette_window=NULL;
         return TRUE;
     }
     return FALSE;
 }
 static void open_roulette(void){
-    DialogBoxParamW(GetModuleHandleW(NULL),MAKEINTRESOURCEW(2000),win,roulette_dialog,0);
-    if(scanner){InterlockedExchange(&cancel_scan,1);WaitForSingleObject(scanner,INFINITE);CloseHandle(scanner);scanner=NULL;}
-    roulette_free(catalog);catalog=NULL;
+    if(roulette_window){SetForegroundWindow(roulette_window);return;}
+    HWND d=CreateDialogParamW(GetModuleHandleW(NULL),MAKEINTRESOURCEW(2000),win,roulette_dialog,0);
+    if(d)ShowWindow(d,SW_SHOW);
+    else status(L"Could not open Album Roulette.");
 }

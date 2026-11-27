@@ -22,3 +22,5 @@ Verify 0.12 transport and mode changes on Windows and DragonFly, including seek/
 Listen for tuning-switch artifacts, startup latency and underruns on DragonFly. Verify a paused change, seeking and a full 192 kHz album converted to 96 kHz.
 
 Qualify the local Album Roulette dialog and album actions on Windows. Server sources, favorites and more filters remain planned.
+
+Verify Roulette close/reopen and main-window exit during a slow scan on Windows. The reported intermittent freeze has not been reproduced on the original PC.

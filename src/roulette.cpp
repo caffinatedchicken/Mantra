@@ -2,6 +2,7 @@
 #include "roulette.h"
 #include "album_tags.h"
 #include <filesystem>
+#include <atomic>
 #include <vector>
 #include <set>
 #include <map>
@@ -14,13 +15,17 @@
 namespace fs=std::filesystem;
 struct Edition {std::wstring path;std::string title;std::vector<int> genres;};
 struct Roulette {
+    std::atomic<unsigned> refs{1};
+    std::atomic<bool> cancelled{false};
     std::vector<fs::path> roots;
     std::vector<Edition> albums;
     std::vector<std::string> genres;
     std::map<std::string,int> genre_ids;
 };
 Roulette *roulette_create(){try{return new Roulette;}catch(...){return nullptr;}}
-void roulette_free(Roulette *r){delete r;}
+void roulette_retain(Roulette *r){r->refs.fetch_add(1);}
+void roulette_cancel(Roulette *r){if(r)r->cancelled.store(true);}
+void roulette_free(Roulette *r){if(r && r->refs.fetch_sub(1)==1)delete r;}
 int roulette_root(Roulette *r,const wchar_t *p){try{r->roots.emplace_back(p);return 1;}catch(...){return 0;}}
 static std::wstring key(const fs::path &p){
     auto name=p.lexically_normal().wstring();
@@ -54,13 +59,13 @@ int roulette_scan(Roulette *r,int (*cancelled)()){
         std::vector<fs::path> pending=r->roots;
         std::set<std::wstring> visited;
         while(!pending.empty()){
-            if(cancelled())return 0;
+            if((cancelled && cancelled()) || r->cancelled.load())return 0;
             auto folder=std::move(pending.back());pending.pop_back();
             if(!visited.insert(key(folder)).second)continue;
             std::error_code ec;
             fs::path sample;
             for(fs::directory_iterator it(folder,fs::directory_options::skip_permission_denied,ec),end;!ec && it!=end;it.increment(ec)){
-                if(cancelled())return 0;
+                if((cancelled && cancelled()) || r->cancelled.load())return 0;
                 const auto &p=it->path();
                 std::error_code error;
                 if(it->is_directory(error)){
@@ -72,6 +77,7 @@ int roulette_scan(Roulette *r,int (*cancelled)()){
                 }else if(it->is_regular_file(error) && fold(p.extension().u8string())==".flac" &&
                          (sample.empty() || p.filename()<sample.filename()))sample=p;
             }
+            if(r->cancelled.load())return 0;
             if(sample.empty())continue;
             AlbumTags tags={};
 #ifdef _WIN32
@@ -80,6 +86,7 @@ int roulette_scan(Roulette *r,int (*cancelled)()){
             drflac *flac=drflac_open_file_with_metadata(sample.c_str(),album_tags,&tags,nullptr);
 #endif
             if(flac)drflac_close(flac);
+            if(r->cancelled.load())return 0;
             Edition e;
             e.path=folder.wstring();
             if(*tags.artist)e.title=std::string(tags.artist)+" — ";

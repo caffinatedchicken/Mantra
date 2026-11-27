@@ -6,6 +6,8 @@ extern "C" {
 #endif
 typedef struct Roulette Roulette;
 Roulette *roulette_create(void);
+void roulette_retain(Roulette *);
+void roulette_cancel(Roulette *);
 void roulette_free(Roulette *);
 int roulette_root(Roulette *,const wchar_t *);
 int roulette_scan(Roulette *,int (*cancelled)(void));
