@@ -1,0 +1,56 @@
+# Build and verification
+
+### Phase 1 preview 0.1
+
+The portable ZIP contains MANTRA.exe, a Danish quick start, license and matching source archive with build scripts. Target: Windows 11 x64. The app uses Windows system libraries, needs no installer, and performs no network operations. The developer build used Zig 0.14.1 (83.2 MB compiler wheel; 337 MB extracted). No compiler is needed on the listening PC.
+
+From the source tree on Linux, run `ZIG=/path/to/zig ./build.sh`. Output: build/MANTRA.exe. The pinned decoder and compiled icon input are vendored. Run `python3 tests/test_pcm.py` with a C compiler and FFmpeg available. The test encodes deterministic signed samples including low-bit changes and extremes, decodes with the production library, then compares every packed sample. It covers mono 16/44.1, stereo 16/48, 24/96 and 24/192, and each supported lossless output width. Windows event timing, tail padding and the final endpoint remain outside that test.
+
+## Estimated disk before installing anything
+
+Planning allowances for a Windows x64 development machine, additional to the OS. These are provisional budgets, not measured installation sizes. Existing tools can reduce the incremental requirement; simultaneous architectures, symbols and retained packages can increase it.
+
+| Activity | Additional free space to budget |
+|---|---|
+| Phase 0 documents and history | Under 1 MB |
+| Small upstream source inspection | 10–200 MB; prefer individual files, then a shallow filtered checkout |
+| Noctis/.NET experiment | 2–6 GB including SDK, NuGet packages, native runtime, intermediate output and one publish tree |
+| Full Strawberry native stack | 10–30+ GB for compiler/SDK, Qt, GStreamer, dependencies and intermediates; potentially more if rebuilding everything |
+| Playback fixtures | Under 20 MB for short generated FLACs, one at a time |
+| User runtime | Audio cache at most 512 MB by default; catalog, thumbnails, installed package and user-owned imports accounted separately |
+
+Before a large install, inventory existing tools, record free disk, resolve selected package sizes, and report download, installed and peak workspace estimates. Prefer a disposable Windows builder for the SDK and send only the portable candidate to the listening PC. Use one architecture and release configuration initially. No Docker is needed.
+
+## Reproducible Windows experiment (planned)
+
+Record upstream commit, dependency lockfiles, .NET SDK, Windows SDK, Windows version, endpoint ID, driver, configuration and input fixture hashes. Restore with locked dependencies, build from a clean checkout and record artifact hashes and native binary licenses. Repeat independently and explain any hash differences before calling builds reproducible. No release command is specified until the real project and pins exist.
+
+| Test | Required outcome and evidence |
+|---|---|
+| One short stereo 24/96 FLAC | Compare decoded valid PCM sample values and order with a known reference through the final submitted buffer, accounting for integer packing. Log endpoint, initialization result, exclusive mode and actual submitted format. |
+| 44.1 → 96 → 44.1 kHz | On a supporting device, see each successful rate transition and corroborate by device indication if available. Retain a per-track trace. |
+| 192 kHz on a 96 kHz-limited endpoint | Exact request fails visibly before playback. Shared/converted retry requires an explicit choice and a new Signal Path. Repeat 192 kHz success separately on capable hardware. |
+| Busy endpoint, hot unplug, default endpoint change | Show the cause, invalidate previous output readings and avoid automatic shared-mode fallback. |
+| Same-format adjacent tracks | Compare concatenated reference samples with submitted buffers including the boundary; check for dropped, repeated or inserted silent frames. |
+| DSP / visualizer | EQ, ReplayGain or pitch changes clear strict status; bypass restores it only after fresh evidence. Later compare samples with projectM enabled and under load. |
+| Two editions and a rescan | Same artist/title with differing mastering or folder remains separate. Scans are idempotent and disabling a source retains its history. |
+
+The submitted buffer proves what MANTRA supplied to Windows. An independent digital capture or supported hardware bit test is needed to establish end-to-end sample integrity. Record unsupported and untested combinations explicitly.
+
+## Independent slskd / Windows lock qualification (planned)
+
+Use an existing user-authorized daemon or the standalone Windows release; Docker is optional. Record release, API contract and key role. Start with a mock API and one small self-created FLAC. Obtain the disk estimate before installing any daemon. Run these tests separately from playback.
+
+| Scenario | Pass condition |
+|---|---|
+| Local and remote API | Probe capabilities on each; distinguish unauthorized key, invalid TLS, unavailable API, disconnected daemon, successful login and one confirmed fixture transfer. Verify the configured Soulseek endpoint on the daemon. |
+| Search and import | Artist, album and track queries; missing quality fields, sorting, probable match and exact duplicate; no queue before approval and no catalog entry before approved import. |
+| Remote handoff | Remote completion alone leaves library untouched; validate mapped root or verified retrieval, byte hash, cancellation and safe retry. Preserve files on the remote daemon. |
+| Transfer safety | Reject malicious names, links, non-audio and oversized metadata; verify crash cleanup, no overwrites, aggregate temporary use ≤512 MB, no scripts executed and no secrets in logs. |
+| Interface lock | On Windows test Ethernet, Wi-Fi and actual WireGuard/OpenVPN virtual adapters with IPv4 and IPv6. While another interface stays online, remove the locked VPN during DNS, search and transfer API calls. Observe traffic on both interfaces including DNS; zero service egress on fallback interfaces. Exercise redirects, proxies, reconnect and adapter identity changes. |
+| External peer routing | Inspect daemon host independently during the same test. A pre-existing daemon transfer may continue after API loss. UI keeps route unverified unless independently evidenced; no VPN-only enqueue on unverified routes. |
+| Recovery and isolation | Reconnect only on the selected interface; reconcile outstanding IDs before retrying. Local FLAC playback stays uninterrupted. No enabled sharing, share edits or bulk scans as a side effect of connecting. |
+
+Record environment and evidence before marking any row supported. This feasibility milestone includes no authenticated daemon, public-network transfer or live Windows VPN test.
+
+Run the localhost Windows 11 case first. During a controlled authorized transfer, disconnect the selected VPN with Wi-Fi still online. Confirm the loopback API remains reachable while external slskd traffic, including the existing transfer, cannot escape through Wi-Fi or Ethernet. Check both address families and name resolution. Reconnect and verify recovery on the selected VPN. Record this separately from MANTRA's own interface-lock tests.

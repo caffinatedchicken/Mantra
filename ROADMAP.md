@@ -1,0 +1,36 @@
+# Development roadmap
+
+Phase 0 is complete. Phase 1 is in progress: a cross-built Windows x64 preview is available; real-device qualification is pending. Each phase ends with recorded tests and known limitations before the next phase begins. Effort below is an engineering estimate for one experienced developer, excluding time waiting for hardware or service access.
+
+| Phase | Deliverable | Acceptance evidence | Estimated effort |
+|---|---|---|---|
+| 0 · Investigation | Compare six projects, recommend a reversible first experiment, document disk budgets and tests | Six project documents and recoverable Git history | Complete |
+| 1 · Core | Basic charcoal, copper and cream desktop UI; local album library; FLAC, WASAPI Exclusive, automatic rate selection and Signal Path | Windows 11 playback and failure matrix in BUILD.md; two same-title editions survive rescan | 1–3 days for feasibility, then 2–5 weeks |
+| 2 · Remote | Simultaneous local, Navidrome and Ampache albums; original-quality streaming and Audio Roulette; source toggles | Same-title editions on two servers, original stream comparison, seek/cancel/offline recovery, cache pressure and all roulette filters | 3–7 weeks |
+| 3 · Discovery | Last.fm scrobbling, biographies, tags, statistics, smart playlists and branching Rabbit Hole | Backtracking preserves both branches; matched artists marked; one eligible play yields one submission across server/client ownership | 2–5 weeks |
+| 4 · Immersion | Separate/fullscreen projectM; multi-monitor, favorite/import/random presets, sensitivity, optional 4K and FPS limits; Mantra Mode with large art, resolution and minimal controls | Same rendered audio samples with visualizer off/on; overload, fullscreen and monitor removal tested | 2–5 weeks |
+| 5 · YOINK | Supported YouTube search and playback, independently authorized imports, original preservation, FFmpeg MP3 up to 320 kbps, WAV, FLAC and Opus, tags/artwork, optional indexing | Authorized fixture conversions, metadata inspection, cancel/crash cleanup, lossy-source explanation and quota/API failures | 2–5 weeks |
+| 6 · Release | Accessibility, performance, security, portable ZIP, installer and public release preparation | Clean Windows 11 install/upgrade/uninstall, reproducible input manifest, license/source bundle, offline local playback, credential/log review | 2–6 weeks plus hardware coverage |
+
+Within Phase 1 follow-on audio work, maintain a per-format matrix for WAV, ALAC, MP3, AAC, Vorbis, Opus and WavPack, gapless, ReplayGain, parametric EQ and optional 432 Hz pitch. Cover 24/96, 24/192 and higher only on supporting endpoints. Track ASIO and each DSD rate as hardware-dependent experiments until independently validated.
+
+Extend Phase 2 with Jellyfin, SFTP, WebDAV and network folders. Include recently added/played, most played, random albums, forgotten favorites, artists, genres, years, art and filters by source, format, bit depth and sample rate. Use synthetic metadata for large catalog tests. Refine customizable layouts, the optional light theme, keyboard navigation and accessible sizing incrementally. Optional modules and external accounts remain opt-in.
+
+### Community skins and random selection · planned for Phase 4
+
+Import local skin packs that customize colors, artwork frames, typography and panel layout. Offer a preview, favorite skins and one-click restoration of the default layout. A “Random skin” action draws from favorites, or all installed skins when there are no favorites. Avoid immediate repeats when there is more than one choice. Keep it independent of Audio Roulette, which already randomizes music in Phase 2.
+
+Acceptance: switch skins during a 24/96 track without restarting playback or changing output settings. Verify keyboard access to playback and Signal Path, random selection with zero, one and multiple custom skins, and recovery from an invalid skin pack.
+
+### Optional Rabbit Hole source and per-service VPN lock
+
+Feasibility documented; implementation deferred until core audio and unified-library acceptance tests pass and Rabbit Hole exists. First validate one independent slskd connector and the Windows interface lock. Then add authorized search, quality filters, duplicate preview and confirmed transfers/import. Ship only supported local/remote combinations with the limitations visible. Local listening remains available with the connector disabled.
+
+First target: MANTRA and slskd on the same Windows 11 PC, communicating over localhost. Qualify this setup first; remote slskd support follows separately.
+
+### Audio Roulette to YOINK
+
+Start with All genres or pick a genre. Draw one album edition from active local, Ampache and Navidrome libraries. Play it, queue it or roll again. From the result, carry the artist/album into Rabbit Hole and optionally search YouTube or the configured slskd service. Show supported YouTube playback; offer import when an authorized downloadable source exists. For authorized Soulseek files preview quality, check for duplicates and confirm the selection before transfer/import. Rolling the dice never triggers a transfer. These actions become available as their respective modules pass validation.
+
+### Playback indicator in the MANTRA emblem
+Use the selected copper-knot logo. In the player, keep the knot and lettering stationary and place a miniature vinyl record at the center. Give its label a small off-center highlight so rotation is visible. Drive the animation from actual playback state: rotate while playing, freeze on pause or buffering, and rest on stop. Respect reduced-motion settings. Verify state transitions without touching the audio path.

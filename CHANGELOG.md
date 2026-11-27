@@ -1,0 +1,18 @@
+# Changelog
+
+## 2026-11-27 · Phase 1 preview 0.1
+
+- Added the Windows x64 player, original-rate WASAPI Exclusive session, FLAC integer decoder, driver-level Signal Path and folder-based album selection.
+- Added sample comparison tests and a pinned compiler build recipe. Physical DAC validation remains pending.
+
+## 2026-11-27 · Phase 0
+
+- Compared six upstream projects and selected Noctis for a bounded Windows feasibility test.
+- Defined how to distinguish source quality, application output, driver acceptance and hardware verification.
+- Recorded the source-aware catalog design, storage budgets, license checks and phase acceptance tests.
+- No playback engine, installer, hardware qualification or benchmark is included.
+- Added community skin packs and a favorite-aware random skin action to the Phase 4 plan.
+- Investigated optional slskd discovery and added Windows VPN interface lock semantics, independent daemon routing, and import qualification to the roadmap.
+- Prioritized a same-PC Windows 11 localhost deployment and its VPN-loss test.
+- Added the supplied MANTRA emblem and connected the planned genre-based Audio Roulette to optional YOINK discovery.
+- Selected the copper-knot logo and planned a playback-driven vinyl animation at its center.

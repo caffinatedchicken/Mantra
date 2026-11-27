@@ -1,0 +1,147 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+#define COBJMACROS
+#include <initguid.h>
+#include <mmdeviceapi.h>
+#include <audioclient.h>
+#include <ksmedia.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <wchar.h>
+#include "audio.h"
+#include "pcm.h"
+#define DR_FLAC_IMPLEMENTATION
+#define DR_FLAC_NO_SIMD
+#include "../third_party/dr_flac.h"
+
+static void report(Playback *p, const wchar_t *message) {
+    Notice *n = calloc(1,sizeof(*n));
+    if (!n) return;
+    n->generation = p->generation;
+    swprintf(n->text,1400,L"%ls",message);
+    if (!PostMessageW(p->window,WM_AUDIO,0,(LPARAM)n)) free(n);
+}
+
+static WAVEFORMATEXTENSIBLE format_for(drflac *f, unsigned bits, int plain) {
+    WAVEFORMATEXTENSIBLE w = {0};
+    w.Format.wFormatTag = plain ? WAVE_FORMAT_PCM : WAVE_FORMAT_EXTENSIBLE;
+    w.Format.nChannels = f->channels;
+    w.Format.nSamplesPerSec = f->sampleRate;
+    w.Format.wBitsPerSample = bits;
+    w.Format.nBlockAlign = f->channels * (bits/8);
+    w.Format.nAvgBytesPerSec = f->sampleRate * w.Format.nBlockAlign;
+    w.Format.cbSize = plain ? 0 : 22;
+    w.Samples.wValidBitsPerSample = f->bitsPerSample;
+    w.dwChannelMask = f->channels == 1 ? SPEAKER_FRONT_CENTER : SPEAKER_FRONT_LEFT | SPEAKER_FRONT_RIGHT;
+    w.SubFormat = KSDATAFORMAT_SUBTYPE_PCM;
+    return w;
+}
+
+DWORD WINAPI play_audio(void *argument) {
+    Playback *p = argument;
+    drflac *f = NULL;
+    IMMDeviceEnumerator *devices = NULL;
+    IMMDevice *device = NULL;
+    IAudioClient *client = NULL;
+    IAudioRenderClient *render = NULL;
+    HANDLE event = NULL;
+    int32_t *samples = NULL;
+    wchar_t message[1400], source[128]=L"";
+    const wchar_t *stage = L"Open FLAC";
+    HRESULT hr = CoInitializeEx(NULL,COINIT_MULTITHREADED);
+    int com = SUCCEEDED(hr), running = 0;
+    if (!com) goto done;
+    f = drflac_open_file_w(p->file,NULL);
+    if (!f) { hr=E_FAIL; goto done; }
+    swprintf(source,128,L"FLAC %u-bit / %u Hz / %u ch",f->bitsPerSample,f->sampleRate,f->channels);
+    if (f->channels > 2 || (f->bitsPerSample != 16 && f->bitsPerSample != 24 && f->bitsPerSample != 32)) {
+        stage=L"This build supports mono/stereo 16-, 24- and 32-bit FLAC"; hr=E_INVALIDARG; goto done;
+    }
+#define CHECK(call) do { hr=(call); if (FAILED(hr)) goto done; } while(0)
+    stage=L"Open selected Windows device";
+    CHECK(CoCreateInstance(&CLSID_MMDeviceEnumerator,NULL,CLSCTX_ALL,&IID_IMMDeviceEnumerator,(void**)&devices));
+    CHECK(IMMDeviceEnumerator_GetDevice(devices,p->device,&device));
+    CHECK(IMMDevice_Activate(device,&IID_IAudioClient,CLSCTX_ALL,NULL,(void**)&client));
+    WAVEFORMATEXTENSIBLE w;
+    int supported = 0;
+    for (unsigned bits=f->bitsPerSample; bits<=32 && !supported; bits+=8) {
+        for (int plain=0; plain<=1; ++plain) {
+            if (plain && bits!=f->bitsPerSample) continue;
+            w=format_for(f,bits,plain);
+            if (IAudioClient_IsFormatSupported(client,AUDCLNT_SHAREMODE_EXCLUSIVE,&w.Format,NULL)==S_OK) {supported=1;break;}
+        }
+    }
+    if (!supported) {stage=L"Device rejected the original PCM format";hr=AUDCLNT_E_UNSUPPORTED_FORMAT;goto done;}
+    stage=L"Open exclusive session (device may be busy)";
+    REFERENCE_TIME period=0;
+    CHECK(IAudioClient_GetDevicePeriod(client,&period,NULL));
+    hr=IAudioClient_Initialize(client,AUDCLNT_SHAREMODE_EXCLUSIVE,AUDCLNT_STREAMFLAGS_EVENTCALLBACK,period,period,&w.Format,NULL);
+    UINT32 frames=0;
+    if (hr==AUDCLNT_E_BUFFER_SIZE_NOT_ALIGNED) {
+        CHECK(IAudioClient_GetBufferSize(client,&frames));
+        period=(10000000LL*frames+f->sampleRate/2)/f->sampleRate;
+        IAudioClient_Release(client); client=NULL;
+        CHECK(IMMDevice_Activate(device,&IID_IAudioClient,CLSCTX_ALL,NULL,(void**)&client));
+        hr=IAudioClient_Initialize(client,AUDCLNT_SHAREMODE_EXCLUSIVE,AUDCLNT_STREAMFLAGS_EVENTCALLBACK,period,period,&w.Format,NULL);
+    }
+    if (FAILED(hr)) goto done;
+    CHECK(IAudioClient_GetBufferSize(client,&frames));
+    event=CreateEventW(NULL,FALSE,FALSE,NULL);
+    if (!event) {hr=HRESULT_FROM_WIN32(GetLastError());goto done;}
+    CHECK(IAudioClient_SetEventHandle(client,event));
+    CHECK(IAudioClient_GetService(client,&IID_IAudioRenderClient,(void**)&render));
+    samples=calloc((size_t)frames*f->channels,sizeof(*samples));
+    if (!samples) {hr=E_OUTOFMEMORY;goto done;}
+    stage=L"Stream interrupted";
+    HANDLE handles[]={p->stop,event};
+    drflac_uint64 played=0;
+    for (;;) {
+        if (WaitForSingleObject(p->stop,0)==WAIT_OBJECT_0) goto done;
+        if (running) {
+            DWORD wait=WaitForMultipleObjects(2,handles,FALSE,3000);
+            if (wait==WAIT_OBJECT_0) goto done;
+            if (wait!=WAIT_OBJECT_0+1) {hr=HRESULT_FROM_WIN32(ERROR_TIMEOUT);goto done;}
+        }
+        if (InterlockedCompareExchange(&p->paused,0,0)) {
+            int resume_stream=running;
+            if (running) {CHECK(IAudioClient_Stop(client));running=0;}
+            while (InterlockedCompareExchange(&p->paused,0,0))
+                if (WaitForSingleObject(p->stop,30)==WAIT_OBJECT_0) goto done;
+            if (resume_stream) {CHECK(IAudioClient_Start(client));running=1;}
+            continue;
+        }
+        unsigned got=(unsigned)drflac_read_pcm_frames_s32(f,frames,samples);
+        if (!got) {
+            if (f->totalPCMFrameCount && played!=f->totalPCMFrameCount) {stage=L"Incomplete FLAC";hr=E_FAIL;goto done;}
+            /* Let the last endpoint buffer drain before stopping. */
+            WaitForSingleObject(p->stop,(DWORD)((1000ULL*frames+f->sampleRate-1)/f->sampleRate)+2);
+            report(p,L"Finished. Exclusive output released.");
+            PostMessageW(p->window,WM_TRACK_ENDED,p->generation,0);break;
+        }
+        BYTE *dst=NULL;
+        CHECK(IAudioRenderClient_GetBuffer(render,frames,&dst));
+        pack_pcm(dst,samples,(size_t)got*f->channels,w.Format.wBitsPerSample/8);
+        memset(dst+(size_t)got*w.Format.nBlockAlign,0,(size_t)(frames-got)*w.Format.nBlockAlign);
+        CHECK(IAudioRenderClient_ReleaseBuffer(render,frames,0));
+        played+=got;
+        if (!running) {
+            CHECK(IAudioClient_Start(client));running=1;
+            swprintf(message,1400,L"%ls\r\nDecoder: integer PCM | DSP: off | Resampling: off\r\nDriver accepted: %u valid bits in %u-bit PCM / %u Hz / WASAPI Exclusive\r\n%ls | DAC internals: unverified",source,f->bitsPerSample,w.Format.wBitsPerSample,f->sampleRate,p->label);
+            report(p,message);
+        }
+    }
+done:
+    if (running) IAudioClient_Stop(client);
+    if (render) IAudioRenderClient_Release(render);
+    if (client) IAudioClient_Release(client);
+    if (device) IMMDevice_Release(device);
+    if (devices) IMMDeviceEnumerator_Release(devices);
+    if (event) CloseHandle(event);
+    if (f) drflac_close(f);
+    free(samples);
+    if (com) CoUninitialize();
+    if (FAILED(hr)) {
+        swprintf(message,1400,L"%ls\r\n%ls (0x%08lX).\r\nPlayback stopped. No shared output or resampling fallback.",source,stage,(unsigned long)hr);
+        report(p,message);
+    }
+    return 0;
+}

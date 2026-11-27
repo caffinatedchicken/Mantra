@@ -1,0 +1,8 @@
+# Engineering queue
+
+1. Launch the portable preview on Windows 11. Test selecting the DragonFly, quiet start, pause/resume, natural track end, device refresh, busy device and removal.
+2. Compare 44.1 → 96 → 44.1 and rejection of an unsupported 192 kHz track. Record source, driver format, exact errors and DAC indications.
+3. Verify same-title folders remain distinct after restart. The minimal catalog currently indexes only files directly in explicitly added album folders; add tag-based browsing and indexing after the output test.
+4. Close the gapless and callback timing tests before graduating Phase 1 or claiming verified bit-perfect output.
+5. After Phase 1 passes, connect two servers using small test collections. Confirm an original stream by content, measure temporary disk use under concurrent reads, and benchmark indexed browsing using 300,000 synthetic track rows. Record machine, cold/warm timings and peak memory.
+6. Defer optional modules, public packaging and external service credentials until their roadmap phase. Record a separate license and provenance decision for each shipped dependency.

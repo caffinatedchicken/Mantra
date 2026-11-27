@@ -1,0 +1,199 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+#define COBJMACROS
+#include <windows.h>
+#include <mmdeviceapi.h>
+#include <functiondiscoverykeys_devpkey.h>
+#include <shlobj.h>
+#include <commdlg.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <wchar.h>
+#include "audio.h"
+
+enum { ID_OPEN_FLAC=100, ALBUM_ADD, PLAY, PAUSE, STOP, DEVICE, ALBUMS, TRACKS, REFRESH };
+static HWND win, devices, albums, tracks, signal, now, pause_button;
+static HFONT font, heading;
+static HBRUSH dark, panel;
+static HANDLE thread;
+static Playback job;
+static BOOL album_selection;
+static wchar_t selected[32768];
+static const wchar_t regpath[]=L"Software\\MANTRA\\Phase1\\Albums";
+
+static HWND control(const wchar_t *cls,const wchar_t *text,DWORD style,int id,int x,int y,int w,int h) {
+    HWND c=CreateWindowW(cls,text,WS_CHILD|WS_VISIBLE|style,x,y,w,h,win,(HMENU)(INT_PTR)id,GetModuleHandleW(NULL),NULL);
+    SendMessageW(c,WM_SETFONT,(WPARAM)font,TRUE);
+    return c;
+}
+static void status(const wchar_t *s){SetWindowTextW(signal,s);}
+static void halt(void) {
+    if(thread){SetEvent(job.stop);WaitForSingleObject(thread,INFINITE);CloseHandle(thread);CloseHandle(job.stop);thread=NULL;}
+    ++job.generation;
+    SetWindowTextW(pause_button,L"Pause");
+}
+static void list_devices(void) {
+    IMMDeviceEnumerator *e=NULL; IMMDeviceCollection *list=NULL;
+    UINT count=0;
+    int old=(int)SendMessageW(devices,CB_GETCOUNT,0,0);
+    for(int i=0;i<old;i++) CoTaskMemFree((void*)SendMessageW(devices,CB_GETITEMDATA,i,0));
+    SendMessageW(devices,CB_RESETCONTENT,0,0);
+    if(SUCCEEDED(CoCreateInstance(&CLSID_MMDeviceEnumerator,NULL,CLSCTX_ALL,&IID_IMMDeviceEnumerator,(void**)&e))
+       && SUCCEEDED(IMMDeviceEnumerator_EnumAudioEndpoints(e,eRender,DEVICE_STATE_ACTIVE,&list)))
+        IMMDeviceCollection_GetCount(list,&count);
+    for(UINT i=0;i<count;i++) {
+        IMMDevice *d=NULL; IPropertyStore *props=NULL; LPWSTR id=NULL;
+        PROPVARIANT v; PropVariantInit(&v);
+        if(SUCCEEDED(IMMDeviceCollection_Item(list,i,&d)) && SUCCEEDED(IMMDevice_GetId(d,&id))) {
+            if(SUCCEEDED(IMMDevice_OpenPropertyStore(d,STGM_READ,&props))) IPropertyStore_GetValue(props,&PKEY_Device_FriendlyName,&v);
+            wchar_t label[256]; _snwprintf(label,255,L"%.254ls",v.vt==VT_LPWSTR?v.pwszVal:L"Audio device");label[255]=0;
+            LRESULT idx=SendMessageW(devices,CB_ADDSTRING,0,(LPARAM)label);
+            if(idx>=0) SendMessageW(devices,CB_SETITEMDATA,idx,(LPARAM)id); else CoTaskMemFree(id);
+        }
+        PropVariantClear(&v); if(props) IPropertyStore_Release(props); if(d) IMMDevice_Release(d);
+    }
+    if(list) IMMDeviceCollection_Release(list);
+    if(e) IMMDeviceEnumerator_Release(e);
+    SendMessageW(devices,CB_SETCURSEL,0,0);
+}
+static void play(void) {
+    halt();
+    int i=(int)SendMessageW(devices,CB_GETCURSEL,0,0);
+    if(i<0 || !selected[0]) {status(L"Choose an output device and a FLAC file first.");return;}
+    const wchar_t *id=(const wchar_t*)SendMessageW(devices,CB_GETITEMDATA,i,0);
+    if(!id || wcslen(id)>=1024){status(L"Cannot identify this device.");return;}
+    wcscpy(job.device,id); wcscpy(job.file,selected);job.window=win;job.paused=0;
+    SendMessageW(devices,CB_GETLBTEXT,i,(LPARAM)job.label);
+    job.stop=CreateEventW(NULL,TRUE,FALSE,NULL);
+    if(!job.stop){status(L"Cannot create playback session.");return;}
+    status(L"Opening FLAC and checking the selected device...");
+    SetWindowTextW(now,selected);
+    thread=CreateThread(NULL,0,play_audio,&job,0,NULL);
+    if(!thread){CloseHandle(job.stop);status(L"Cannot start playback worker.");}
+}
+static void open_file(void) {
+    wchar_t path[32768]=L"";
+    OPENFILENAMEW o={0};o.lStructSize=sizeof(o);o.hwndOwner=win;o.lpstrFile=path;o.nMaxFile=32768;
+    o.lpstrFilter=L"FLAC audio\0*.flac\0\0";o.Flags=OFN_FILEMUSTEXIST|OFN_PATHMUSTEXIST|OFN_NOCHANGEDIR|OFN_EXPLORER;
+    if(GetOpenFileNameW(&o)){album_selection=FALSE;wcscpy(selected,path);play();}
+}
+static void load_tracks(void) {
+    int i=(int)SendMessageW(albums,LB_GETCURSEL,0,0);
+    SendMessageW(tracks,LB_RESETCONTENT,0,0); selected[0]=0;
+    if(i<0)return;
+    wchar_t folder[MAX_PATH],pattern[MAX_PATH+10];
+    SendMessageW(albums,LB_GETTEXT,i,(LPARAM)folder);
+    swprintf(pattern,MAX_PATH+10,L"%ls\\*.flac",folder);
+    WIN32_FIND_DATAW ent;HANDLE h=FindFirstFileW(pattern,&ent);
+    if(h!=INVALID_HANDLE_VALUE){
+        do{if(!(ent.dwFileAttributes&FILE_ATTRIBUTE_DIRECTORY))SendMessageW(tracks,LB_ADDSTRING,0,(LPARAM)ent.cFileName);}while(FindNextFileW(h,&ent));
+        FindClose(h);
+    }
+    SendMessageW(tracks,LB_SETCURSEL,0,0);
+    if(SendMessageW(tracks,LB_GETCOUNT,0,0)==0)status(L"No FLAC tracks in this folder. Add the folder containing the tracks.");
+}
+static void choose_track(void) {
+    int a=(int)SendMessageW(albums,LB_GETCURSEL,0,0), t=(int)SendMessageW(tracks,LB_GETCURSEL,0,0);
+    if(a<0||t<0)return;
+    album_selection=TRUE;
+    wchar_t folder[MAX_PATH],name[MAX_PATH];
+    SendMessageW(albums,LB_GETTEXT,a,(LPARAM)folder);SendMessageW(tracks,LB_GETTEXT,t,(LPARAM)name);
+    swprintf(selected,32768,L"%ls\\%ls",folder,name);
+}
+static void add_album(void) {
+    BROWSEINFOW b={0};b.hwndOwner=win;b.lpszTitle=L"Select one album folder containing FLAC tracks";b.ulFlags=BIF_RETURNONLYFSDIRS|BIF_NEWDIALOGSTYLE;
+    PIDLIST_ABSOLUTE item=SHBrowseForFolderW(&b);if(!item)return;
+    wchar_t path[MAX_PATH];BOOL ok=SHGetPathFromIDListW(item,path);CoTaskMemFree(item);if(!ok)return;
+    LRESULT i=SendMessageW(albums,LB_FINDSTRINGEXACT,-1,(LPARAM)path);
+    if(i==LB_ERR){
+        i=SendMessageW(albums,LB_ADDSTRING,0,(LPARAM)path);
+        HKEY key;
+        if(i>=0 && RegCreateKeyExW(HKEY_CURRENT_USER,regpath,0,NULL,0,KEY_SET_VALUE,NULL,&key,NULL)==ERROR_SUCCESS){
+            RegSetValueExW(key,path,0,REG_SZ,(BYTE*)path,(DWORD)((wcslen(path)+1)*sizeof(wchar_t)));RegCloseKey(key);
+        }
+    }
+    SendMessageW(albums,LB_SETCURSEL,i,0);load_tracks();choose_track();
+}
+static void init_ui(void){
+    font=CreateFontW(-16,0,0,0,FW_NORMAL,0,0,0,DEFAULT_CHARSET,0,0,CLEARTYPE_QUALITY,0,L"Segoe UI");
+    heading=CreateFontW(-30,0,0,0,FW_SEMIBOLD,0,0,0,DEFAULT_CHARSET,0,0,CLEARTYPE_QUALITY,0,L"Segoe UI");
+    dark=CreateSolidBrush(RGB(27,25,24));panel=CreateSolidBrush(RGB(47,43,40));
+    HWND emblem=control(L"STATIC",L"",SS_ICON,0,20,17,32,32);
+    SendMessageW(emblem,STM_SETICON,(WPARAM)LoadIconW(GetModuleHandleW(NULL),MAKEINTRESOURCEW(1)),0);
+    HWND title=control(L"STATIC",L"MANTRA",0,0,65,13,200,42);SendMessageW(title,WM_SETFONT,(WPARAM)heading,TRUE);
+    control(L"STATIC",L"Output device",0,0,20,66,130,22);
+    devices=control(L"COMBOBOX",L"",CBS_DROPDOWNLIST|WS_VSCROLL|WS_TABSTOP,DEVICE,150,62,415,240);
+    control(L"BUTTON",L"Refresh",WS_TABSTOP,REFRESH,580,61,100,30);
+    control(L"BUTTON",L"Open FLAC...",WS_TABSTOP,ID_OPEN_FLAC,20,105,138,34);
+    control(L"BUTTON",L"Add album folder...",WS_TABSTOP,ALBUM_ADD,170,105,175,34);
+    control(L"STATIC",L"Album folders",0,0,20,157,295,22);
+    control(L"STATIC",L"Tracks",0,0,355,157,325,22);
+    DWORD liststyle=LBS_NOTIFY|LBS_SORT|WS_VSCROLL|WS_TABSTOP|WS_BORDER|LBS_NOINTEGRALHEIGHT;
+    albums=control(L"LISTBOX",L"",liststyle,ALBUMS,20,184,320,140);
+    tracks=control(L"LISTBOX",L"",liststyle,TRACKS,355,184,325,140);
+    control(L"BUTTON",L"Play",WS_TABSTOP,PLAY,20,343,95,34);
+    pause_button=control(L"BUTTON",L"Pause",WS_TABSTOP,PAUSE,125,343,95,34);
+    control(L"BUTTON",L"Stop",WS_TABSTOP,STOP,230,343,95,34);
+    now=control(L"STATIC",L"",SS_PATHELLIPSIS,0,20,395,660,24);
+    control(L"STATIC",L"Signal Path",0,0,20,429,130,22);
+    signal=control(L"STATIC",L"Select your DAC, then open a local FLAC.",0,0,20,456,660,110);
+    list_devices();
+    HKEY key;
+    if(RegOpenKeyExW(HKEY_CURRENT_USER,regpath,0,KEY_QUERY_VALUE,&key)==ERROR_SUCCESS){
+        for(DWORD i=0;;i++){
+            wchar_t path[MAX_PATH];DWORD chars=MAX_PATH;
+            LONG rc=RegEnumValueW(key,i,path,&chars,NULL,NULL,NULL,NULL);
+            if(rc==ERROR_NO_MORE_ITEMS)break;
+            if(rc==ERROR_SUCCESS)SendMessageW(albums,LB_ADDSTRING,0,(LPARAM)path);
+            else if(rc!=ERROR_MORE_DATA)break;
+        }
+        RegCloseKey(key);
+    }
+    SendMessageW(albums,LB_SETCURSEL,0,0);load_tracks();choose_track();
+}
+static LRESULT CALLBACK wnd(HWND h,UINT msg,WPARAM wp,LPARAM lp){
+    switch(msg){
+    case WM_CREATE:win=h;init_ui();return 0;
+    case WM_CTLCOLORSTATIC:case WM_CTLCOLORLISTBOX:{
+        HDC dc=(HDC)wp;BOOL box=msg==WM_CTLCOLORLISTBOX;
+        SetTextColor(dc,RGB(244,225,202));SetBkColor(dc,box?RGB(47,43,40):RGB(27,25,24));return (LRESULT)(box?panel:dark);}
+    case WM_ERASEBKGND:{RECT r;GetClientRect(h,&r);FillRect((HDC)wp,&r,dark);return 1;}
+    case WM_COMMAND:
+        switch(LOWORD(wp)){
+        case ID_OPEN_FLAC:open_file();break;
+        case ALBUM_ADD:add_album();break;
+        case PLAY:play();break;
+        case STOP:halt();status(L"Stopped. Exclusive output released.");break;
+        case REFRESH:halt();list_devices();status(L"Choose an output device.");break;
+        case DEVICE:if(HIWORD(wp)==CBN_SELCHANGE){halt();status(L"Output changed. Press Play to open a new session.");}break;
+        case ALBUMS:if(HIWORD(wp)==LBN_SELCHANGE){load_tracks();choose_track();}break;
+        case TRACKS:choose_track();if(HIWORD(wp)==LBN_DBLCLK)play();break;
+        case PAUSE:if(thread&&WaitForSingleObject(thread,0)==WAIT_TIMEOUT){
+            LONG value=!InterlockedCompareExchange(&job.paused,0,0);InterlockedExchange(&job.paused,value);
+            SetWindowTextW(pause_button,value?L"Resume":L"Pause");
+        }break;
+        }return 0;
+    case WM_TRACK_ENDED:
+        if(wp==job.generation && album_selection && wcscmp(selected,job.file)==0) {
+            int t=(int)SendMessageW(tracks,LB_GETCURSEL,0,0);
+            if(t>=0 && t+1<SendMessageW(tracks,LB_GETCOUNT,0,0)){
+                SendMessageW(tracks,LB_SETCURSEL,t+1,0);choose_track();play();
+            }
+        }
+        return 0;
+    case WM_AUDIO:{Notice *n=(Notice*)lp;if(n->generation==job.generation)status(n->text);free(n);return 0;}
+    case WM_DESTROY:halt();PostQuitMessage(0);return 0;
+    }
+    return DefWindowProcW(h,msg,wp,lp);
+}
+int WINAPI wWinMain(HINSTANCE instance,HINSTANCE previous,LPWSTR cmd,int show){
+    (void)previous;(void)cmd;SetProcessDPIAware();
+    if(FAILED(CoInitializeEx(NULL,COINIT_APARTMENTTHREADED)))return 1;
+    WNDCLASSW c={0};c.lpfnWndProc=wnd;c.hInstance=instance;c.lpszClassName=L"MantraPhaseOne";
+    c.hCursor=LoadCursorW(NULL,IDC_ARROW);c.hIcon=LoadIconW(instance,MAKEINTRESOURCEW(1));RegisterClassW(&c);
+    DWORD style=WS_OVERLAPPED|WS_CAPTION|WS_SYSMENU|WS_MINIMIZEBOX;
+    RECT r={0,0,705,570};AdjustWindowRect(&r,style,FALSE);
+    HWND h=CreateWindowW(c.lpszClassName,L"MANTRA   /   Local listening preview",style,CW_USEDEFAULT,CW_USEDEFAULT,r.right-r.left,r.bottom-r.top,NULL,NULL,instance,NULL);
+    if(!h){CoUninitialize();return 1;} ShowWindow(h,show);
+    MSG m;while(GetMessageW(&m,NULL,0,0)>0){if(!IsDialogMessageW(h,&m)){TranslateMessage(&m);DispatchMessageW(&m);}}
+    CoUninitialize();return 0;
+}

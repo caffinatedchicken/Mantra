@@ -1,0 +1,103 @@
+# Phase 0 architecture decision
+27 November 2026 · Proposed · Based on upstream documentation, without a Windows runtime or source-level audit of the exclusive path.
+
+## Phase 1 experiment decision
+
+At Noctis commit `8063d6d6583b9b27dcbb23e94fd61937faac63d0`, src/Noctis/Services/WasapiGainOutput.cs documents S16N as the LibVLC audio callback input and 24/16/float output negotiation. That specific integration cannot preserve the lowest eight source bits of 24-bit PCM. This conclusion is scoped to that inspected code path and revision. Noctis remains a library/UI reference.
+
+The first executable therefore uses dr_flac (dr_libs commit `dfbebc36e7a17a0f9511798c1bd77d96f0e74413`, MIT-0 option) and a small native Win32 view. The decoder returns left-aligned signed integer samples; a bounded endpoint-sized buffer packs them for the selected device. Only the original rate, channel count and equal-or-wider integer containers are tried. The final partial buffer is zero-filled. Each file opens a new exclusive session, including between same-rate tracks, so gapless remains pending. Driver status is published after successful Start. A physical DAC measurement remains necessary for end-to-end claims.
+
+This prototype uses user-selected album directories and a small current-user registry list. The persistent unified catalog, Qt/Avalonia choice for the production UI, and remaining phases are still open. MANTRA code is GPL-3.0-or-later; third_party/dr_flac.h retains both original license options.
+
+## Foundation comparison
+
+| Candidate | Stack and upstream license | Work MANTRA could reuse | Cost or uncertainty |
+|---|---|---|---|
+| Strawberry | C++, Qt 6, SQLite, TagLib, GStreamer; GPL v3 | Mature local collection, smart playlists, ReplayGain, scrobbling, Subsonic client and broad codec support | Largest inherited native build surface here. Upstream explicitly describes bit-perfect playback on Linux. A Windows fork still needs an audited output path and its own build pipeline. |
+| Noctis | C#, Avalonia, .NET 10; MIT application; Windows package includes libVLC | Local albums, watched folders, Windows exclusive playback candidate, remote clients, smart playlists, edition UI ideas, optional Album Roulette plugin | Closest documented fit. Desktop also contains unrelated server, lyrics and plugin features. Exact decoder, fallback behavior, output telemetry and scanner separability require inspection of a pinned revision. |
+| Feishin | TypeScript/Electron desktop with mpv or web playback; GPL v3 | Server browsing, search, queues and differences between Jellyfin and Subsonic-family services | Starting here would add local indexing and a verified Windows audio path alongside a browser-oriented client. Useful interaction reference. |
+| Supersonic | Go/Fyne with libmpv; GPL v3 | Compact server client, gapless playback and optional exclusive output | Strong alternative for a server-first product. Local edition identity and strict output diagnostics still need design. |
+| projectM | C/C++ library, OpenGL; core LGPL 2.1 | Feed PCM to its analyzer and render MilkDrop presets in a separate window | Renderer only. Test GPU/preset compatibility, frame cost and preset redistribution rights separately. |
+| FFmpeg | Native libraries and CLI; generally LGPL 2.1-or-later, with license determined by configuration | Optional import, conversion, probing and later decoder coverage | Does not supply MANTRA's library or its Windows output verification. The exact binary, enabled libraries and build flags matter. |
+
+**Decision.** Start Phase 1 with a time-boxed Noctis experiment. Inspect its Windows playback service, library scanner and packaging project at a recorded commit. Reuse the smallest independently testable parts under their licenses. Start with the upstream build as a behavioral baseline. Retain a narrow fork only if the audio path passes the tests in BUILD.md and the library can index two distinct editions without dragging the server or optional plugins into the core. A new player written entirely from scratch has the highest implementation burden for gapless queues, scanning and device recovery.
+
+**Fallback.** Keep Avalonia and a single SQLite catalog. If Noctis cannot expose or control the negotiated output reliably, test a small dedicated Windows path using the reference libFLAC decoder and WASAPI. Preserve integer samples through the render buffer; separate transport from decoding so more codecs can follow. If the scanner is tightly coupled, retain its design as a reference and implement a minimal folder index. Revisit Strawberry if native GStreamer becomes preferable for broader codecs. GStreamer's wasapi2sink exposes an exclusive option since 1.28; pin and test the actual plugin and negotiated caps. No option alone establishes sample integrity.
+
+## What Signal Path may say
+
+| Stage | Evidence to display |
+|---|---|
+| Original | Container, codec, channels, source bit depth and sample rate from headers. For compressed streams distinguish server catalog claims from observed stream headers. Show unknown where precision is undefined. |
+| Decoder | Actual sample type, valid bits, container width, channel layout and rate at decoder output. 24 valid bits can travel losslessly in a 32-bit container. |
+| Processing | Active ReplayGain, EQ, 432 Hz adjustment, volume, mixing, channel conversion, dither and resampling, including input/output rates. |
+| Windows output | Selected endpoint ID/name, successful stream initialization, exclusive/shared mode, rate and valid/container bits. In shared mode label the mix format separately. Mark requested, driver-accepted, and externally measured evidence distinctly. |
+| DAC | Internal processing beyond the driver remains unknown unless independently measured. A DAC sample-rate light corroborates rate only. |
+
+Strict PCM playback requires an unchanged sample sequence and rate. Probe the selected driver for each candidate format with IsFormatSupported in exclusive mode, then initialize that exact stream. A successful probe alone is insufficient. Reopen on rate change. On rejection, busy endpoint or unplug, stop and show the reason; offer an explicit shared/converted retry. Clear stale observations on every new stream. Exact zero-padding into a wider container can qualify after sample comparison. DSP controls must leave strict mode explicitly; do not claim bit-perfect status while active.
+
+Predecode the next track into bounded RAM. For compatible formats keep one output stream across the boundary. For different rates report device reopening and measure interruption. Treat DSD native, DoP and PCM conversion as distinct paths. Capability is specific to endpoint, driver, channel count, rate and packing; track DSD64/128/256/512 separately. Defer ASIO selection and SDK licensing until hardware is available. For DSD visuals use a separately derived analysis copy only when feasible.
+
+## Catalog, network and optional modules
+
+Use SQLite with source, source-local track ID, edition, disc, track order and listening events. Prefer an explicit release/edition identifier; otherwise group conservatively within a source using album artist, folder/disc structure and edition tags. Never coalesce editions by title. Link equivalents manually. Store source IDs separately from mutable URLs. Disabling a source hides its albums and excludes them from roulette while retaining history.
+
+Page database results and bulk-upsert metadata incrementally off the UI thread. Virtualize album covers and search results. Use one adapter per protocol family. Navidrome and Ampache's Subsonic interface are the first candidates; negotiate versions and test each separately. Use a native Ampache adapter if compatibility fails. Later add Jellyfin, WebDAV and SFTP; UNC/network folders use the folder scanner. Fetch audio only on play. Record server-selected formats as unknown until corroborated. Preserve TLS validation and SFTP host-key checking. Put secrets in Windows Credential Manager, with references only in SQLite; redact URLs and headers from logs.
+
+Prefer bounded RAM. For temporary audio on disk enforce one aggregate 512 MB ceiling, including in-progress files. Reserve bytes before writes, evict least-recently-used inactive chunks, reclaim abandoned partials on startup and stream in RAM or pause when everything is pinned. Use separately bounded artwork thumbnails. Roll back incomplete scans without treating an unavailable server as a deleted collection.
+
+Roulette samples eligible *edition IDs*, so long albums get no extra weight. Filters cover genre, artist, year, quality, source, unplayed and last play; support play, queue and favorite. Rabbit Hole records branches and backtracking, marks local matches and uses artist similarity or tags when album similarity is unavailable. Keep a single scrobble owner per source, with a persistent play event ID and explicit server/client ownership when detection is ambiguous.
+
+projectM receives a best-effort copy of decoded PCM through a bounded queue. Drop visualization frames on overload. The renderer never blocks the output callback. YOINK is a separate optional process: supported YouTube search and official player for discovery; import only from an authorized downloadable source or local file. Preserve originals by default, stage conversions atomically and clean up after cancel/crash. Lossy-to-FLAC and higher-bitrate MP3 conversions cannot recover discarded audio.
+
+## Distribution decision
+
+Propose GPL-3.0-or-later for original MANTRA code, subject to checking the exact versions and compatible license options of all incorporated code. No third-party player code ships in this milestone. Preserve MIT notices for copied Noctis parts. For releases inventory every native DLL, preset, font and installer component; retain copyright notices, license texts, patches, build recipes and matching corresponding source as required. Keep LGPL libraries replaceable and meet the applicable relinking/source requirements. Exclude non-redistributable FFmpeg configurations. A separate executable still carries distribution obligations. Select projectM presets individually with permission to redistribute. Release portable ZIP and installer from the same pinned Windows build.
+
+## Primary references reviewed
+
+- [Strawberry features and requirements](https://github.com/strawberrymusicplayer/strawberry) and [Windows build pipeline](https://github.com/strawberrymusicplayer/strawberry-msvc-build-tools)
+- [Noctis features, plugins, runtime and MIT license](https://github.com/heartached/Noctis)
+- [Feishin](https://github.com/jeffvli/feishin) and [Supersonic](https://github.com/supersonic-app/supersonic)
+- [projectM core and license](https://github.com/projectM-visualizer/projectm)
+- [FFmpeg](https://github.com/FFmpeg/FFmpeg) and [build-specific licensing](https://ffmpeg.org/legal.html)
+- [Microsoft WASAPI device formats](https://learn.microsoft.com/en-us/windows/win32/coreaudio/device-formats), [GStreamer Windows sink](https://gstreamer.freedesktop.org/documentation/wasapi2/wasapi2sink.html) and [Xiph FLAC licensing](https://xiph.org/flac/license.html)
+
+## Skin packs · proposed
+
+Use versioned, declarative local packs of style values, images and panel positions. MANTRA owns control behavior, audio settings and the truth of Signal Path labels. Preview a validated pack before applying it and keep a built-in default. Choosing a random skin updates presentation only.
+
+## Optional Soulseek discovery and network management · feasibility
+
+**Recommendation.** Connect an independent, user-configured slskd daemon through its authenticated REST API. Support both an explicitly selected loopback instance and a remote HTTPS URL with normal certificate validation. Keep the adapter disabled until configured. Core playback, library browsing and Rabbit Hole history work offline when the module is absent. No bundled daemon, Docker, Soulseek credentials in MANTRA, or protocol reimplementation is required.
+
+| Upstream | Evaluated role | Decision |
+|---|---|---|
+| slskd (AGPL-3.0) | Standalone daemon handles login, peers, queues and downloads; web API accepts X-API-Key | Integrate at the HTTP boundary; test a pinned release and API permissions before enabling write actions |
+| Nicotine+ (Python/GTK, GPL-3.0) | Desktop search, quality metadata and transfer UI reference | Study interaction patterns; no embedded client or copied code |
+| Soulseek.NET (C#, GPL-3.0) | Protocol-level alternative | Direct use would move sessions, reconnects, sharing and transfer maintenance into MANTRA; avoid for this design |
+
+**Server configuration.** Upstream slskd's example lists vps.slsknet.org:2271. server.slsknet.org:2242 also appears in upstream issue reports. These are Soulseek endpoints for the daemon; MANTRA accepts a slskd web API URL. Preserve the daemon operator's configuration. An HTTP success shows only API reachability. Verify API version, permissions, daemon login and an authorized transfer separately. Release 0.26.2 was identified as a candidate baseline; live compatibility remains unverified.
+
+**Search to import.** From any Rabbit Hole artist, album or track, send a user-initiated search and keep its ID with that exploration branch. Show peer-reported filename, size, format, rate and precision where available. Sort and filter by advertised properties, keep unknown values explicit, and distinguish advertised lossless from locally inspected headers. Show probable catalog matches before transfer. Confirm the selected legally shareable file, size and destination before queueing; present transfer ID, progress, queue, cancellation and failure states. On completion preview inspected tags and ask for explicit import approval. Check content hash for exact duplicates; offer edition-aware matches separately.
+
+**Remote handoff.** Completed bytes reside on the daemon host. A transfer-complete event alone cannot create a local track. Use an explicitly configured read-only completed-folder mapping or an authenticated byte retrieval method verified against the installed API. If neither is available show “Complete on server — local import unavailable.” Never translate a remote path directly into a local write. Read only completed regular audio files beneath the mapped root. Generate staging names, reject absolute or traversing names, reparse points, alternate streams and reserved Windows names; constrain text/art sizes, validate container headers and never execute content. Commit imports atomically without overwriting an existing edition. Account temporary bytes against the aggregate 512 MB cap; refuse an import that cannot fit, or use a validated streaming path into the confirmed final destination. Document daemon-side disk use separately.
+
+**VPN interface lock.** Each supported MANTRA service may use Windows defaults or lock to one specific adapter. Enumerate Ethernet, Wi-Fi and available virtual adapters; identify the selected interface by stable OS identity, refresh its indices/addresses after network changes, and require re-selection if identity changes. Display actual adapter names (including those used by Proton VPN, Eddie or Mullvad). Bind MANTRA-owned IPv4 and IPv6 sockets to the selected interface and verify the route. Enforce the same policy for resolution, redirects, retries and pooled connections. If DNS, proxies or a transport cannot honor the policy, block that service in locked mode. On interface loss, cancel in-flight connections and pause. Recover only on the same verified interface, without replaying ambiguous transfer submissions. Local loopback is separately labeled. This feature is an application lock, not a machine-wide kill switch.
+
+MANTRA → slskd and slskd → Soulseek/peers are independent connections. The second originates on the daemon host, even for local slskd. A daemon listener address, an active VPN adapter, or successful API connection does not establish its outbound route. Display “External peer route: unverified” unless independently verified on that host. A transfer already queued on slskd can continue when MANTRA disconnects. If the user requires verified VPN-only peer transfers, block enqueue while that assurance is unavailable. Do not change external routes or shares implicitly.
+
+| Settings section | User-facing controls |
+|---|---|
+| Network Interfaces | Automatic or lock to adapter per supported service; show missing/unavailable state |
+| Music Sources | Enable discovery; no library sharing by default |
+| Remote Servers | Local/remote slskd URL, Windows Credential Manager key reference, test connection |
+| Connection Status | Adapter, MANTRA API reachability, daemon login and external-route verification separately |
+| Audio Quality Preferences | Format, lossless, bit depth, rate and treatment of unknown metadata |
+| Transfer Management | Confirmation, progress, queue, cancel, completed-folder mapping and import |
+
+Use a least-privilege API key stored in Windows Credential Manager. Redact headers, secrets and credential-bearing URLs. Never forward authentication to a redirected origin. Connecting must leave existing daemon share settings untouched; explain that external shares remain independently managed. Any future sharing feature requires separate affirmative permission for named folders.
+
+Sources: [slskd](https://github.com/slskd/slskd), [configuration](https://github.com/slskd/slskd/blob/master/docs/config.md), [server example](https://github.com/slskd/slskd/blob/master/config/slskd.example.yml), [alternate endpoint report](https://github.com/slskd/slskd/issues/1040), [0.26.2](https://github.com/slskd/slskd/releases/tag/0.26.2), [Nicotine+](https://github.com/nicotine-plus/nicotine-plus), [Soulseek.NET](https://github.com/jpdillingham/Soulseek.NET), [Windows adapter enumeration](https://learn.microsoft.com/en-us/windows/win32/api/iphlpapi/nf-iphlpapi-getadaptersaddresses).
+
+For the initial Windows 11 setup, connect to the local daemon over authenticated loopback. Bind the daemon API to loopback only for this profile. Keep loopback available when the VPN drops. VPN-only operation applies to slskd's internet connections, including server login, peer traffic and active transfers. Identify and validate a supported daemon-side or Windows enforcement mechanism before offering that guarantee.
