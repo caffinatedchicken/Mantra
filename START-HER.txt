@@ -1,4 +1,4 @@
-MANTRA · Første Windows-test · 0.10
+MANTRA · Første Windows-test · 0.11
 
 1. Højreklik på ZIP-filen og vælg “Udpak alle”.
 2. Åbn MANTRA.exe i den udpakkede mappe.
@@ -28,3 +28,5 @@ Klik på tidslinjen under Play, eller træk markøren og slip. Tiden til højre 
 0.9: Sæt flueben ved Always play 192 kHz at 96 kHz. Tilføj mappen Gapless-192 med Add folder. Afspil første spor og lad det skifte selv. Der skal være én seks sekunder lang, stille tone hen over skiftet midtvejs.
 
 0.10: Vælg Add folder og din musikmappe. Fold mapper ud til venstre og vælg et album. Sporene står til højre. Markér en tilføjet topmappe og vælg Remove for at fjerne den fra MANTRA. Du kan tilføje den igen.
+
+0.11: Træk et spor fra midterlisten eller en albummappe fra træet over i Playlist. Du kan også slippe FLAC-filer fra Stifinder på listen. Dobbeltklik på et spor i Playlist. Listen huskes efter genstart. Træk i mellemrummene mellem de tre paneler, eller maksimér vinduet.

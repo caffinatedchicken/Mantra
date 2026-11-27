@@ -13,9 +13,16 @@
 #include "audio.h"
 #include "track_action.h"
 
-enum { ID_OPEN_FLAC=100, ALBUM_ADD, PLAY, PAUSE, STOP, DEVICE, ALBUMS, TRACKS, REFRESH, RETRY96, ALWAYS96, REMOVE_ROOT };
+enum { ID_OPEN_FLAC=100, ALBUM_ADD, PLAY, PAUSE, STOP, DEVICE, ALBUMS, TRACKS, REFRESH, RETRY96, ALWAYS96, REMOVE_ROOT, PLAYLIST, CLEAR_LIST };
 static HWND win, devices, albums, tracks, signal, now, pause_button, retry_button, always_button;
-static HWND remove_button;
+static HWND remove_button,playlist;
+static BOOL queue_selected,queue_playing;
+static UINT track_drag_msg;
+static int drag_row=-1;
+static BOOL album_drag;
+typedef struct {HWND h; int x,y,width,height;} Anchor;
+static Anchor anchors[64];
+static int anchors_count;
 static HFONT font, heading;
 static HBRUSH dark, panel;
 static HANDLE thread;
@@ -46,11 +53,13 @@ static const wchar_t regpath[]=L"Software\\MANTRA\\Phase1\\Albums";
 static HWND control(const wchar_t *cls,const wchar_t *text,DWORD style,int id,int x,int y,int w,int h) {
     HWND c=CreateWindowW(cls,text,WS_CHILD|WS_VISIBLE|style,x,y,w,h,win,(HMENU)(INT_PTR)id,GetModuleHandleW(NULL),NULL);
     SendMessageW(c,WM_SETFONT,(WPARAM)font,TRUE);
+    if(c && anchors_count<64)anchors[anchors_count++]=(Anchor){c,x,y,w,h};
     return c;
 }
 static void status(const wchar_t *s){SetWindowTextW(signal,s);}
+#include "playlist.h"
 static void halt(void) {
-    stop_worker();
+    stop_worker();queue_playing=FALSE;
     ShowWindow(retry_button,SW_HIDE);
     for(unsigned i=0;i<job.following_count;i++)free(job.following[i]);
     free(job.following);job.following=NULL;job.following_count=0;
@@ -102,6 +111,19 @@ static void list_devices(void) {
     load_output_policy();
 }
 static void snapshot_album(void) {
+    if(queue_selected){
+        album_start=(int)SendMessageW(playlist,LB_GETCURSEL,0,0);
+        int count=(int)SendMessageW(playlist,LB_GETCOUNT,0,0);
+        if(album_start<0 || album_start+1>=count)return;
+        job.following=calloc(count-album_start-1,sizeof(*job.following));
+        if(!job.following)return;
+        for(int i=album_start+1;i<count;i++){
+            wchar_t *copy=_wcsdup(queue_path(i));
+            if(!copy)break;
+            job.following[job.following_count++]=copy;
+        }
+        return;
+    }
     if(!album_selection)return;
     album_start=(int)SendMessageW(tracks,LB_GETCURSEL,0,0);
     int total=(int)SendMessageW(tracks,LB_GETCOUNT,0,0);
@@ -135,6 +157,7 @@ static void play(int convert) {
     const wchar_t *id=(const wchar_t*)SendMessageW(devices,CB_GETITEMDATA,i,0);
     if(!id || wcslen(id)>=1024){status(L"Cannot identify this device.");return;}
     job.base_index=shown_track=job.seek_fraction=0;
+    queue_playing=queue_selected;
     snapshot_album();wcscpy(playing_path,selected);
     wcscpy(job.device,id); wcscpy(job.file,selected);job.window=win;job.paused=0;job.convert=convert;
     job.always96=SendMessageW(always_button,BM_GETCHECK,0,0)==BST_CHECKED;
@@ -145,7 +168,7 @@ static void open_file(void) {
     wchar_t path[32768]=L"";
     OPENFILENAMEW o={0};o.lStructSize=sizeof(o);o.hwndOwner=win;o.lpstrFile=path;o.nMaxFile=32768;
     o.lpstrFilter=L"FLAC audio\0*.flac\0\0";o.Flags=OFN_FILEMUSTEXIST|OFN_PATHMUSTEXIST|OFN_NOCHANGEDIR|OFN_EXPLORER;
-    if(GetOpenFileNameW(&o)){album_selection=FALSE;wcscpy(selected,path);play(0);}
+    if(GetOpenFileNameW(&o)){queue_selected=FALSE;album_selection=FALSE;wcscpy(selected,path);play(0);}
 }
 #include "folders.h"
 #include "album_tags.h"
@@ -181,6 +204,7 @@ static void load_tracks(void) {
     SendMessageW(tracks,LB_SETCURSEL,0,0);
 }
 static void choose_track(void) {
+    queue_selected=FALSE;
     ShowWindow(retry_button,SW_HIDE);
     const wchar_t *folder=folder_path(TreeView_GetSelection(albums));
     int t=(int)SendMessageW(tracks,LB_GETCURSEL,0,0);
@@ -261,6 +285,50 @@ static LRESULT CALLBACK slider_input(HWND bar,UINT msg,WPARAM wp,LPARAM lp,UINT_
     if(msg==WM_CAPTURECHANGED)dragging=FALSE;
     return DefSubclassProc(bar,msg,wp,lp);
 }
+static void choose_queue(int row){
+    const wchar_t *path=queue_path(row);
+    if(!path)return;
+    SendMessageW(playlist,LB_SETCURSEL,row,0);wcscpy(selected,path);
+    queue_selected=TRUE;album_selection=FALSE;
+}
+static BOOL over_playlist(POINT point){
+    RECT bounds;GetWindowRect(playlist,&bounds);return PtInRect(&bounds,point);
+}
+static void drop_flac_files(HDROP drop){
+    POINT pt;
+    if(DragQueryPoint(drop,&pt)){
+        ClientToScreen(win,&pt);
+        if(over_playlist(pt)){
+            UINT count=DragQueryFileW(drop,0xffffffff,NULL,0);
+            for(UINT i=0;i<count;i++){
+                UINT len=DragQueryFileW(drop,i,NULL,0);
+                if(len<5 || len>=32768)continue;
+                wchar_t *path=calloc(len+1,sizeof(*path));
+                if(!path)break;
+                if(DragQueryFileW(drop,i,path,len+1)==len && !_wcsicmp(path+len-5,L".flac")){
+                    DWORD attrs=GetFileAttributesW(path);
+                    if(attrs!=INVALID_FILE_ATTRIBUTES && !(attrs&FILE_ATTRIBUTE_DIRECTORY))append_path(path);
+                }
+                free(path);
+            }
+            save_playlist();
+        }
+    }
+    DragFinish(drop);
+}
+static void enqueue_rows(int first,int end){
+    const wchar_t *folder=folder_path(TreeView_GetSelection(albums));
+    if(!folder || first<0)return;
+    for(int i=first;i<end;i++){
+        wchar_t name[MAX_PATH];
+        if(SendMessageW(tracks,LB_GETTEXT,i,(LPARAM)name)==LB_ERR)break;
+        wchar_t *path=folder_join(folder,name);
+        if(!path)break;
+        int added=append_path(path);free(path);if(!added)break;
+    }
+    save_playlist();
+}
+#include "panels.h"
 static void init_ui(void){
     font=CreateFontW(-16,0,0,0,FW_NORMAL,0,0,0,DEFAULT_CHARSET,0,0,CLEARTYPE_QUALITY,0,L"Segoe UI");
     heading=CreateFontW(-30,0,0,0,FW_SEMIBOLD,0,0,0,DEFAULT_CHARSET,0,0,CLEARTYPE_QUALITY,0,L"Segoe UI");
@@ -276,11 +344,17 @@ static void init_ui(void){
     remove_button=control(L"BUTTON",L"Remove",WS_TABSTOP,REMOVE_ROOT,266,105,79,34);
     always_button=control(L"BUTTON",L"Always play 192 kHz at 96 kHz",BS_AUTOCHECKBOX|WS_TABSTOP,ALWAYS96,355,105,325,34);
     control(L"STATIC",L"Music folders",0,0,20,157,295,22);
+    control(L"STATIC",L"Playlist",0,0,700,157,250,22);
     control(L"STATIC",L"Tracks",0,0,355,157,325,22);
     DWORD liststyle=LBS_NOTIFY|LBS_SORT|WS_VSCROLL|WS_TABSTOP|WS_BORDER|LBS_NOINTEGRALHEIGHT;
     albums=control(WC_TREEVIEWW,L"Music folders",TVS_HASLINES|TVS_HASBUTTONS|TVS_LINESATROOT|TVS_SHOWSELALWAYS|WS_TABSTOP|WS_BORDER,ALBUMS,20,184,320,140);
     TreeView_SetBkColor(albums,RGB(47,43,40));TreeView_SetTextColor(albums,RGB(244,225,202));
     tracks=control(L"LISTBOX",L"",liststyle,TRACKS,355,184,325,140);
+    playlist=control(L"LISTBOX",L"Playlist",liststyle & ~LBS_SORT,PLAYLIST,700,184,250,140);
+    control(L"BUTTON",L"Clear playlist",WS_TABSTOP,CLEAR_LIST,705,105,125,34);
+    restore_playlist();DragAcceptFiles(win,TRUE);
+    track_drag_msg=RegisterWindowMessageW(DRAGLISTMSGSTRING);
+    MakeDragList(tracks);
     control(L"BUTTON",L"Play",WS_TABSTOP,PLAY,20,355,95,34);
     pause_button=control(L"BUTTON",L"Pause",WS_TABSTOP,PAUSE,125,355,95,34);
     control(L"BUTTON",L"Stop",WS_TABSTOP,STOP,230,355,95,34);
@@ -311,7 +385,39 @@ static void init_ui(void){
     TreeView_SelectItem(albums,TreeView_GetRoot(albums));load_tracks();choose_track();
 }
 static LRESULT CALLBACK wnd(HWND h,UINT msg,WPARAM wp,LPARAM lp){
+    if(track_drag_msg && msg==track_drag_msg){
+        DRAGLISTINFO *d=(DRAGLISTINFO*)lp;
+        switch(d->uNotification){
+        case DL_BEGINDRAG:drag_row=LBItemFromPt(tracks,d->ptCursor,FALSE);return drag_row>=0;
+        case DL_DRAGGING:return over_playlist(d->ptCursor)?DL_COPYCURSOR:DL_STOPCURSOR;
+        case DL_DROPPED:if(over_playlist(d->ptCursor))enqueue_rows(drag_row,drag_row+1);drag_row=-1;return 0;
+        case DL_CANCELDRAG:drag_row=-1;return 0;
+        }
+    }
     switch(msg){
+    case WM_GETMINMAXINFO:{
+        RECT min={0,0,860,575};AdjustWindowRect(&min,WS_OVERLAPPEDWINDOW,FALSE);
+        ((MINMAXINFO*)lp)->ptMinTrackSize=(POINT){min.right-min.left,min.bottom-min.top};return 0;
+    }
+    case WM_SIZE:if(wp!=SIZE_MINIMIZED)layout_panels();return 0;
+    case WM_SETCURSOR:if((HWND)wp==win && LOWORD(lp)==HTCLIENT){
+        POINT pt;GetCursorPos(&pt);ScreenToClient(win,&pt);
+        if(divider_at(pt.x,pt.y)){SetCursor(LoadCursorW(NULL,IDC_SIZEWE));return TRUE;}
+    }break;
+    case WM_LBUTTONDOWN:split_drag=divider_at(GET_X_LPARAM(lp),GET_Y_LPARAM(lp));if(split_drag)SetCapture(win);break;
+    case WM_MOUSEMOVE:
+        if(split_drag){RECT r;GetClientRect(win,&r);int v=1000*GET_X_LPARAM(lp)/r.right;
+            if(split_drag==1)split1=clamp_panel(v,140000/r.right,split2-145000/r.right);
+            else split2=clamp_panel(v,split1+145000/r.right,1000-155000/r.right);
+            layout_panels();return 0;}
+        if(album_drag){POINT pt;GetCursorPos(&pt);SetCursor(LoadCursorW(NULL,over_playlist(pt)?IDC_HAND:IDC_NO));return 0;}
+        break;
+    case WM_LBUTTONUP:
+        if(album_drag){POINT pt;GetCursorPos(&pt);if(over_playlist(pt))enqueue_rows(0,(int)SendMessageW(tracks,LB_GETCOUNT,0,0));}
+        if(split_drag || album_drag)ReleaseCapture();
+        break;
+    case WM_CAPTURECHANGED:album_drag=FALSE;split_drag=0;break;
+    case WM_CANCELMODE:if(GetCapture()==win)ReleaseCapture();break;
     case WM_CREATE:win=h;init_ui();return 0;
     case WM_CTLCOLORSTATIC:case WM_CTLCOLORLISTBOX:{
         HDC dc=(HDC)wp;BOOL box=msg==WM_CTLCOLORLISTBOX;
@@ -322,11 +428,16 @@ static LRESULT CALLBACK wnd(HWND h,UINT msg,WPARAM wp,LPARAM lp){
         if((HWND)lp==seek_bar && LOWORD(wp)!=TB_ENDTRACK)
             seek_current((unsigned)SendMessageW(seek_bar,TBM_GETPOS,0,0));
         return 0;
+    case WM_DROPFILES:drop_flac_files((HDROP)wp);return 0;
     case WM_NOTIFY:{
         NMHDR *note=(NMHDR*)lp;
         if(note->hwndFrom==albums){
             NMTREEVIEWW *tree=(NMTREEVIEWW*)lp;
             switch(note->code){
+            case TVN_BEGINDRAGW:
+                TreeView_SelectItem(albums,tree->itemNew.hItem);
+                if(SendMessageW(tracks,LB_GETCOUNT,0,0)>0){album_drag=TRUE;SetCapture(win);}
+                break;
             case TVN_DELETEITEMW:free((void*)tree->itemOld.lParam);break;
             case TVN_ITEMEXPANDINGW:if(tree->action==TVE_EXPAND)expand_folder(tree->itemNew.hItem);break;
             case TVN_SELCHANGEDW:load_tracks();choose_track();show_album_info();break;
@@ -351,6 +462,15 @@ static LRESULT CALLBACK wnd(HWND h,UINT msg,WPARAM wp,LPARAM lp){
         case STOP:halt();status(L"Stopped. Exclusive output released.");break;
         case REFRESH:halt();list_devices();status(L"Choose an output device.");break;
         case DEVICE:if(HIWORD(wp)==CBN_SELCHANGE){halt();load_output_policy();status(L"Output changed. Press Play to open a new session.");}break;
+        case PLAYLIST:
+            if(HIWORD(wp)==LBN_SELCHANGE || HIWORD(wp)==LBN_DBLCLK || HIWORD(wp)==LBN_SETFOCUS){
+                choose_queue((int)SendMessageW(playlist,LB_GETCURSEL,0,0));
+                if(HIWORD(wp)==LBN_DBLCLK)play(0);
+            }break;
+        case CLEAR_LIST:
+            if(queue_playing){halt();status(L"Playlist stopped.");}
+            if(queue_selected){queue_selected=FALSE;selected[0]=0;choose_track();}
+            free_playlist();save_playlist();break;
         case REMOVE_ROOT:remove_root();break;
         case TRACKS:{
             /* Moving focus to Retry must leave that button available for the click. */
@@ -372,13 +492,20 @@ static LRESULT CALLBACK wnd(HWND h,UINT msg,WPARAM wp,LPARAM lp){
             shown_track=(unsigned)lp;
             if(dragging){dragging=FALSE;ReleaseCapture();}
             const wchar_t *path=job.following[lp-1];
-            if(album_selection && wcscmp(playing_path,selected)==0){
+            if(queue_playing){if(queue_selected)choose_queue(album_start+(int)lp);}
+            else if(album_selection && wcscmp(playing_path,selected)==0){
                 SendMessageW(tracks,LB_SETCURSEL,album_start+lp,0);choose_track();
             }
             wcscpy(playing_path,path);SetWindowTextW(now,path);
         }
         return 0;
     case WM_TRACK_ENDED:
+        if(wp==job.generation && queue_playing){
+            int next=album_start+(int)shown_track+1;
+            if(next<SendMessageW(playlist,LB_GETCOUNT,0,0)){choose_queue(next);play(0);}
+            else queue_playing=FALSE;
+            return 0;
+        }
         if(wp==job.generation && album_selection && wcscmp(selected,playing_path)==0) {
             int t=(int)SendMessageW(tracks,LB_GETCURSEL,0,0);
             if(t>=0 && t+1<SendMessageW(tracks,LB_GETCOUNT,0,0)){
@@ -387,7 +514,7 @@ static LRESULT CALLBACK wnd(HWND h,UINT msg,WPARAM wp,LPARAM lp){
         }
         return 0;
     case WM_AUDIO:{Notice *n=(Notice*)lp;if(n->generation==job.generation)status(n->text);free(n);return 0;}
-    case WM_DESTROY:halt();PostQuitMessage(0);return 0;
+    case WM_DESTROY:halt();free_playlist();PostQuitMessage(0);return 0;
     }
     return DefWindowProcW(h,msg,wp,lp);
 }
@@ -398,9 +525,9 @@ int WINAPI wWinMain(HINSTANCE instance,HINSTANCE previous,LPWSTR cmd,int show){
     if(!InitCommonControlsEx(&controls))return 1;
     WNDCLASSW c={0};c.lpfnWndProc=wnd;c.hInstance=instance;c.lpszClassName=L"MantraPhaseOne";
     c.hCursor=LoadCursorW(NULL,IDC_ARROW);c.hIcon=LoadIconW(instance,MAKEINTRESOURCEW(1));RegisterClassW(&c);
-    DWORD style=WS_OVERLAPPED|WS_CAPTION|WS_SYSMENU|WS_MINIMIZEBOX;
-    RECT r={0,0,705,625};AdjustWindowRect(&r,style,FALSE);
-    HWND h=CreateWindowW(c.lpszClassName,L"MANTRA   /   Local listening preview 0.10",style,CW_USEDEFAULT,CW_USEDEFAULT,r.right-r.left,r.bottom-r.top,NULL,NULL,instance,NULL);
+    DWORD style=WS_OVERLAPPEDWINDOW;
+    RECT r={0,0,1000,660};AdjustWindowRect(&r,style,FALSE);
+    HWND h=CreateWindowW(c.lpszClassName,L"MANTRA   /   Local listening preview 0.11",style,CW_USEDEFAULT,CW_USEDEFAULT,r.right-r.left,r.bottom-r.top,NULL,NULL,instance,NULL);
     if(!h){CoUninitialize();return 1;} ShowWindow(h,show);
     MSG m;while(GetMessageW(&m,NULL,0,0)>0){if(!IsDialogMessageW(h,&m)){TranslateMessage(&m);DispatchMessageW(&m);}}
     CoUninitialize();return 0;

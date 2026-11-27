@@ -1,0 +1,31 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+static int split1=320,split2=660,split_drag;
+static int clamp_panel(int x,int lo,int hi){return x<lo?lo:x>hi?hi:x;}
+static void layout_panels(void) {
+    RECT r;GetClientRect(win,&r);
+    int width=r.right,extra=r.bottom-625;
+    if(!playlist || width<600)return;
+    int a=clamp_panel(split1*width/1000,140,width-320);
+    int b=clamp_panel(split2*width/1000,a+145,width-155);
+    for(int i=0;i<anchors_count;i++){
+        Anchor c=anchors[i];
+        if(c.h==albums || c.h==tracks || c.h==playlist || c.y==157){
+            int start=c.x==20?20:c.x==355?a+5:b+5;
+            int end=c.x==20?a-5:c.x==355?b-5:width-20;
+            MoveWindow(c.h,start,c.y,end-start,c.height+(c.y==184?extra:0),TRUE);
+        }else if(c.y>=328){
+            int w=c.width,x=c.x;
+            if(c.h==time_label)x+=width-705;
+            if(c.h==now || c.h==signal || c.h==album_info || c.h==seek_bar)w+=width-705;
+            MoveWindow(c.h,x,c.y+extra,w,c.height,TRUE);
+        }
+    }
+}
+static int divider_at(int x,int y){
+    RECT r;GetClientRect(win,&r);
+    if(y<157 || y>r.bottom-301)return 0;
+    if(abs(x-clamp_panel(split1*r.right/1000,140,r.right-320))<=5)return 1;
+    RECT track;GetWindowRect(tracks,&track);
+    POINT pt={track.right,0};ScreenToClient(win,&pt);
+    return abs(x-pt.x-5)<=5?2:0;
+}

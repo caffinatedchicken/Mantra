@@ -14,3 +14,5 @@ Verify mouse and keyboard seeking on Windows with DragonFly, including paused an
 Verify converted splices on the DragonFly with Gapless-192 and a vinyl rip.
 
 Verify tree expansion and persistence on Windows. Global metadata search remains planned.
+
+Verify native Windows drag/drop and splitter interactions on the desktop.

@@ -112,3 +112,5 @@ Seeking starts a fresh playback worker at a source PCM frame and discards queued
 Preview 0.9 streams matching 192 kHz tracks through one resampler when the device preference authorizes album conversion. A single-track retry ends at the track boundary. The filter drains only at the end of the compatible run.
 
 The native tree reads direct subfolders on expansion, skipping reparse points. A selected folder lists its direct FLACs and reads metadata from the first track. Existing registered folder paths become roots. Removal deletes only the registry value.
+
+A native list box stores playlist paths in insertion order. The playlist persists as a per-user registry string list. Playback snapshots the remaining entries, then uses the existing album engine. Appended entries are picked up when the snapshot finishes.

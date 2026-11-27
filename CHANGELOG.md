@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.11 · Playlist and adjustable library panes
+
+Drag FLAC tracks or the direct tracks of an album folder into one persistent playlist. Double-click to play. Resize or maximize the window and drag the vertical splitters. Native Windows interaction testing is pending.
+
 ## 0.10 · Music folders
 
 Add and remove library roots, expand artist and album folders, and see FLAC tracks and first-track metadata. Prior saved albums appear as roots. Windows interaction testing is pending.
