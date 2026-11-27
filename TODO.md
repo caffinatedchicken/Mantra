@@ -38,3 +38,5 @@ Verify 0.17 Ctrl-selection and M3U8 save/load on Windows. Test successful and fa
 Verify 0.19 on a real Windows Navidrome connection: refresh once, expand a range and choose an album, play and seek, drag several albums to the playlist, restart and reopen a saved M3U8. Remote gapless transitions and server metadata badges remain future work.
 
 Check 0.20 remote resolution labels with tagged and untagged files and check blank-password reconnect on Windows.
+
+Verify scrolling and fast query edits in 0.21 with a large real server catalog, plus drag-to-queue from filtered results in the detached library.

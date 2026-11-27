@@ -96,3 +96,5 @@ For 0.19 run c++ -std=c++17 tests/nav_stream.cpp -o /tmp/nav-stream and /tmp/nav
 0.20: compile tests/nav_quality.cpp with a C++17 compiler. Pass Rate-test/01-44k.flac and Rate-test/02-96k.flac. Verify the restored source fields, empty password reuse and row painting on Windows.
 
 Compile and run tests/saved_tuning.c for simulated registry restart and default-value checks.
+
+0.21: compile and run tests/nav_search.cpp with a C++17 compiler for whitespace, multiple terms, empty queries and matches across the former group boundaries. Verify the native tree in docked and floating layouts on Windows.

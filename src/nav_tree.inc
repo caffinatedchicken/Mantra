@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+#include "nav_search.h"
 namespace fs=std::filesystem;
-struct Source{fs::path file;NavCatalog catalog;};
+struct Source{fs::path file;NavCatalog catalog;size_t cursor=0;bool populating=false;HTREEITEM tail=nullptr,hint=nullptr;};
 static std::map<HTREEITEM,Source> sources;
-static std::map<HTREEITEM,std::pair<HTREEITEM,size_t>> ranges;
+static std::vector<wstring> filter_terms;
 static HWND library_tree;
 static std::map<HTREEITEM,std::pair<wstring,string>> leaves;
 static fs::path catalog_dir(){
@@ -15,37 +16,65 @@ static wstring wide(const string &s){
     wstring out(n,0);if(n)MultiByteToWideChar(CP_UTF8,0,s.data(),s.size(),out.data(),n);
     return out;
 }
-static HTREEITEM node(HTREEITEM parent,const wstring &name,bool children){
-    TVINSERTSTRUCTW t{};t.hParent=parent;t.hInsertAfter=TVI_LAST;
+static HTREEITEM node(HTREEITEM parent,const wstring &name,bool children,HTREEITEM after=TVI_LAST){
+    TVINSERTSTRUCTW t{};t.hParent=parent;t.hInsertAfter=after;
     t.item.mask=TVIF_TEXT|TVIF_CHILDREN;t.item.cChildren=children;t.item.pszText=(wchar_t*)name.c_str();
     return (HTREEITEM)SendMessageW(library_tree,TVM_INSERTITEMW,0,(LPARAM)&t);
 }
-static constexpr size_t batch=250;
-extern "C" bool nav_expand(HTREEITEM item){
-    if(!library_tree || TreeView_GetChild(library_tree,item))return false;
-    auto root=sources.find(item);size_t start=0;
-    if(root==sources.end()){
-        auto range=ranges.find(item);if(range==ranges.end())return false;
-        root=sources.find(range->second.first);start=range->second.second;
-    }else if(root->second.catalog.albums.size()>batch){
-        auto &albums=root->second.catalog.albums;
-        for(size_t i=0;i<albums.size();i+=batch){
-            auto h=node(item,std::to_wstring(i+1)+L" – "+std::to_wstring(std::min(i+batch,albums.size()))+L"   "+wide(albums[i].title),true);
-            if(h)ranges[h]={item,i};
+static bool contains_word(const wstring &label,const wstring &word){
+    return FindNLSStringEx(LOCALE_NAME_USER_DEFAULT,FIND_FROMSTART|NORM_IGNORECASE,
+        label.c_str(),(int)label.size(),word.c_str(),(int)word.size(),nullptr,nullptr,nullptr,0)>=0;
+}
+static void populate(HTREEITEM root,Source &s){
+    auto started=GetTickCount64();unsigned added=0;size_t begin=s.cursor;
+    auto key=s.file.stem().wstring();
+    for(;s.cursor<s.catalog.albums.size();++s.cursor){
+        if(added>=512 || (s.cursor!=begin && s.cursor%32==0 && GetTickCount64()-started>=8))break;
+        auto &album=s.catalog.albums[s.cursor];auto label=wide(album.title);
+        if(!matches_album(label,filter_terms,contains_word))continue;
+        auto h=node(root,label,false,s.tail?s.tail:TVI_FIRST);
+        if(h){leaves[h]={key,album.id};s.tail=h;++added;
+            if(s.hint){TreeView_DeleteItem(library_tree,s.hint);s.hint=nullptr;}
         }
-        return true;
     }
-    auto &list=root->second.catalog.albums;
-    for(size_t i=start;i<std::min(start+batch,list.size());i++){
-        auto leaf=node(item,wide(list[i].title),false);
-        if(leaf)leaves[leaf]={root->second.file.stem().wstring(),list[i].id};
+    s.populating=s.cursor<s.catalog.albums.size();
+    if(!s.tail && !filter_terms.empty()){
+        auto label=s.populating?L"Searching…":L"No matching albums";
+        if(!s.hint)s.hint=node(root,label,false);
+        else if(!s.populating){TVITEMW t{};t.hItem=s.hint;t.mask=TVIF_TEXT;t.pszText=(wchar_t*)label;TreeView_SetItem(library_tree,&t);}
     }
+}
+extern "C" bool nav_expand(HTREEITEM item){
+    auto it=sources.find(item);if(it==sources.end())return false;
+    auto &s=it->second;
+    if(!s.cursor && !s.tail)populate(item,s);
     return true;
+}
+extern "C" void nav_fill_tick(){
+    for(auto &[root,s]:sources)if(s.populating){populate(root,s);break;}
+}
+extern "C" void nav_search(const wchar_t *text){
+    auto next=search_terms(text);if(next==filter_terms)return;
+    filter_terms=std::move(next);
+    SendMessageW(library_tree,WM_SETREDRAW,FALSE,0);
+    for(auto &[root,s]:sources){
+        bool expanded=TreeView_GetItemState(library_tree,root,TVIS_EXPANDED)&TVIS_EXPANDED;
+        while(auto child=TreeView_GetChild(library_tree,root)){
+            leaves.erase(child);TreeView_DeleteItem(library_tree,child);
+        }
+        s.cursor=0;s.tail=s.hint=nullptr;s.populating=false;
+        TVITEMW t{};t.mask=TVIF_CHILDREN;t.hItem=root;t.cChildren=!s.catalog.albums.empty();TreeView_SetItem(library_tree,&t);
+        if(expanded || !filter_terms.empty()){
+            nav_expand(root);TreeView_Expand(library_tree,root,TVE_EXPAND);
+        }
+    }
+    SendMessageW(library_tree,WM_SETREDRAW,TRUE,0);
+    RedrawWindow(library_tree,nullptr,nullptr,RDW_INVALIDATE|RDW_ERASE);
 }
 static void mount(Source source){
     auto label=L"Navidrome · "+wide(source.catalog.url)+L" · "+wide(source.catalog.user)+L" ("+std::to_wstring(source.catalog.albums.size())+L")";
     auto h=node(TVI_ROOT,label,!source.catalog.albums.empty());
-    if(h)sources.emplace(h,std::move(source));
+    if(h){sources.emplace(h,std::move(source));if(!filter_terms.empty())TreeView_Expand(library_tree,h,TVE_EXPAND);}
 }
 extern "C" void nav_load(HWND tree){
     library_tree=tree;std::error_code ec;auto dir=catalog_dir();if(dir.empty())return;
@@ -59,9 +88,6 @@ static void unmount(HTREEITEM h){
     auto key=sources.at(h).file.stem().wstring();
     for(auto it=leaves.begin();it!=leaves.end();)if(it->second.first==key)it=leaves.erase(it);else ++it;
     TreeView_DeleteItem(library_tree,h);
-    for(auto it=ranges.begin();it!=ranges.end();){
-        if(it->second.first==h)it=ranges.erase(it);else ++it;
-    }
     sources.erase(h);
 }
 extern "C" bool nav_remove(HTREEITEM h){

@@ -39,7 +39,7 @@ static void magnet_move(int group,RECT *proposed){
 static int panel_group(Anchor c){
     int id=GetDlgCtrlID(c.h);
     if(c.h==playlist || id==CLEAR_LIST || (c.y==157 && c.x==700))return QUEUE_PANEL;
-    if(c.h==albums || c.h==tracks || c.h==album_info || id==ALBUM_ADD || id==REMOVE_ROOT || c.y==157)return LIBRARY_PANEL;
+    if(c.h==nav_search_box || c.h==albums || c.h==tracks || c.h==album_info || id==ALBUM_ADD || id==REMOVE_ROOT || c.y==157)return LIBRARY_PANEL;
     return -1;
 }
 static void float_layout(int group){
@@ -51,9 +51,10 @@ static void float_layout(int group){
         if(panel_group(a)!=group || GetParent(a.h)!=host)continue;
         int x=10,y=14,w=r.right-20,h=22;
         if(a.h==playlist){y=46;h=r.bottom-y-10;}
+        else if(a.h==nav_search_box){y=42;w=mid-14;h=24;}
         else if(a.h==albums || a.h==tracks){
             x=a.h==albums?10:mid+4;w=a.h==albums?mid-14:r.right-mid-14;
-            y=42;h=r.bottom-y-74;
+            y=a.h==albums?70:42;h=r.bottom-y-74;
         }else if(a.h==album_info){y=r.bottom-65;}
         else if(a.y==157){if(a.x==355)x=mid+4;w=mid-14;}
         else{

@@ -14,7 +14,7 @@
 #include "play_order.h"
 #include "track_action.h"
 
-enum { ID_OPEN_FLAC=100, ALBUM_ADD, PLAY, PAUSE, STOP, DEVICE, ALBUMS, TRACKS, REFRESH, RETRY96, ALWAYS96, REMOVE_ROOT, PLAYLIST, CLEAR_LIST, PREVIOUS, NEXT, SHUFFLE, REPEAT, TUNING, ROULETTE, FLOAT_LIBRARY, FLOAT_QUEUE, SAVE_NAMED, ADD_NAMED, NAVIDROME };
+enum { ID_OPEN_FLAC=100, ALBUM_ADD, PLAY, PAUSE, STOP, DEVICE, ALBUMS, TRACKS, REFRESH, RETRY96, ALWAYS96, REMOVE_ROOT, PLAYLIST, CLEAR_LIST, PREVIOUS, NEXT, SHUFFLE, REPEAT, TUNING, ROULETTE, FLOAT_LIBRARY, FLOAT_QUEUE, SAVE_NAMED, ADD_NAMED, NAVIDROME, NAV_SEARCH };
 static HWND win, devices, albums, tracks, signal, now, pause_button, retry_button, always_button;
 static HWND remove_button,playlist;
 static BOOL queue_selected,queue_playing;
@@ -35,6 +35,9 @@ extern bool nav_poll(HWND,HWND);
 extern const wchar_t *nav_row(HWND,int);
 extern void cancel_drops(void);
 extern int finish_drop(int (*)(const wchar_t*));
+extern void nav_fill_tick(void);
+extern void nav_search(const wchar_t*);
+static HWND nav_search_box;
 extern void nav_load(HWND);
 extern bool nav_expand(HTREEITEM);
 extern bool nav_remove(HTREEITEM);
@@ -584,7 +587,10 @@ static void init_ui(void){
     control(L"STATIC",L"Playlist",0,0,700,157,250,22);
     control(L"STATIC",L"Tracks",0,0,355,157,325,22);
     DWORD liststyle=LBS_NOTIFY|LBS_SORT|WS_VSCROLL|WS_TABSTOP|WS_BORDER|LBS_NOINTEGRALHEIGHT;
-    albums=control(WC_TREEVIEWW,L"Music folders",TVS_HASLINES|TVS_HASBUTTONS|TVS_LINESATROOT|TVS_SHOWSELALWAYS|WS_TABSTOP|WS_BORDER,ALBUMS,20,184,320,140);
+    nav_search_box=control(L"EDIT",L"",WS_TABSTOP|WS_BORDER|ES_AUTOHSCROLL,NAV_SEARCH,20,184,320,24);
+    SendMessageW(nav_search_box,EM_SETCUEBANNER,TRUE,(LPARAM)L"Search Navidrome artist / album");
+    SendMessageW(nav_search_box,EM_SETLIMITTEXT,256,0);
+    albums=control(WC_TREEVIEWW,L"Music folders",TVS_HASLINES|TVS_HASBUTTONS|TVS_LINESATROOT|TVS_SHOWSELALWAYS|WS_TABSTOP|WS_BORDER,ALBUMS,20,212,320,112);
     SetWindowSubclass(albums,album_mouse,1,0);
     TreeView_SetBkColor(albums,RGB(47,43,40));TreeView_SetTextColor(albums,RGB(244,225,202));
     tracks=control(L"LISTBOX",L"",liststyle,TRACKS,355,184,325,140);
@@ -670,6 +676,8 @@ static LRESULT CALLBACK wnd(HWND h,UINT msg,WPARAM wp,LPARAM lp){
         SetTextColor(dc,RGB(244,225,202));SetBkColor(dc,box?RGB(47,43,40):RGB(27,25,24));return (LRESULT)(box?panel:dark);}
     case WM_ERASEBKGND:{RECT r;GetClientRect(h,&r);FillRect((HDC)wp,&r,dark);return 1;}
     case WM_TIMER:{
+        if(wp==3){wchar_t query[257];KillTimer(win,3);GetWindowTextW(nav_search_box,query,257);nav_search(query);return 0;}
+        nav_fill_tick();
         if(nav_poll(tracks,album_info) && !queue_selected)choose_track();
         int before=(int)SendMessageW(playlist,LB_GETCOUNT,0,0);
         int result=finish_drop(append_path);
@@ -741,6 +749,7 @@ static LRESULT CALLBACK wnd(HWND h,UINT msg,WPARAM wp,LPARAM lp){
         case ALBUM_ADD:add_album();break;
         case SAVE_NAMED:case ADD_NAMED:named_playlist(LOWORD(wp)==SAVE_NAMED);break;
         case NAVIDROME:navidrome(win);break;
+        case NAV_SEARCH:if(HIWORD(wp)==EN_CHANGE)SetTimer(win,3,200,NULL);break;
         case ALWAYS96:if(HIWORD(wp)==BN_CLICKED){
             BOOL checked=SendMessageW(always_button,BM_GETCHECK,0,0)==BST_CHECKED;
             if(!save_output_policy(checked)){
@@ -822,7 +831,7 @@ int WINAPI wWinMain(HINSTANCE instance,HINSTANCE previous,LPWSTR cmd,int show){
     c.hCursor=LoadCursorW(NULL,IDC_ARROW);c.hIcon=LoadIconW(instance,MAKEINTRESOURCEW(1));RegisterClassW(&c);
     DWORD style=WS_OVERLAPPEDWINDOW;
     RECT r={0,0,1000,660};AdjustWindowRect(&r,style,FALSE);
-    HWND h=CreateWindowW(c.lpszClassName,L"MANTRA   /   Local listening preview 0.20",style,CW_USEDEFAULT,CW_USEDEFAULT,r.right-r.left,r.bottom-r.top,NULL,NULL,instance,NULL);
+    HWND h=CreateWindowW(c.lpszClassName,L"MANTRA   /   Local listening preview 0.21",style,CW_USEDEFAULT,CW_USEDEFAULT,r.right-r.left,r.bottom-r.top,NULL,NULL,instance,NULL);
     if(!h){CoUninitialize();return 1;} ShowWindow(h,show);restore_layout();
     MSG m;while(GetMessageW(&m,NULL,0,0)>0){if(!(roulette_window && IsDialogMessageW(roulette_window,&m)) && !(floats[0] && IsDialogMessageW(floats[0],&m)) && !(floats[1] && IsDialogMessageW(floats[1],&m)) && !IsDialogMessageW(h,&m)){TranslateMessage(&m);DispatchMessageW(&m);}}
     CoUninitialize();return 0;

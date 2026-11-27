@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.21 · Flat Navidrome catalog and search
+
+Browse all albums directly under the server and filter by artist or album in the docked or floating library.
+
 ## 0.20 · Remote file quality and saved connection settings
 
 Show FLAC resolution for Navidrome selections and playlist entries. Reopen connection settings with the saved URL and user, and reuse the matching Windows credential.
