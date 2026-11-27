@@ -28,3 +28,5 @@ Verify Roulette close/reopen and main-window exit during a slow scan on Windows.
 Verify 0.15 dock/float, separate minimize, drag/drop between windows, and embedded/sidecar thumbnails on Windows.
 
 Verify 0.15.1 timeline redraw, magnetic drag, monitor transitions and Alt+Tab grouping in Windows 11.
+
+Verify 0.16 playlist symbols and Delete while playing, and close/reopen with magnetically attached panels on Windows.

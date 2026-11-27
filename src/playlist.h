@@ -1,22 +1,33 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 static const wchar_t queue_key[]=L"Software\\MANTRA\\Phase1";
-static const wchar_t *queue_path(int row) {
+typedef struct {unsigned id;int scanned,medium;unsigned bits,rate;wchar_t path[];} QueueEntry;
+static unsigned queue_serial;
+static QueueEntry *queue_entry(int row) {
     LRESULT value=SendMessageW(playlist,LB_GETITEMDATA,row,0);
-    return value==LB_ERR ? NULL : (const wchar_t*)value;
+    return value==LB_ERR ? NULL : (QueueEntry*)value;
 }
+static const wchar_t *queue_path(int row){QueueEntry *e=queue_entry(row);return e?e->path:NULL;}
 static int append_path(const wchar_t *path) {
     const wchar_t *name=wcsrchr(path,L'\\');
-    wchar_t *copy=_wcsdup(path);
+    QueueEntry *copy=calloc(1,sizeof(*copy)+(wcslen(path)+1)*sizeof(wchar_t));
     if(!copy)return 0;
+    copy->id=++queue_serial;wcscpy(copy->path,path);
     int row=(int)SendMessageW(playlist,LB_ADDSTRING,0,(LPARAM)(name?name+1:path));
     if(row<0){free(copy);return 0;}
     SendMessageW(playlist,LB_SETITEMDATA,row,(LPARAM)copy);
     if(!row)SendMessageW(playlist,LB_SETCURSEL,0,0);
     return 1;
 }
+static int delete_queue_entry(int row){
+    QueueEntry *entry=queue_entry(row);
+    if(!entry)return LB_ERR;
+    int remaining=(int)SendMessageW(playlist,LB_DELETESTRING,row,0);
+    if(remaining!=LB_ERR)free(entry);
+    return remaining;
+}
 static void free_playlist(void) {
     int count=(int)SendMessageW(playlist,LB_GETCOUNT,0,0);
-    for(int i=0;i<count;i++)free((void*)queue_path(i));
+    for(int i=0;i<count;i++)free(queue_entry(i));
     SendMessageW(playlist,LB_RESETCONTENT,0,0);
 }
 static void save_playlist(void) {

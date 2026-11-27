@@ -84,3 +84,5 @@ Preview 0.14.1: compile tests/roulette_close.cpp with src/roulette.cpp, the dr_f
 For 0.15 compile tests/cover_source.cpp with src/roulette.cpp and the decoder as in the other Roulette tests. Supply a fixture album folder with an embedded front cover, then the matching original image path. On Windows test header dragging, independent minimize/restore, cross-window drops, redocking during playback, cover display on repeated draws and closing during image loading.
 
 0.15.1: compile and run tests/seek_paint.c and tests/magnets.c with a C compiler. On Windows check repeated progress updates and backward seeks at different window sizes. Snap both panels, move the main frame, pull one away, and Alt+Tab through other apps.
+
+For 0.16 compile and run tests/source_hint.c, tests/playlist.c and tests/layout.c as separate C programs. They check medium classification, deleting one duplicate, registry persistence and docked window geometry with simulated Windows handles. Verify actual row painting and multi-monitor geometry on Windows.

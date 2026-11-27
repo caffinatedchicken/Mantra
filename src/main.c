@@ -447,6 +447,52 @@ static void enqueue_rows(int first,int end){
 }
 #include "roulette_dialog.h"
 #include "panels.h"
+#include "saved_layout.h"
+#include "queue_view.h"
+static void delete_selected_row(void){
+    int row=(int)SendMessageW(playlist,LB_GETCURSEL,0,0);
+    int count=delete_queue_entry(row);
+    if(count==LB_ERR)return;
+    save_playlist();
+    if(count)choose_queue(min(row,count-1));
+    else{queue_selected=FALSE;selected[0]=0;}
+    if(!queue_playing)return;
+    unsigned idx=shown_track;
+    unsigned fraction=job.seek_fraction;
+    AcquireSRWLockShared(&job.progress_lock);
+    if(job.progress_total){
+        idx=job.progress_track;
+        fraction=(unsigned)(job.progress_frame*10000/job.progress_total);
+    }
+    ReleaseSRWLockShared(&job.progress_lock);
+    unsigned deleted=0;
+    while(deleted<job.following_count && order_rows[deleted]!=row)deleted++;
+    if(deleted==job.following_count)return; /* Newly appended row beyond the snapshot. */
+    BOOL running=thread && WaitForSingleObject(thread,0)==WAIT_TIMEOUT;
+    if(!running || !count){halt();return;}
+    stop_worker();
+    free(job.following[deleted]);
+    for(unsigned i=deleted+1;i<job.following_count;i++){
+        job.following[i-1]=job.following[i];order_rows[i-1]=order_rows[i];
+    }
+    job.following_count--;
+    for(unsigned i=0;i<job.following_count;i++)if(order_rows[i]>row)order_rows[i]--;
+    if(idx==deleted){fraction=0;job.convert=0;}
+    if(idx>deleted)idx--;
+    if(idx>=job.following_count){
+        if((int)job.following_count<count){choose_queue((int)job.following_count);play(0);}
+        else if(repeat_mode==REPEAT_ALL && job.following_count)play_index(0);
+        else{halt();status(L"Playlist finished.");}
+        return;
+    }
+    job.base_index=shown_track=idx;job.seek_fraction=fraction;
+    wcscpy(job.file,job.following[idx]);wcscpy(playing_path,job.file);
+    start_worker();
+}
+static LRESULT CALLBACK queue_keys(HWND h,UINT msg,WPARAM wp,LPARAM lp,UINT_PTR id,DWORD_PTR data){
+    if(msg==WM_KEYDOWN && wp==VK_DELETE){if(!(lp&(1L<<30)))delete_selected_row();return 0;}
+    return DefSubclassProc(h,msg,wp,lp);
+}
 static void init_ui(void){
     font=CreateFontW(-16,0,0,0,FW_NORMAL,0,0,0,DEFAULT_CHARSET,0,0,CLEARTYPE_QUALITY,0,L"Segoe UI");
     heading=CreateFontW(-30,0,0,0,FW_SEMIBOLD,0,0,0,DEFAULT_CHARSET,0,0,CLEARTYPE_QUALITY,0,L"Segoe UI");
@@ -475,8 +521,9 @@ static void init_ui(void){
     albums=control(WC_TREEVIEWW,L"Music folders",TVS_HASLINES|TVS_HASBUTTONS|TVS_LINESATROOT|TVS_SHOWSELALWAYS|WS_TABSTOP|WS_BORDER,ALBUMS,20,184,320,140);
     TreeView_SetBkColor(albums,RGB(47,43,40));TreeView_SetTextColor(albums,RGB(244,225,202));
     tracks=control(L"LISTBOX",L"",liststyle,TRACKS,355,184,325,140);
-    playlist=control(L"LISTBOX",L"Playlist",liststyle & ~LBS_SORT,PLAYLIST,700,184,250,140);
+    playlist=control(L"LISTBOX",L"Playlist",(liststyle & ~LBS_SORT)|LBS_OWNERDRAWFIXED|LBS_HASSTRINGS,PLAYLIST,700,184,250,140);
     control(L"BUTTON",L"Clear playlist",WS_TABSTOP,CLEAR_LIST,705,105,125,34);
+    SetWindowSubclass(playlist,queue_keys,1,0);
     restore_playlist();DragAcceptFiles(win,TRUE);
     track_drag_msg=RegisterWindowMessageW(DRAGLISTMSGSTRING);
     MakeDragList(tracks);
@@ -554,13 +601,15 @@ static LRESULT CALLBACK wnd(HWND h,UINT msg,WPARAM wp,LPARAM lp){
         HDC dc=(HDC)wp;BOOL box=msg==WM_CTLCOLORLISTBOX;
         SetTextColor(dc,RGB(244,225,202));SetBkColor(dc,box?RGB(47,43,40):RGB(27,25,24));return (LRESULT)(box?panel:dark);}
     case WM_ERASEBKGND:{RECT r;GetClientRect(h,&r);FillRect((HDC)wp,&r,dark);return 1;}
-    case WM_TIMER:refresh_position();return 0;
+    case WM_TIMER:refresh_position();refresh_queue_info();return 0;
     case WM_HSCROLL:
         if((HWND)lp==seek_bar && LOWORD(wp)!=TB_ENDTRACK)
             seek_current((unsigned)SendMessageW(seek_bar,TBM_GETPOS,0,0));
         return 0;
     case WM_DROPFILES:drop_flac_files(win,(HDROP)wp);return 0;
+    case WM_MEASUREITEM:if(wp==PLAYLIST){((MEASUREITEMSTRUCT*)lp)->itemHeight=22;return TRUE;}break;
     case WM_DRAWITEM:{
+        if(wp==PLAYLIST){draw_queue_entry((DRAWITEMSTRUCT*)lp);return TRUE;}
         DRAWITEMSTRUCT *d=(DRAWITEMSTRUCT*)lp;
         if(d->CtlType!=ODT_BUTTON)break;
         BOOL accent=d->CtlID==PLAY || (d->CtlID==SHUFFLE && shuffle_on) || (d->CtlID==REPEAT && repeat_mode!=REPEAT_OFF);
@@ -656,7 +705,7 @@ static LRESULT CALLBACK wnd(HWND h,UINT msg,WPARAM wp,LPARAM lp){
         if(wp==job.generation)move_track(1,TRUE);
         return 0;
     case WM_AUDIO:{Notice *n=(Notice*)lp;if(n->generation==job.generation)status(n->text);free(n);return 0;}
-    case WM_CLOSE:for(int g=0;g<PANEL_COUNT;g++)if(floats[g])toggle_float(g);DestroyWindow(h);return 0;
+    case WM_CLOSE:save_layout();for(int g=0;g<PANEL_COUNT;g++)if(floats[g])toggle_float(g);DestroyWindow(h);return 0;
     case WM_DESTROY:if(roulette_window)DestroyWindow(roulette_window);halt();free_playlist();PostQuitMessage(0);return 0;
     }
     return DefWindowProcW(h,msg,wp,lp);
@@ -671,8 +720,8 @@ int WINAPI wWinMain(HINSTANCE instance,HINSTANCE previous,LPWSTR cmd,int show){
     c.hCursor=LoadCursorW(NULL,IDC_ARROW);c.hIcon=LoadIconW(instance,MAKEINTRESOURCEW(1));RegisterClassW(&c);
     DWORD style=WS_OVERLAPPEDWINDOW;
     RECT r={0,0,1000,660};AdjustWindowRect(&r,style,FALSE);
-    HWND h=CreateWindowW(c.lpszClassName,L"MANTRA   /   Local listening preview 0.15.1",style,CW_USEDEFAULT,CW_USEDEFAULT,r.right-r.left,r.bottom-r.top,NULL,NULL,instance,NULL);
-    if(!h){CoUninitialize();return 1;} ShowWindow(h,show);
+    HWND h=CreateWindowW(c.lpszClassName,L"MANTRA   /   Local listening preview 0.16",style,CW_USEDEFAULT,CW_USEDEFAULT,r.right-r.left,r.bottom-r.top,NULL,NULL,instance,NULL);
+    if(!h){CoUninitialize();return 1;} ShowWindow(h,show);restore_layout();
     MSG m;while(GetMessageW(&m,NULL,0,0)>0){if(!(roulette_window && IsDialogMessageW(roulette_window,&m)) && !(floats[0] && IsDialogMessageW(floats[0],&m)) && !(floats[1] && IsDialogMessageW(floats[1],&m)) && !IsDialogMessageW(h,&m)){TranslateMessage(&m);DispatchMessageW(&m);}}
     CoUninitialize();return 0;
 }

@@ -56,3 +56,5 @@ Phase 1 optional DSP now includes experimental live A4 tuning presets. Windows l
 Preview 0.15 introduces independently movable player panels and artwork for local Roulette draws.
 
 0.15.1 refines the Winamp-style panel interaction and seek display.
+
+Preview 0.16 adds remembered panel layouts, single-entry removal and local FLAC resolution/source indicators.

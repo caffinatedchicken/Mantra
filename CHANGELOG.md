@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.16 · Playlist labels and remembered layout
+
+Show compact source hints and FLAC resolution. Remove a single playlist occurrence with Delete and restore the panel layout on launch. Editing an active queue may briefly reopen the audio output. Windows verification pending.
+
 ## 0.15.1 · Magnetic panels and timeline redraw
 
 Attach or release the playlist and library by dragging. Group the floating windows with MANTRA in the Windows task switcher. Fully repaint the timeline when its thumb moves. Geometry and raster tests passed. Windows desktop verification pending.
