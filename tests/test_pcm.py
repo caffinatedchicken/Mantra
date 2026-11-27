@@ -1,4 +1,5 @@
 """Compare the production decoder and PCM packing to known signed samples."""
+import os
 import pathlib
 import random
 import subprocess
@@ -46,6 +47,7 @@ with tempfile.TemporaryDirectory() as temp:
             assert max(abs(at(i,1)) for i in middle)<20
         print(f"PASS 192 -> 96 kHz, {frames} stereo input frames")
 
+    frames_192 = frames
     parts = []
     expected = bytearray()
     for i, (frames, rate) in enumerate([(73,96000),(11,96000),(3,96000),(121,96000),(19,44100)]):
@@ -58,3 +60,13 @@ with tempfile.TemporaryDirectory() as temp:
             expected.extend(raw)
     assert subprocess.check_output([queue,parts[0],"3","album",*parts[1:]]) == expected
     print("PASS contiguous album PCM across exact, partial and short blocks and stop at rate change")
+
+    for fraction in (9999, 10000, 2500, 0):
+        env = dict(os.environ, MANTRA_TEST_SEEK=str(fraction))
+        start = 72*fraction//10000
+        result = subprocess.check_output([queue,parts[0],"3","album",*parts[1:]],env=env)
+        assert result == expected[start*6:]
+        converted = subprocess.check_output([queue,path,"3","convert"],env=env)
+        remaining = frames_192 - (frames_192-1)*fraction//10000
+        assert len(converted) == 6*((remaining+1)//2)
+    print("PASS seek forward, backward, end and beginning with native album continuation and 192 to 96 conversion")

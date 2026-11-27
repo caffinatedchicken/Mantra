@@ -53,13 +53,16 @@ int main(int argc,char **argv){
         q.rate.filter=speex_resampler_init(q.decoder->channels,192000,96000,10,&error);
         if(!q.rate.filter || error || speex_resampler_skip_zeros(q.rate.filter))return 1;
     }
+    const char *seek=getenv("MANTRA_TEST_SEEK");
+    if(seek && !seek_source(&q,(unsigned)atoi(seek)))return 2;
+    uint64_t start=q.track_frames;
     q.block_size=q.frames*q.width*q.decoder->channels;
     q.blocks=malloc(QUEUE_BLOCKS*q.block_size);
     q.scratch=calloc(q.frames*q.decoder->channels,sizeof(*q.scratch));
     if(!q.blocks||!q.scratch)return 1;
     memset(q.blocks,0x55,QUEUE_BLOCKS*q.block_size);
     decode_ahead(&q);
-    uint64_t frames=total_frames+q.decoder->totalPCMFrameCount;
+    uint64_t frames=total_frames+q.decoder->totalPCMFrameCount-start;
     if(q.rate.filter){frames=(frames+1)/2;speex_resampler_destroy(q.rate.filter);}
     unsigned expected=(unsigned)((frames+q.frames-1)/q.frames)+1;
     if(q.owned) drflac_close(q.owned);

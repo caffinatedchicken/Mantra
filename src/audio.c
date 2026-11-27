@@ -42,8 +42,18 @@ static WAVEFORMATEXTENSIBLE format_for(drflac *f, PcmLayout layout, unsigned rat
 
 static drflac *open_following(void *context,unsigned index) {
     Playback *p=context;
+    index+=p->base_index;
     if(index>=p->following_count || WaitForSingleObject(p->stop,0)==WAIT_OBJECT_0)return NULL;
     return drflac_open_file_w(p->following[index],NULL);
+}
+
+static void progress(Playback *p,unsigned track,unsigned rate,ULONGLONG frame,ULONGLONG total) {
+    AcquireSRWLockExclusive(&p->progress_lock);
+    p->progress_track=track;
+    p->progress_rate=rate;
+    p->progress_total=total;
+    p->progress_frame=frame>total ? total : frame;
+    ReleaseSRWLockExclusive(&p->progress_lock);
 }
 
 DWORD WINAPI play_audio(void *argument) {
@@ -130,6 +140,8 @@ DWORD WINAPI play_audio(void *argument) {
             stage=L"Start sample-rate converter"; hr=E_FAIL; goto done;
         }
     }
+    if (!seek_source(&queue,p->seek_fraction)) {stage=L"Seek in FLAC";hr=E_FAIL;goto done;}
+    progress(p,p->base_index,f->sampleRate,queue.track_frames,f->totalPCMFrameCount);
     producer=CreateThread(NULL,0,decode_ahead,&queue,0,NULL);
     if (!producer) {hr=HRESULT_FROM_WIN32(GetLastError());goto done;}
     if (convert) report(p,L"Preparing 96 kHz audio...");
@@ -172,8 +184,9 @@ DWORD WINAPI play_audio(void *argument) {
         CHECK(IAudioRenderClient_ReleaseBuffer(render,frames,0));
         if(queue.block_track[slot]!=announced){
             announced=queue.block_track[slot];
-            PostMessageW(p->window,WM_ALBUM_POSITION,p->generation,announced);
+            PostMessageW(p->window,WM_ALBUM_POSITION,p->generation,p->base_index+announced);
         }
+        progress(p,p->base_index+announced,f->sampleRate,queue.end_frame[slot],queue.total[slot]);
         slot=(slot+1)%QUEUE_BLOCKS;
         ReleaseSemaphore(queue.free_slots,1,NULL);
         if (!running) {

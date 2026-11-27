@@ -9,6 +9,11 @@ typedef struct {
     HWND window;
     HANDLE stop;
     LONG paused;
+    unsigned base_index;
+    unsigned seek_fraction; /* 0..10000 of source track */
+    SRWLOCK progress_lock;
+    unsigned progress_track, progress_rate;
+    ULONGLONG progress_frame, progress_total;
     int convert, always96;
     wchar_t **following;
     unsigned following_count;

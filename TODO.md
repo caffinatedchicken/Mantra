@@ -8,3 +8,5 @@
 6. Defer optional modules, public packaging and external service credentials until their roadmap phase. Record a separate license and provenance decision for each shipped dependency.
 
 Verify preview 0.7 on the DragonFly with the supplied two-track fixture and a continuous album side. Measure transitions that reopen the device separately.
+
+Verify mouse and keyboard seeking on Windows with DragonFly, including paused and 192-to-96 playback.

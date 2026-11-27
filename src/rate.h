@@ -7,7 +7,7 @@ typedef struct {
     SpeexResamplerState *filter;
     float input[RATE_CHUNK*2], output[RATE_CHUNK*2];
     unsigned position, available, valid;
-    uint64_t input_frames, output_frames;
+    uint64_t start_frame, input_frames, output_frames;
     int eof, failed;
 } HalfRate;
 
@@ -22,7 +22,7 @@ static unsigned read_half_rate(HalfRate *r, drflac *f, unsigned requested, int32
             r->input_frames+=r->available;
             if (!r->available) {
                 r->eof=1;
-                if (f->totalPCMFrameCount && r->input_frames!=f->totalPCMFrameCount) {r->failed=1;break;}
+                if (f->totalPCMFrameCount && r->start_frame+r->input_frames!=f->totalPCMFrameCount) {r->failed=1;break;}
                 memset(r->input,0,sizeof(r->input));
                 r->available=RATE_CHUNK;
             }

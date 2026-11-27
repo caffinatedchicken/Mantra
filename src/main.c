@@ -5,6 +5,8 @@
 #include <functiondiscoverykeys_devpkey.h>
 #include <shlobj.h>
 #include <commdlg.h>
+#include <commctrl.h>
+#include <windowsx.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <wchar.h>
@@ -20,6 +22,24 @@ static Playback job;
 static BOOL album_selection;
 static wchar_t selected[32768], playing_path[32768];
 static int album_start;
+static HWND seek_bar, time_label;
+static unsigned shown_track;
+static BOOL dragging;
+static void stop_worker(void) {
+    if(thread){
+        SetEvent(job.stop);WaitForSingleObject(thread,INFINITE);
+        CloseHandle(thread);CloseHandle(job.stop);thread=NULL;
+    }
+    ++job.generation;
+    dragging=FALSE;
+    if(GetCapture()==seek_bar)ReleaseCapture();
+    job.progress_total=0;
+    if(seek_bar){
+        EnableWindow(seek_bar,FALSE);
+        SendMessageW(seek_bar,TBM_SETPOS,TRUE,0);
+        SetWindowTextW(time_label,L"--:-- / --:--");
+    }
+}
 static const wchar_t regpath[]=L"Software\\MANTRA\\Phase1\\Albums";
 
 static HWND control(const wchar_t *cls,const wchar_t *text,DWORD style,int id,int x,int y,int w,int h) {
@@ -29,11 +49,10 @@ static HWND control(const wchar_t *cls,const wchar_t *text,DWORD style,int id,in
 }
 static void status(const wchar_t *s){SetWindowTextW(signal,s);}
 static void halt(void) {
-    if(thread){SetEvent(job.stop);WaitForSingleObject(thread,INFINITE);CloseHandle(thread);CloseHandle(job.stop);thread=NULL;}
+    stop_worker();
     ShowWindow(retry_button,SW_HIDE);
     for(unsigned i=0;i<job.following_count;i++)free(job.following[i]);
     free(job.following);job.following=NULL;job.following_count=0;
-    ++job.generation;
     SetWindowTextW(pause_button,L"Pause");
 }
 /* Endpoint IDs are stable across launches; friendly names need not be unique. */
@@ -100,22 +119,26 @@ static void snapshot_album(void) {
         job.following[job.following_count++]=path;
     }
 }
+static void start_worker(void) {
+    job.stop=CreateEventW(NULL,TRUE,FALSE,NULL);
+    if(!job.stop){status(L"Cannot create playback session.");return;}
+    status(job.convert ? L"Starting 96 kHz playback..." : L"Opening FLAC and checking the selected device...");
+    SetWindowTextW(now,job.file);
+    thread=CreateThread(NULL,0,play_audio,&job,0,NULL);
+    if(!thread){CloseHandle(job.stop);status(L"Cannot start playback worker.");}
+}
 static void play(int convert) {
     halt();
     int i=(int)SendMessageW(devices,CB_GETCURSEL,0,0);
     if(i<0 || !selected[0]) {status(L"Choose an output device and a FLAC file first.");return;}
     const wchar_t *id=(const wchar_t*)SendMessageW(devices,CB_GETITEMDATA,i,0);
     if(!id || wcslen(id)>=1024){status(L"Cannot identify this device.");return;}
+    job.base_index=shown_track=job.seek_fraction=0;
     snapshot_album();wcscpy(playing_path,selected);
     wcscpy(job.device,id); wcscpy(job.file,selected);job.window=win;job.paused=0;job.convert=convert;
     job.always96=SendMessageW(always_button,BM_GETCHECK,0,0)==BST_CHECKED;
     SendMessageW(devices,CB_GETLBTEXT,i,(LPARAM)job.label);
-    job.stop=CreateEventW(NULL,TRUE,FALSE,NULL);
-    if(!job.stop){status(L"Cannot create playback session.");return;}
-    status(convert ? L"Starting 96 kHz playback..." : L"Opening FLAC and checking the selected device...");
-    SetWindowTextW(now,selected);
-    thread=CreateThread(NULL,0,play_audio,&job,0,NULL);
-    if(!thread){CloseHandle(job.stop);status(L"Cannot start playback worker.");}
+    start_worker();
 }
 static void open_file(void) {
     wchar_t path[32768]=L"";
@@ -161,6 +184,54 @@ static void add_album(void) {
     }
     SendMessageW(albums,LB_SETCURSEL,i,0);load_tracks();choose_track();
 }
+static void show_time(ULONGLONG frame,ULONGLONG total,unsigned rate) {
+    wchar_t label[64];
+    ULONGLONG elapsed=frame/rate, duration=total/rate;
+    swprintf(label,64,L"%llu:%02llu / %llu:%02llu",elapsed/60,elapsed%60,duration/60,duration%60);
+    SetWindowTextW(time_label,label);
+}
+static void refresh_position(void) {
+    AcquireSRWLockShared(&job.progress_lock);
+    ULONGLONG frame=job.progress_frame,total=job.progress_total;
+    unsigned rate=job.progress_rate,track=job.progress_track;
+    ReleaseSRWLockShared(&job.progress_lock);
+    BOOL active=thread && WaitForSingleObject(thread,0)==WAIT_TIMEOUT && total && rate && track==shown_track;
+    EnableWindow(seek_bar,active);
+    if(!active)return;
+    if(dragging)frame=total*(unsigned)SendMessageW(seek_bar,TBM_GETPOS,0,0)/10000;
+    else SendMessageW(seek_bar,TBM_SETPOS,TRUE,(LPARAM)(frame*10000/total));
+    show_time(frame,total,rate);
+}
+static void seek_current(unsigned fraction) {
+    if(!thread || !IsWindowEnabled(seek_bar))return;
+    stop_worker();
+    wcscpy(job.file,playing_path);
+    job.base_index=shown_track;
+    job.seek_fraction=fraction;
+    start_worker();
+}
+static unsigned pointer_position(HWND bar,LPARAM lp) {
+    RECT channel;
+    SendMessageW(bar,TBM_GETCHANNELRECT,0,(LPARAM)&channel);
+    int x=GET_X_LPARAM(lp);
+    if(x<=channel.left)return 0;
+    if(x>=channel.right)return 10000;
+    return (unsigned)(x-channel.left)*10000/(channel.right-channel.left);
+}
+static LRESULT CALLBACK slider_input(HWND bar,UINT msg,WPARAM wp,LPARAM lp,UINT_PTR id,DWORD_PTR data) {
+    if(msg==WM_LBUTTONDOWN){
+        SetFocus(bar);SetCapture(bar);dragging=TRUE;
+    }
+    if(dragging && (msg==WM_LBUTTONDOWN || msg==WM_MOUSEMOVE || msg==WM_LBUTTONUP)){
+        unsigned fraction=pointer_position(bar,lp);
+        SendMessageW(bar,TBM_SETPOS,TRUE,fraction);
+        refresh_position();
+        if(msg==WM_LBUTTONUP){dragging=FALSE;ReleaseCapture();seek_current(fraction);}
+        return 0;
+    }
+    if(msg==WM_CAPTURECHANGED)dragging=FALSE;
+    return DefSubclassProc(bar,msg,wp,lp);
+}
 static void init_ui(void){
     font=CreateFontW(-16,0,0,0,FW_NORMAL,0,0,0,DEFAULT_CHARSET,0,0,CLEARTYPE_QUALITY,0,L"Segoe UI");
     heading=CreateFontW(-30,0,0,0,FW_SEMIBOLD,0,0,0,DEFAULT_CHARSET,0,0,CLEARTYPE_QUALITY,0,L"Segoe UI");
@@ -184,9 +255,15 @@ static void init_ui(void){
     control(L"BUTTON",L"Stop",WS_TABSTOP,STOP,230,343,95,34);
     retry_button=control(L"BUTTON",L"Play at 96 kHz",WS_TABSTOP,RETRY96,355,343,175,34);
     ShowWindow(retry_button,SW_HIDE);
-    now=control(L"STATIC",L"",SS_PATHELLIPSIS,0,20,395,660,24);
-    control(L"STATIC",L"Signal Path",0,0,20,429,130,22);
-    signal=control(L"STATIC",L"Select your DAC, then open a local FLAC.",0,0,20,456,660,110);
+    seek_bar=control(TRACKBAR_CLASSW,L"Playback position",WS_TABSTOP|TBS_NOTICKS,0,20,388,515,32);
+    time_label=control(L"STATIC",L"--:-- / --:--",SS_RIGHT,0,540,390,140,24);
+    SendMessageW(seek_bar,TBM_SETRANGEMAX,FALSE,10000);
+    SendMessageW(seek_bar,TBM_SETLINESIZE,0,100);
+    SetWindowSubclass(seek_bar,slider_input,1,0);
+    EnableWindow(seek_bar,FALSE);SetTimer(win,1,120,NULL);
+    now=control(L"STATIC",L"",SS_PATHELLIPSIS,0,20,432,660,24);
+    control(L"STATIC",L"Signal Path",0,0,20,466,130,22);
+    signal=control(L"STATIC",L"Select your DAC, then open a local FLAC.",0,0,20,493,660,110);
     list_devices();
     HKEY key;
     if(RegOpenKeyExW(HKEY_CURRENT_USER,regpath,0,KEY_QUERY_VALUE,&key)==ERROR_SUCCESS){
@@ -208,6 +285,11 @@ static LRESULT CALLBACK wnd(HWND h,UINT msg,WPARAM wp,LPARAM lp){
         HDC dc=(HDC)wp;BOOL box=msg==WM_CTLCOLORLISTBOX;
         SetTextColor(dc,RGB(244,225,202));SetBkColor(dc,box?RGB(47,43,40):RGB(27,25,24));return (LRESULT)(box?panel:dark);}
     case WM_ERASEBKGND:{RECT r;GetClientRect(h,&r);FillRect((HDC)wp,&r,dark);return 1;}
+    case WM_TIMER:refresh_position();return 0;
+    case WM_HSCROLL:
+        if((HWND)lp==seek_bar && LOWORD(wp)!=TB_ENDTRACK)
+            seek_current((unsigned)SendMessageW(seek_bar,TBM_GETPOS,0,0));
+        return 0;
     case WM_COMMAND:
         switch(LOWORD(wp)){
         case ID_OPEN_FLAC:open_file();break;
@@ -243,6 +325,8 @@ static LRESULT CALLBACK wnd(HWND h,UINT msg,WPARAM wp,LPARAM lp){
         return 0;
     case WM_ALBUM_POSITION:
         if(wp==job.generation && lp>0 && (unsigned)lp<=job.following_count){
+            shown_track=(unsigned)lp;
+            if(dragging){dragging=FALSE;ReleaseCapture();}
             const wchar_t *path=job.following[lp-1];
             if(album_selection && wcscmp(playing_path,selected)==0){
                 SendMessageW(tracks,LB_SETCURSEL,album_start+lp,0);choose_track();
@@ -266,11 +350,13 @@ static LRESULT CALLBACK wnd(HWND h,UINT msg,WPARAM wp,LPARAM lp){
 int WINAPI wWinMain(HINSTANCE instance,HINSTANCE previous,LPWSTR cmd,int show){
     (void)previous;(void)cmd;SetProcessDPIAware();
     if(FAILED(CoInitializeEx(NULL,COINIT_APARTMENTTHREADED)))return 1;
+    INITCOMMONCONTROLSEX controls={sizeof(controls),ICC_BAR_CLASSES};
+    if(!InitCommonControlsEx(&controls))return 1;
     WNDCLASSW c={0};c.lpfnWndProc=wnd;c.hInstance=instance;c.lpszClassName=L"MantraPhaseOne";
     c.hCursor=LoadCursorW(NULL,IDC_ARROW);c.hIcon=LoadIconW(instance,MAKEINTRESOURCEW(1));RegisterClassW(&c);
     DWORD style=WS_OVERLAPPED|WS_CAPTION|WS_SYSMENU|WS_MINIMIZEBOX;
-    RECT r={0,0,705,570};AdjustWindowRect(&r,style,FALSE);
-    HWND h=CreateWindowW(c.lpszClassName,L"MANTRA   /   Local listening preview 0.7",style,CW_USEDEFAULT,CW_USEDEFAULT,r.right-r.left,r.bottom-r.top,NULL,NULL,instance,NULL);
+    RECT r={0,0,705,610};AdjustWindowRect(&r,style,FALSE);
+    HWND h=CreateWindowW(c.lpszClassName,L"MANTRA   /   Local listening preview 0.8",style,CW_USEDEFAULT,CW_USEDEFAULT,r.right-r.left,r.bottom-r.top,NULL,NULL,instance,NULL);
     if(!h){CoUninitialize();return 1;} ShowWindow(h,show);
     MSG m;while(GetMessageW(&m,NULL,0,0)>0){if(!IsDialogMessageW(h,&m)){TranslateMessage(&m);DispatchMessageW(&m);}}
     CoUninitialize();return 0;

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.8 · Seek within FLAC tracks
+
+Click or drag the timeline to seek, including during pause or 192-to-96 playback. The listener confirmed the 0.7 gapless fixture on DragonFly. Windows seek interaction awaits a listening test.
+
 ## 0.7 · Continuous album playback
 
 Consecutive native FLAC tracks with the same sample rate, bit depth and channel count share an exclusive stream. Recorded silence is preserved. Hardware listening test pending.
