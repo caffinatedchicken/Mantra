@@ -1,5 +1,9 @@
 # Changelog
 
+## Phase 1 preview 0.6
+
+- Added a persistent per-output-device checkbox for all 192 kHz tracks, including after restart. Other rates keep native playback.
+
 ## Phase 1 preview 0.5
 
 - Ignore track-list focus notifications when handling selection. Clicking the 96 kHz retry button after selecting a track previously could hide the button before the click completed. Show conversion startup status and offer retry after a failed converted start. Windows click-through test pending.

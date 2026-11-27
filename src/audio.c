@@ -9,6 +9,7 @@
 #include <wchar.h>
 #include "audio.h"
 #include "pcm.h"
+#include "output_policy.h"
 #include "formats.h"
 #define DR_FLAC_IMPLEMENTATION
 #define DR_FLAC_NO_SIMD
@@ -50,6 +51,7 @@ DWORD WINAPI play_audio(void *argument) {
     DecodeQueue queue={0};
     HANDLE producer=NULL;
     unsigned slot=0;
+    int convert=p->convert;
     wchar_t message[1400], source[128]=L"";
     const wchar_t *stage = L"Open FLAC";
     HRESULT hr = CoInitializeEx(NULL,COINIT_MULTITHREADED);
@@ -67,7 +69,8 @@ DWORD WINAPI play_audio(void *argument) {
     CHECK(IMMDeviceEnumerator_GetDevice(devices,p->device,&device));
     CHECK(IMMDevice_Activate(device,&IID_IAudioClient,CLSCTX_ALL,NULL,(void**)&client));
     if (p->convert && f->sampleRate!=192000) {stage=L"Source changed";hr=E_INVALIDARG;goto done;}
-    unsigned rate=p->convert ? 96000 : f->sampleRate;
+    convert=use_96_khz(f->sampleRate,p->always96,p->convert);
+    unsigned rate=convert ? 96000 : f->sampleRate;
     WAVEFORMATEXTENSIBLE w;
     int supported = 0;
     for (size_t i=0;i<PCM_LAYOUT_COUNT;i++) {
@@ -82,8 +85,8 @@ DWORD WINAPI play_audio(void *argument) {
         }
     }
     if (!supported) {
-        if (!p->convert && rate==192000) PostMessageW(p->window,WM_OFFER_96,p->generation,0);
-        stage=p->convert ? L"Device rejected the 96 kHz output format" : L"Device rejected the original PCM format";hr=AUDCLNT_E_UNSUPPORTED_FORMAT;goto done;}
+        if (!convert && rate==192000) PostMessageW(p->window,WM_OFFER_96,p->generation,0);
+        stage=convert ? L"Device rejected the 96 kHz output format" : L"Device rejected the original PCM format";hr=AUDCLNT_E_UNSUPPORTED_FORMAT;goto done;}
     stage=L"Open exclusive session (device may be busy)";
     REFERENCE_TIME period=0;
     CHECK(IAudioClient_GetDevicePeriod(client,&period,NULL));
@@ -112,7 +115,7 @@ DWORD WINAPI play_audio(void *argument) {
     queue.ready_slots=CreateSemaphoreW(NULL,0,QUEUE_BLOCKS,NULL);
     queue.primed=CreateEventW(NULL,TRUE,FALSE,NULL);
     if (!queue.free_slots || !queue.ready_slots || !queue.primed) {hr=E_FAIL;goto done;}
-    if (p->convert) {
+    if (convert) {
         int error=0;
         queue.rate.valid=w.Samples.wValidBitsPerSample;
         queue.rate.filter=speex_resampler_init(f->channels,192000,96000,10,&error);
@@ -122,7 +125,7 @@ DWORD WINAPI play_audio(void *argument) {
     }
     producer=CreateThread(NULL,0,decode_ahead,&queue,0,NULL);
     if (!producer) {hr=HRESULT_FROM_WIN32(GetLastError());goto done;}
-    if (p->convert) report(p,L"Preparing 96 kHz audio...");
+    if (convert) report(p,L"Preparing 96 kHz audio...");
     HANDLE startup[]={p->stop,queue.primed};
     DWORD ready=WaitForMultipleObjects(2,startup,FALSE,INFINITE);
     if (ready==WAIT_OBJECT_0) goto done;
@@ -150,7 +153,7 @@ DWORD WINAPI play_audio(void *argument) {
         }
         unsigned got=queue.used[slot];
         if (!got) {
-            if (queue.rate.failed || (!p->convert && f->totalPCMFrameCount && played!=f->totalPCMFrameCount)) {stage=L"Incomplete FLAC";hr=E_FAIL;goto done;}
+            if (queue.rate.failed || (!convert && f->totalPCMFrameCount && played!=f->totalPCMFrameCount)) {stage=L"Incomplete FLAC";hr=E_FAIL;goto done;}
             /* Let the last endpoint buffer drain before stopping. */
             WaitForSingleObject(p->stop,(DWORD)((1000ULL*frames+rate-1)/rate)+2);
             report(p,L"Finished. Exclusive output released.");
@@ -165,7 +168,7 @@ DWORD WINAPI play_audio(void *argument) {
         played+=got;
         if (!running) {
             CHECK(IAudioClient_Start(client));running=1;
-            swprintf(message,1400,L"%ls\r\nDecoder: integer PCM | %ls\r\nDriver accepted: %u valid bits in %u-bit PCM / %u Hz / WASAPI Exclusive\r\n%ls | DAC internals: unverified",source,p->convert ? L"DSP: sample-rate conversion | 192000 -> 96000 Hz" : L"DSP: off | Resampling: off",w.Samples.wValidBitsPerSample,w.Format.wBitsPerSample,rate,p->label);
+            swprintf(message,1400,L"%ls\r\nDecoder: integer PCM | %ls\r\nDriver accepted: %u valid bits in %u-bit PCM / %u Hz / WASAPI Exclusive\r\n%ls | DAC internals: unverified",source,convert ? L"DSP: sample-rate conversion | 192000 -> 96000 Hz" : L"DSP: off | Resampling: off",w.Samples.wValidBitsPerSample,w.Format.wBitsPerSample,rate,p->label);
             report(p,message);
         }
     }
@@ -187,7 +190,7 @@ done:
     if (FAILED(hr)) {
         swprintf(message,1400,L"%ls\r\n%ls (0x%08lX).\r\nPlayback stopped. No shared output or resampling fallback.",source,stage,(unsigned long)hr);
         report(p,message);
-        if (p->convert && hr!=AUDCLNT_E_UNSUPPORTED_FORMAT)
+        if (convert && hr!=AUDCLNT_E_UNSUPPORTED_FORMAT)
             PostMessageW(p->window,WM_OFFER_96,p->generation,0);
     }
     return 0;

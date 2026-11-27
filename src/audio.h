@@ -8,7 +8,7 @@ typedef struct {
     HWND window;
     HANDLE stop;
     LONG paused;
-    int convert;
+    int convert, always96;
     unsigned generation;
     wchar_t file[32768], device[1024], label[256];
 } Playback;

@@ -11,8 +11,8 @@
 #include "audio.h"
 #include "track_action.h"
 
-enum { ID_OPEN_FLAC=100, ALBUM_ADD, PLAY, PAUSE, STOP, DEVICE, ALBUMS, TRACKS, REFRESH, RETRY96 };
-static HWND win, devices, albums, tracks, signal, now, pause_button, retry_button;
+enum { ID_OPEN_FLAC=100, ALBUM_ADD, PLAY, PAUSE, STOP, DEVICE, ALBUMS, TRACKS, REFRESH, RETRY96, ALWAYS96 };
+static HWND win, devices, albums, tracks, signal, now, pause_button, retry_button, always_button;
 static HFONT font, heading;
 static HBRUSH dark, panel;
 static HANDLE thread;
@@ -32,6 +32,26 @@ static void halt(void) {
     ShowWindow(retry_button,SW_HIDE);
     ++job.generation;
     SetWindowTextW(pause_button,L"Pause");
+}
+/* Endpoint IDs are stable across launches; friendly names need not be unique. */
+static const wchar_t policy_key[]=L"Software\\MANTRA\\Phase1\\OutputRates";
+static const wchar_t *selected_endpoint(void) {
+    LRESULT i=SendMessageW(devices,CB_GETCURSEL,0,0);
+    if(i==CB_ERR)return NULL;
+    LRESULT id=SendMessageW(devices,CB_GETITEMDATA,i,0);
+    return id==CB_ERR ? NULL : (const wchar_t*)id;
+}
+static void load_output_policy(void){
+    const wchar_t *id=selected_endpoint();
+    DWORD value=0, size=sizeof(value);
+    BOOL checked=id && RegGetValueW(HKEY_CURRENT_USER,policy_key,id,RRF_RT_REG_DWORD,NULL,&value,&size)==ERROR_SUCCESS && value==1;
+    SendMessageW(always_button,BM_SETCHECK,checked?BST_CHECKED:BST_UNCHECKED,0);
+    EnableWindow(always_button,id!=NULL);
+}
+static BOOL save_output_policy(BOOL checked){
+    const wchar_t *id=selected_endpoint();
+    DWORD value=checked?1:0;
+    return id && RegSetKeyValueW(HKEY_CURRENT_USER,policy_key,id,REG_DWORD,&value,sizeof(value))==ERROR_SUCCESS;
 }
 static void list_devices(void) {
     IMMDeviceEnumerator *e=NULL; IMMDeviceCollection *list=NULL;
@@ -56,6 +76,7 @@ static void list_devices(void) {
     if(list) IMMDeviceCollection_Release(list);
     if(e) IMMDeviceEnumerator_Release(e);
     SendMessageW(devices,CB_SETCURSEL,0,0);
+    load_output_policy();
 }
 static void play(int convert) {
     halt();
@@ -64,6 +85,7 @@ static void play(int convert) {
     const wchar_t *id=(const wchar_t*)SendMessageW(devices,CB_GETITEMDATA,i,0);
     if(!id || wcslen(id)>=1024){status(L"Cannot identify this device.");return;}
     wcscpy(job.device,id); wcscpy(job.file,selected);job.window=win;job.paused=0;job.convert=convert;
+    job.always96=SendMessageW(always_button,BM_GETCHECK,0,0)==BST_CHECKED;
     SendMessageW(devices,CB_GETLBTEXT,i,(LPARAM)job.label);
     job.stop=CreateEventW(NULL,TRUE,FALSE,NULL);
     if(!job.stop){status(L"Cannot create playback session.");return;}
@@ -128,6 +150,7 @@ static void init_ui(void){
     control(L"BUTTON",L"Refresh",WS_TABSTOP,REFRESH,580,61,100,30);
     control(L"BUTTON",L"Open FLAC...",WS_TABSTOP,ID_OPEN_FLAC,20,105,138,34);
     control(L"BUTTON",L"Add album folder...",WS_TABSTOP,ALBUM_ADD,170,105,175,34);
+    always_button=control(L"BUTTON",L"Always play 192 kHz at 96 kHz",BS_AUTOCHECKBOX|WS_TABSTOP,ALWAYS96,355,105,325,34);
     control(L"STATIC",L"Album folders",0,0,20,157,295,22);
     control(L"STATIC",L"Tracks",0,0,355,157,325,22);
     DWORD liststyle=LBS_NOTIFY|LBS_SORT|WS_VSCROLL|WS_TABSTOP|WS_BORDER|LBS_NOINTEGRALHEIGHT;
@@ -166,11 +189,19 @@ static LRESULT CALLBACK wnd(HWND h,UINT msg,WPARAM wp,LPARAM lp){
         switch(LOWORD(wp)){
         case ID_OPEN_FLAC:open_file();break;
         case ALBUM_ADD:add_album();break;
+        case ALWAYS96:if(HIWORD(wp)==BN_CLICKED){
+            BOOL checked=SendMessageW(always_button,BM_GETCHECK,0,0)==BST_CHECKED;
+            if(!save_output_policy(checked)){
+                load_output_policy();status(L"Could not save this device preference.");
+            }else if(checked && IsWindowVisible(retry_button) && wcscmp(job.file,selected)==0) {
+                play(1);
+            }
+        }break;
         case RETRY96:if(HIWORD(wp)==BN_CLICKED && IsWindowVisible(retry_button) && wcscmp(job.file,selected)==0)play(1);break;
         case PLAY:play(0);break;
         case STOP:halt();status(L"Stopped. Exclusive output released.");break;
         case REFRESH:halt();list_devices();status(L"Choose an output device.");break;
-        case DEVICE:if(HIWORD(wp)==CBN_SELCHANGE){halt();status(L"Output changed. Press Play to open a new session.");}break;
+        case DEVICE:if(HIWORD(wp)==CBN_SELCHANGE){halt();load_output_policy();status(L"Output changed. Press Play to open a new session.");}break;
         case ALBUMS:if(HIWORD(wp)==LBN_SELCHANGE){load_tracks();choose_track();}break;
         case TRACKS:{
             /* Moving focus to Retry must leave that button available for the click. */
@@ -207,7 +238,7 @@ int WINAPI wWinMain(HINSTANCE instance,HINSTANCE previous,LPWSTR cmd,int show){
     c.hCursor=LoadCursorW(NULL,IDC_ARROW);c.hIcon=LoadIconW(instance,MAKEINTRESOURCEW(1));RegisterClassW(&c);
     DWORD style=WS_OVERLAPPED|WS_CAPTION|WS_SYSMENU|WS_MINIMIZEBOX;
     RECT r={0,0,705,570};AdjustWindowRect(&r,style,FALSE);
-    HWND h=CreateWindowW(c.lpszClassName,L"MANTRA   /   Local listening preview 0.5",style,CW_USEDEFAULT,CW_USEDEFAULT,r.right-r.left,r.bottom-r.top,NULL,NULL,instance,NULL);
+    HWND h=CreateWindowW(c.lpszClassName,L"MANTRA   /   Local listening preview 0.6",style,CW_USEDEFAULT,CW_USEDEFAULT,r.right-r.left,r.bottom-r.top,NULL,NULL,instance,NULL);
     if(!h){CoUninitialize();return 1;} ShowWindow(h,show);
     MSG m;while(GetMessageW(&m,NULL,0,0)>0){if(!IsDialogMessageW(h,&m)){TranslateMessage(&m);DispatchMessageW(&m);}}
     CoUninitialize();return 0;
