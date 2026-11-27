@@ -1,4 +1,4 @@
-MANTRA · Første Windows-test · 0.16
+MANTRA · Første Windows-test · 0.17
 
 1. Højreklik på ZIP-filen og vælg “Udpak alle”.
 2. Åbn MANTRA.exe i den udpakkede mappe.
@@ -44,3 +44,5 @@ Album Roulette: Åbn knappen øverst, og vælg All genres eller en genre. Draw a
 0.15.1: Træk et løst vindues titellinje tæt på kanten af MANTRA eller det andet panel. Slip, og flyt hovedvinduet for at flytte sættet. Træk panelet væk fra kanten for at løsne det. Alt+Tab skal nu vise MANTRA én gang.
 
 0.16: En sølvskive betyder CD-kilde ifølge tag eller mappe, en sort plade betyder vinyl, og en node betyder ukendt kilde. Tallene viser filens bitdybde og kHz. Klik på en linje og tryk Delete for at fjerne den fra listen. Luk hovedvinduet for at gemme layoutet til næste start.
+
+0.17: Klik på et album, hold Ctrl og klik på flere. Træk et markeret albumnavn over i playlisten. Playlist > Save playlist as gemmer din liste. Add saved playlist føjer den til køen. Sources > Navidrome (HTTPS) viser op til 50 nye albummer. Brug serverens HTTPS-adresse og skriv dit login i programmet. Denne prøve henter kun albumoplysninger.

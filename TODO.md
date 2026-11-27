@@ -30,3 +30,5 @@ Verify 0.15 dock/float, separate minimize, drag/drop between windows, and embedd
 Verify 0.15.1 timeline redraw, magnetic drag, monitor transitions and Alt+Tab grouping in Windows 11.
 
 Verify 0.16 playlist symbols and Delete while playing, and close/reopen with magnetically attached panels on Windows.
+
+Verify 0.17 Ctrl-selection and M3U8 save/load on Windows. Test successful and failed HTTPS login on Navidrome including servers mounted under a path. Original FLAC streaming and integration into the main library remain planned.

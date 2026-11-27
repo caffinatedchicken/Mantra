@@ -2,7 +2,10 @@
 set -eu
 cd "$(dirname "$0")"
 mkdir -p build
+for part in playlist_tools navidrome; do
+    "${ZIG:-zig}" c++ -std=c++17 -target x86_64-windows-gnu -Os -c "src/$part.cpp" -o "build/$part.o"
+done
 "${ZIG:-zig}" c++ -std=c++17 -target x86_64-windows-gnu -Os -c src/pitch.cpp -o build/pitch.o
 "${ZIG:-zig}" c++ -std=c++17 -target x86_64-windows-gnu -Os -c src/roulette.cpp -o build/roulette.o
 "${ZIG:-zig}" c++ -std=c++17 -target x86_64-windows-gnu -Os -c src/cover.cpp -o build/cover.o
-"${ZIG:-zig}" cc -target x86_64-windows-gnu -Os -s -DUNICODE -D_UNICODE -municode -Wl,--subsystem,windows -DOUTSIDE_SPEEX -DRANDOM_PREFIX=mantra -DFLOATING_POINT build/pitch.o build/roulette.o build/cover.o -lgdiplus -lc++ src/main.c src/audio.c third_party/speex/resample.c mantra.rc -lole32 -luuid -lcomctl32 -lcomdlg32 -lshell32 -ladvapi32 -lgdi32 -luser32 -o build/MANTRA.exe
+"${ZIG:-zig}" cc -target x86_64-windows-gnu -Os -s -DUNICODE -D_UNICODE -municode -Wl,--subsystem,windows -DOUTSIDE_SPEEX -DRANDOM_PREFIX=mantra -DFLOATING_POINT build/navidrome.o build/playlist_tools.o build/pitch.o build/roulette.o build/cover.o -lwinhttp -lxmllite -lshlwapi -lgdiplus -lc++ src/main.c src/audio.c third_party/speex/resample.c mantra.rc -lole32 -luuid -lcomctl32 -lcomdlg32 -lshell32 -ladvapi32 -lgdi32 -luser32 -o build/MANTRA.exe

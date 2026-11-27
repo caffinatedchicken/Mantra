@@ -128,3 +128,5 @@ Floating panels reparent existing browser and playlist controls into separate na
 Owned floating tool windows share the main task-switcher entry. A 12-pixel edge tolerance attaches a panel during a manual move. Parent-relative offsets propagate moves along acyclic panel links. Timeline position updates invalidate the whole control and WM_PAINT draws the current frame.
 
 Visible playlist rows are inspected one at a time on a worker. Results are matched to an entry ID to tolerate edits during inspection. Source hints use media tags and then folder names. Resolution comes from the FLAC stream. Window placements, splitter values and panel links are saved together in the per-user registry before teardown.
+
+0.17 adds a native UTF-8 M3U8 reader/writer and tree selection in click order. The Navidrome preview requests getAlbumList2 (newest, up to 50) through WinHTTP on a worker thread. Authentication uses a fresh Subsonic salt and token in a POST body. Normal Windows certificate validation applies. Redirects are disabled. Credentials stay in memory until the dialog closes or request finishes. No audio files are fetched.

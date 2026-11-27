@@ -153,5 +153,11 @@ static void init_window_menu(void){
     AppendMenuW(window_menu,MF_STRING,FLOAT_QUEUE,L"Float playlist");
     AppendMenuW(window_menu,MF_SEPARATOR,0,NULL);
     AppendMenuW(window_menu,MF_STRING,ROULETTE,L"Album Roulette…");
+    HMENU lists=CreatePopupMenu();
+    AppendMenuW(lists,MF_STRING,SAVE_NAMED,L"Save playlist as…");
+    AppendMenuW(lists,MF_STRING,ADD_NAMED,L"Add saved playlist…");
+    AppendMenuW(bar,MF_POPUP,(UINT_PTR)lists,L"&Playlist");
+    HMENU sources=CreatePopupMenu();AppendMenuW(sources,MF_STRING,NAVIDROME,L"Navidrome (HTTPS)…");
+    AppendMenuW(bar,MF_POPUP,(UINT_PTR)sources,L"&Sources");
     AppendMenuW(bar,MF_POPUP,(UINT_PTR)window_menu,L"&Windows");SetMenu(win,bar);
 }

@@ -14,13 +14,23 @@
 #include "play_order.h"
 #include "track_action.h"
 
-enum { ID_OPEN_FLAC=100, ALBUM_ADD, PLAY, PAUSE, STOP, DEVICE, ALBUMS, TRACKS, REFRESH, RETRY96, ALWAYS96, REMOVE_ROOT, PLAYLIST, CLEAR_LIST, PREVIOUS, NEXT, SHUFFLE, REPEAT, TUNING, ROULETTE, FLOAT_LIBRARY, FLOAT_QUEUE };
+enum { ID_OPEN_FLAC=100, ALBUM_ADD, PLAY, PAUSE, STOP, DEVICE, ALBUMS, TRACKS, REFRESH, RETRY96, ALWAYS96, REMOVE_ROOT, PLAYLIST, CLEAR_LIST, PREVIOUS, NEXT, SHUFFLE, REPEAT, TUNING, ROULETTE, FLOAT_LIBRARY, FLOAT_QUEUE, SAVE_NAMED, ADD_NAMED, NAVIDROME };
 static HWND win, devices, albums, tracks, signal, now, pause_button, retry_button, always_button;
 static HWND remove_button,playlist;
 static BOOL queue_selected,queue_playing;
 static UINT track_drag_msg;
 static int drag_row=-1;
-static BOOL album_drag;
+#include <stdbool.h>
+extern void clear_marks(HWND);
+extern void toggle_mark(HWND,HTREEITEM);
+extern bool has_marks(void);
+extern bool is_marked(HTREEITEM);
+extern void forget_mark(HTREEITEM);
+extern bool drop_albums(HWND,HTREEITEM,int (*)(const wchar_t*));
+extern bool write_m3u(const wchar_t*,int,const wchar_t* (*)(int));
+extern bool add_m3u(const wchar_t*,int (*)(const wchar_t*));
+extern void navidrome(HWND);
+static HTREEITEM album_drag;
 typedef struct {HWND h; int x,y,width,height;} Anchor;
 static Anchor anchors[64];
 static int anchors_count;
@@ -445,6 +455,47 @@ static void enqueue_rows(int first,int end){
     }
     save_playlist();
 }
+static void named_playlist(BOOL save){
+    wchar_t file[MAX_PATH]=L"";
+    OPENFILENAMEW dialog={sizeof(dialog)};
+    dialog.hwndOwner=win;dialog.lpstrFile=file;dialog.nMaxFile=MAX_PATH;
+    dialog.lpstrFilter=L"UTF-8 playlist (*.m3u8)\0*.m3u8\0";
+    dialog.lpstrDefExt=L"m3u8";
+    dialog.Flags=OFN_NOCHANGEDIR|OFN_PATHMUSTEXIST|(save?OFN_OVERWRITEPROMPT:OFN_FILEMUSTEXIST);
+    if(!(save?GetSaveFileNameW(&dialog):GetOpenFileNameW(&dialog)))return;
+    int count=(int)SendMessageW(playlist,LB_GETCOUNT,0,0);
+    BOOL ok=save?write_m3u(file,count,queue_path):add_m3u(file,append_path);
+    if(!save && ok)save_playlist();
+    if(!save && !ok)while(SendMessageW(playlist,LB_GETCOUNT,0,0)>count)delete_queue_entry(count);
+    if(!ok)MessageBoxW(win,L"Could not read or write the UTF-8 FLAC playlist.",L"MANTRA",MB_OK|MB_ICONWARNING);
+}
+static LRESULT CALLBACK album_mouse(HWND h,UINT msg,WPARAM wp,LPARAM lp,UINT_PTR id,DWORD_PTR data){
+    if(msg==WM_LBUTTONDOWN){
+        TVHITTESTINFO hit={0};hit.pt=(POINT){GET_X_LPARAM(lp),GET_Y_LPARAM(lp)};
+        HTREEITEM item=TreeView_HitTest(h,&hit);
+        if(item && (hit.flags&TVHT_ONITEMLABEL)){
+            BOOL ctrl=(wp&MK_CONTROL)!=0;
+            if(ctrl){
+                if(!has_marks()){
+                    HTREEITEM prior=TreeView_GetSelection(h);
+                    if(prior && prior!=item)toggle_mark(h,prior);
+                }
+                toggle_mark(h,item);
+            }else if(!is_marked(item)){
+                clear_marks(h);toggle_mark(h,item);
+            }
+            TreeView_SelectItem(h,item);SetFocus(h);
+            POINT point=hit.pt;ClientToScreen(h,&point);
+            if(DragDetect(h,point)){
+                if(is_marked(item)){album_drag=item;SetCapture(win);}
+            }else if(!ctrl){
+                clear_marks(h);toggle_mark(h,item);
+            }
+            return 0;
+        }
+    }
+    return DefSubclassProc(h,msg,wp,lp);
+}
 #include "roulette_dialog.h"
 #include "panels.h"
 #include "saved_layout.h"
@@ -519,6 +570,7 @@ static void init_ui(void){
     control(L"STATIC",L"Tracks",0,0,355,157,325,22);
     DWORD liststyle=LBS_NOTIFY|LBS_SORT|WS_VSCROLL|WS_TABSTOP|WS_BORDER|LBS_NOINTEGRALHEIGHT;
     albums=control(WC_TREEVIEWW,L"Music folders",TVS_HASLINES|TVS_HASBUTTONS|TVS_LINESATROOT|TVS_SHOWSELALWAYS|WS_TABSTOP|WS_BORDER,ALBUMS,20,184,320,140);
+    SetWindowSubclass(albums,album_mouse,1,0);
     TreeView_SetBkColor(albums,RGB(47,43,40));TreeView_SetTextColor(albums,RGB(244,225,202));
     tracks=control(L"LISTBOX",L"",liststyle,TRACKS,355,184,325,140);
     playlist=control(L"LISTBOX",L"Playlist",(liststyle & ~LBS_SORT)|LBS_OWNERDRAWFIXED|LBS_HASSTRINGS,PLAYLIST,700,184,250,140);
@@ -591,7 +643,7 @@ static LRESULT CALLBACK wnd(HWND h,UINT msg,WPARAM wp,LPARAM lp){
         if(album_drag){POINT pt;GetCursorPos(&pt);SetCursor(LoadCursorW(NULL,over_playlist(pt)?IDC_HAND:IDC_NO));return 0;}
         break;
     case WM_LBUTTONUP:
-        if(album_drag){POINT pt;GetCursorPos(&pt);if(over_playlist(pt))enqueue_rows(0,(int)SendMessageW(tracks,LB_GETCOUNT,0,0));}
+        if(album_drag){POINT pt;GetCursorPos(&pt);if(over_playlist(pt)){int before=(int)SendMessageW(playlist,LB_GETCOUNT,0,0);if(drop_albums(albums,album_drag,append_path))save_playlist();else{while(SendMessageW(playlist,LB_GETCOUNT,0,0)>before)delete_queue_entry(before);status(L"Could not add the selected albums.");}}}
         if(split_drag || album_drag)ReleaseCapture();
         break;
     case WM_CAPTURECHANGED:album_drag=FALSE;split_drag=0;break;
@@ -629,9 +681,9 @@ static LRESULT CALLBACK wnd(HWND h,UINT msg,WPARAM wp,LPARAM lp){
             switch(note->code){
             case TVN_BEGINDRAGW:
                 TreeView_SelectItem(albums,tree->itemNew.hItem);
-                if(SendMessageW(tracks,LB_GETCOUNT,0,0)>0){album_drag=TRUE;SetCapture(win);}
+                if(SendMessageW(tracks,LB_GETCOUNT,0,0)>0){album_drag=tree->itemNew.hItem;SetCapture(win);}
                 break;
-            case TVN_DELETEITEMW:if(playing_folder==tree->itemOld.hItem)playing_folder=NULL;free((void*)tree->itemOld.lParam);break;
+            case TVN_DELETEITEMW:forget_mark(tree->itemOld.hItem);if(playing_folder==tree->itemOld.hItem)playing_folder=NULL;free((void*)tree->itemOld.lParam);break;
             case TVN_ITEMEXPANDINGW:if(tree->action==TVE_EXPAND)expand_folder(tree->itemNew.hItem);break;
             case TVN_SELCHANGEDW:load_tracks();choose_track();show_album_info();break;
             }
@@ -642,6 +694,8 @@ static LRESULT CALLBACK wnd(HWND h,UINT msg,WPARAM wp,LPARAM lp){
         switch(LOWORD(wp)){
         case ID_OPEN_FLAC:open_file();break;
         case ALBUM_ADD:add_album();break;
+        case SAVE_NAMED:case ADD_NAMED:named_playlist(LOWORD(wp)==SAVE_NAMED);break;
+        case NAVIDROME:navidrome(win);break;
         case ALWAYS96:if(HIWORD(wp)==BN_CLICKED){
             BOOL checked=SendMessageW(always_button,BM_GETCHECK,0,0)==BST_CHECKED;
             if(!save_output_policy(checked)){
@@ -720,7 +774,7 @@ int WINAPI wWinMain(HINSTANCE instance,HINSTANCE previous,LPWSTR cmd,int show){
     c.hCursor=LoadCursorW(NULL,IDC_ARROW);c.hIcon=LoadIconW(instance,MAKEINTRESOURCEW(1));RegisterClassW(&c);
     DWORD style=WS_OVERLAPPEDWINDOW;
     RECT r={0,0,1000,660};AdjustWindowRect(&r,style,FALSE);
-    HWND h=CreateWindowW(c.lpszClassName,L"MANTRA   /   Local listening preview 0.16",style,CW_USEDEFAULT,CW_USEDEFAULT,r.right-r.left,r.bottom-r.top,NULL,NULL,instance,NULL);
+    HWND h=CreateWindowW(c.lpszClassName,L"MANTRA   /   Local listening preview 0.17",style,CW_USEDEFAULT,CW_USEDEFAULT,r.right-r.left,r.bottom-r.top,NULL,NULL,instance,NULL);
     if(!h){CoUninitialize();return 1;} ShowWindow(h,show);restore_layout();
     MSG m;while(GetMessageW(&m,NULL,0,0)>0){if(!(roulette_window && IsDialogMessageW(roulette_window,&m)) && !(floats[0] && IsDialogMessageW(floats[0],&m)) && !(floats[1] && IsDialogMessageW(floats[1],&m)) && !IsDialogMessageW(h,&m)){TranslateMessage(&m);DispatchMessageW(&m);}}
     CoUninitialize();return 0;

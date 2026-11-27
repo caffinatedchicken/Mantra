@@ -15,3 +15,19 @@ BEGIN
     PUSHBUTTON "Add to playlist", 2006, 89, 145, 93, 18
     PUSHBUTTON "Close", 2, 258, 145, 64, 18
 END
+
+2100 DIALOGEX 0, 0, 290, 208
+STYLE 0x80ca00c0
+CAPTION "Navidrome - HTTPS"
+FONT 9, "Segoe UI"
+BEGIN
+    LTEXT "Server URL", -1, 8, 10, 54, 12
+    EDITTEXT 2101, 64, 7, 215, 14, 0x50810080
+    LTEXT "Username", -1, 8, 32, 54, 12
+    EDITTEXT 2102, 64, 29, 215, 14, 0x50810080
+    LTEXT "Password", -1, 8, 53, 54, 12
+    EDITTEXT 2103, 64, 50, 215, 14, 0x508100a0
+    DEFPUSHBUTTON "List recent albums", 2104, 64, 70, 92, 16
+    LTEXT "Use the HTTPS address of your server.", 2105, 8, 94, 271, 22
+    LISTBOX 2106, 8, 115, 271, 84, 0x50a10001
+END

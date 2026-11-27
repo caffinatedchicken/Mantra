@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.17 · Multi-album drag and named playlists
+
+Ctrl-select album folders, export and append UTF-8 playlists and preview recent albums from a Navidrome HTTPS server.
+
 ## 0.16 · Playlist labels and remembered layout
 
 Show compact source hints and FLAC resolution. Remove a single playlist occurrence with Delete and restore the panel layout on launch. Editing an active queue may briefly reopen the audio output. Windows verification pending.

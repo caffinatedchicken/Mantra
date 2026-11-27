@@ -86,3 +86,5 @@ For 0.15 compile tests/cover_source.cpp with src/roulette.cpp and the decoder as
 0.15.1: compile and run tests/seek_paint.c and tests/magnets.c with a C compiler. On Windows check repeated progress updates and backward seeks at different window sizes. Snap both panels, move the main frame, pull one away, and Alt+Tab through other apps.
 
 For 0.16 compile and run tests/source_hint.c, tests/playlist.c and tests/layout.c as separate C programs. They check medium classification, deleting one duplicate, registry persistence and docked window geometry with simulated Windows handles. Verify actual row painting and multi-monitor geometry on Windows.
+
+For 0.17 run c++ -std=c++17 tests/m3u.cpp -o /tmp/test-m3u and /tmp/test-m3u. Build using the existing Zig toolchain. Windows smoke tests include Ctrl-dragging three albums across detached panels, saving and re-adding an M3U8, and logging in to a Navidrome HTTPS server with a trusted certificate.

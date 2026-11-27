@@ -1,0 +1,135 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#include <windows.h>
+#include <winhttp.h>
+#include <wincrypt.h>
+#include <shlwapi.h>
+#include <xmllite.h>
+#include <atomic>
+#include <memory>
+#include <string>
+#include <vector>
+using std::wstring;
+using std::string;
+struct Query{
+    wstring url,user,password,status;
+    std::vector<wstring> albums;
+    std::atomic<bool> done{false};
+    ~Query(){SecureZeroMemory(password.data(),password.size()*sizeof(wchar_t));}
+};
+struct Internet{
+    HINTERNET h;
+    ~Internet(){if(h)WinHttpCloseHandle(h);}
+};
+static string utf8(const wstring &w){
+    int n=WideCharToMultiByte(CP_UTF8,0,w.data(),w.size(),nullptr,0,nullptr,nullptr);
+    string s(n,0);WideCharToMultiByte(CP_UTF8,0,w.data(),w.size(),s.data(),n,nullptr,nullptr);return s;
+}
+static string hex(const BYTE *p,size_t n){
+    const char digits[]="0123456789abcdef";string s;
+    for(size_t i=0;i<n;i++){s+=digits[p[i]>>4];s+=digits[p[i]&15];}return s;
+}
+static string encoded(const string &input){
+    string s;for(unsigned char b:input){s+='%';s+=hex(&b,1);}return s;
+}
+static bool auth(Query &q,string &body){
+    HCRYPTPROV provider=0;HCRYPTHASH hash=0;
+    if(!CryptAcquireContextW(&provider,nullptr,nullptr,PROV_RSA_AES,CRYPT_VERIFYCONTEXT))return false;
+    BYTE random[16],digest[16];DWORD size=sizeof(digest);bool ok=false;
+    if(CryptGenRandom(provider,sizeof(random),random) && CryptCreateHash(provider,CALG_MD5,0,0,&hash)){
+        string salt=hex(random,sizeof(random)), pass=utf8(q.password);
+        ok=CryptHashData(hash,(BYTE*)pass.data(),pass.size(),0) && CryptHashData(hash,(BYTE*)salt.data(),salt.size(),0)
+            && CryptGetHashParam(hash,HP_HASHVAL,digest,&size,0);
+        SecureZeroMemory(pass.data(),pass.size());
+        if(ok)body="v=1.16.1&c=MANTRA&type=newest&size=50&u="+encoded(utf8(q.user))+"&s="+salt+"&t="+hex(digest,size);
+    }
+    if(hash)CryptDestroyHash(hash);CryptReleaseContext(provider,0);return ok;
+}
+static wstring attribute(IXmlReader *r,const wchar_t *key){
+    const wchar_t *v=nullptr;wstring text;
+    if(r->MoveToAttributeByName(key,nullptr)==S_OK){if(r->GetValue(&v,nullptr)==S_OK)text=v;r->MoveToElement();}
+    return text;
+}
+static bool parse(Query &q,const std::vector<BYTE> &bytes){
+    IStream *stream=SHCreateMemStream(bytes.data(),bytes.size());IXmlReader *r=nullptr;
+    if(!stream)return false;
+    HRESULT hr=CreateXmlReader(__uuidof(IXmlReader),(void**)&r,nullptr);bool root=false,list=false;
+    if(SUCCEEDED(hr)){
+        r->SetProperty(XmlReaderProperty_DtdProcessing,DtdProcessing_Prohibit);
+        hr=r->SetInput(stream);XmlNodeType type;
+        while(SUCCEEDED(hr) && (hr=r->Read(&type))==S_OK){
+            if(type!=XmlNodeType_Element)continue;
+            const wchar_t *name=nullptr;r->GetLocalName(&name,nullptr);
+            if(!name)continue;
+            if(!wcscmp(name,L"subsonic-response"))root=attribute(r,L"status")==L"ok";
+            else if(root && !wcscmp(name,L"albumList2"))list=true;
+            else if(list && !wcscmp(name,L"album") && q.albums.size()<50){
+                auto title=attribute(r,L"name"),artist=attribute(r,L"artist");
+                q.albums.push_back(artist.empty()?title:artist+L" — "+title);
+            }else if(!wcscmp(name,L"error"))q.status=L"Server rejected the request. Check your login and Subsonic API access.";
+        }
+        r->Release();
+    }
+    stream->Release();return hr==S_FALSE && root && list;
+}
+static void fetch(Query &q){
+    URL_COMPONENTS u{};u.dwStructSize=sizeof(u);u.dwHostNameLength=u.dwUrlPathLength=u.dwExtraInfoLength=u.dwUserNameLength=u.dwPasswordLength=(DWORD)-1;
+    if(!WinHttpCrackUrl(q.url.c_str(),0,0,&u) || u.nScheme!=INTERNET_SCHEME_HTTPS || !u.dwHostNameLength || u.dwExtraInfoLength || u.dwUserNameLength || u.dwPasswordLength){
+        q.status=L"Enter an HTTPS base URL with no username, query or fragment.";return;
+    }
+    wstring host(u.lpszHostName,u.dwHostNameLength),path;
+    if(u.dwUrlPathLength)path.assign(u.lpszUrlPath,u.dwUrlPathLength);
+    while(!path.empty() && path.back()==L'/')path.pop_back();
+    path+=L"/rest/getAlbumList2.view";
+    string body;q.status=L"Could not prepare the secure request.";
+    if(!auth(q,body))return;
+    Internet session{WinHttpOpen(L"MANTRA/0.17",WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY,nullptr,nullptr,0)};
+    if(!session.h)return;
+    WinHttpSetTimeouts(session.h,5000,8000,8000,10000);
+    Internet conn{WinHttpConnect(session.h,host.c_str(),u.nPort,0)};if(!conn.h)return;
+    Internet req{WinHttpOpenRequest(conn.h,L"POST",path.c_str(),nullptr,nullptr,nullptr,WINHTTP_FLAG_SECURE)};
+    DWORD redirects=WINHTTP_OPTION_REDIRECT_POLICY_NEVER;
+    if(!req.h || !WinHttpSetOption(req.h,WINHTTP_OPTION_REDIRECT_POLICY,&redirects,sizeof(redirects)))return;
+    q.status=L"Connection failed. Check the HTTPS address and certificate.";
+    if(!WinHttpSendRequest(req.h,L"Content-Type: application/x-www-form-urlencoded\r\n",(DWORD)-1,body.data(),body.size(),body.size(),0) || !WinHttpReceiveResponse(req.h,nullptr))return;
+    DWORD code=0,size=sizeof(code);
+    if(!WinHttpQueryHeaders(req.h,WINHTTP_QUERY_STATUS_CODE|WINHTTP_QUERY_FLAG_NUMBER,nullptr,&code,&size,nullptr) || code!=200){
+        q.status=L"Server returned HTTP "+std::to_wstring(code)+L". Check the server base URL.";return;
+    }
+    std::vector<BYTE> bytes;BYTE chunk[8192];DWORD n;
+    q.status=L"Could not read the album list.";
+    do{if(!WinHttpReadData(req.h,chunk,sizeof(chunk),&n) || bytes.size()+n>1024*1024)return;
+       bytes.insert(bytes.end(),chunk,chunk+n);}while(n);
+    if(parse(q,bytes))q.status=L"Connected over HTTPS. Recent albums: "+std::to_wstring(q.albums.size());
+}
+static DWORD WINAPI worker(void *arg){
+    std::unique_ptr<std::shared_ptr<Query>> owner((std::shared_ptr<Query>*)arg);
+    auto &q=**owner;HRESULT hr=CoInitializeEx(nullptr,COINIT_MULTITHREADED);
+    fetch(q);SecureZeroMemory(q.password.data(),q.password.size()*sizeof(wchar_t));q.done=true;
+    if(SUCCEEDED(hr))CoUninitialize();return 0;
+}
+static wstring input(HWND h,int id){
+    HWND edit=GetDlgItem(h,id);wstring s(GetWindowTextLengthW(edit)+1,0);
+    s.resize(GetWindowTextW(edit,s.data(),s.size()));return s;
+}
+static INT_PTR CALLBACK dialog(HWND h,UINT m,WPARAM w,LPARAM){
+    auto state=(std::shared_ptr<Query>*)GetWindowLongPtrW(h,DWLP_USER);
+    if(m==WM_INITDIALOG){SetWindowLongPtrW(h,DWLP_USER,(LONG_PTR)new std::shared_ptr<Query>());
+        SetDlgItemTextW(h,2101,L"https://");return TRUE;}
+    if(m==WM_CLOSE || (m==WM_COMMAND && LOWORD(w)==IDCANCEL)){EndDialog(h,0);return TRUE;}
+    if(m==WM_DESTROY){KillTimer(h,1);delete state;return TRUE;}
+    if(m==WM_COMMAND && LOWORD(w)==2104 && state && !*state){
+        auto q=std::make_shared<Query>();q->url=input(h,2101);q->user=input(h,2102);q->password=input(h,2103);
+        if(q->user.empty() || q->password.empty()){SetDlgItemTextW(h,2105,L"Enter your username and password.");return TRUE;}
+        auto arg=new std::shared_ptr<Query>(q);
+        HANDLE t=CreateThread(nullptr,0,worker,arg,0,nullptr);
+        if(!t){delete arg;SetDlgItemTextW(h,2105,L"Could not start the request.");return TRUE;}
+        CloseHandle(t);*state=q;SendDlgItemMessageW(h,2106,LB_RESETCONTENT,0,0);
+        EnableWindow(GetDlgItem(h,2104),FALSE);SetDlgItemTextW(h,2105,L"Connecting…");SetTimer(h,1,100,nullptr);return TRUE;
+    }
+    if(m==WM_TIMER && state && *state && (*state)->done){
+        KillTimer(h,1);for(auto &s:(*state)->albums)SendDlgItemMessageW(h,2106,LB_ADDSTRING,0,(LPARAM)s.c_str());
+        SetDlgItemTextW(h,2105,(*state)->status.c_str());EnableWindow(GetDlgItem(h,2104),TRUE);state->reset();return TRUE;
+    }
+    return FALSE;
+}
+extern "C" void navidrome(HWND owner){DialogBoxParamW(GetModuleHandleW(nullptr),MAKEINTRESOURCEW(2100),owner,dialog,0);}
