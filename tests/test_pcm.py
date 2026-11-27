@@ -11,7 +11,7 @@ with tempfile.TemporaryDirectory() as temp:
     subprocess.run(["cc", "-O2", str(root/"tests/decode.c"), "-o", str(test)], check=True)
     queue = tmp / "queue"
     subprocess.run(["cc", "-O2", str(root/"tests/queue.c"), "-o", str(queue)],check=True)
-    for bits, rate, channels in [(16,44100,1), (16,48000,2), (24,96000,2), (24,192000,2)]:
+    for bits, rate, channels in [(16,44100,1), (16,44100,2), (16,48000,2), (24,96000,2), (24,192000,2)]:
         rng = random.Random(1979)
         limit = 1 << (bits-1)
         samples = [-limit, limit-1, -1, 0, 1, 257] + [rng.randrange(-limit,limit) for _ in range(10040)]

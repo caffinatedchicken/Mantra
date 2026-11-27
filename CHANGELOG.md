@@ -1,5 +1,10 @@
 # Changelog
 
+## Phase 1 preview 0.3
+
+- Try native wider integer layouts (including packed 24-bit and 24-in-32) for 16-bit input. Keep rate, channel count and sample values. Display negotiated precision separately from source depth.
+- Added a short automatic three-track rate-switch fixture and stereo 16/44.1 packing regression. Windows listening test pending.
+
 ## Phase 1 preview 0.2
 
 - The first listening test reported rough, distorted sound despite a successful 24/96 exclusive open. Cause unconfirmed.

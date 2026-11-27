@@ -9,6 +9,7 @@
 #include <wchar.h>
 #include "audio.h"
 #include "pcm.h"
+#include "formats.h"
 #define DR_FLAC_IMPLEMENTATION
 #define DR_FLAC_NO_SIMD
 #include "../third_party/dr_flac.h"
@@ -21,16 +22,16 @@ static void report(Playback *p, const wchar_t *message) {
     if (!PostMessageW(p->window,WM_AUDIO,0,(LPARAM)n)) free(n);
 }
 
-static WAVEFORMATEXTENSIBLE format_for(drflac *f, unsigned bits, int plain) {
+static WAVEFORMATEXTENSIBLE format_for(drflac *f, PcmLayout layout) {
     WAVEFORMATEXTENSIBLE w = {0};
-    w.Format.wFormatTag = plain ? WAVE_FORMAT_PCM : WAVE_FORMAT_EXTENSIBLE;
+    w.Format.wFormatTag = layout.plain ? WAVE_FORMAT_PCM : WAVE_FORMAT_EXTENSIBLE;
     w.Format.nChannels = f->channels;
     w.Format.nSamplesPerSec = f->sampleRate;
-    w.Format.wBitsPerSample = bits;
-    w.Format.nBlockAlign = f->channels * (bits/8);
+    w.Format.wBitsPerSample = layout.width;
+    w.Format.nBlockAlign = f->channels * (layout.width/8);
     w.Format.nAvgBytesPerSec = f->sampleRate * w.Format.nBlockAlign;
-    w.Format.cbSize = plain ? 0 : 22;
-    w.Samples.wValidBitsPerSample = f->bitsPerSample;
+    w.Format.cbSize = layout.plain ? 0 : 22;
+    w.Samples.wValidBitsPerSample = layout.valid;
     w.dwChannelMask = f->channels == 1 ? SPEAKER_FRONT_CENTER : SPEAKER_FRONT_LEFT | SPEAKER_FRONT_RIGHT;
     w.SubFormat = KSDATAFORMAT_SUBTYPE_PCM;
     return w;
@@ -67,11 +68,15 @@ DWORD WINAPI play_audio(void *argument) {
     CHECK(IMMDevice_Activate(device,&IID_IAudioClient,CLSCTX_ALL,NULL,(void**)&client));
     WAVEFORMATEXTENSIBLE w;
     int supported = 0;
-    for (unsigned bits=f->bitsPerSample; bits<=32 && !supported; bits+=8) {
-        for (int plain=0; plain<=1; ++plain) {
-            if (plain && bits!=f->bitsPerSample) continue;
-            w=format_for(f,bits,plain);
-            if (IAudioClient_IsFormatSupported(client,AUDCLNT_SHAREMODE_EXCLUSIVE,&w.Format,NULL)==S_OK) {supported=1;break;}
+    for (size_t i=0;i<PCM_LAYOUT_COUNT;i++) {
+        PcmLayout layout=pcm_layouts[i];
+        if (layout.valid<f->bitsPerSample) continue;
+        w=format_for(f,layout);
+        hr=IAudioClient_IsFormatSupported(client,AUDCLNT_SHAREMODE_EXCLUSIVE,&w.Format,NULL);
+        if (hr==S_OK) {supported=1;break;}
+        if (FAILED(hr) && hr!=AUDCLNT_E_UNSUPPORTED_FORMAT && hr!=E_INVALIDARG) {
+            stage=L"Windows could not probe the selected device";
+            goto done;
         }
     }
     if (!supported) {stage=L"Device rejected the original PCM format";hr=AUDCLNT_E_UNSUPPORTED_FORMAT;goto done;}
@@ -145,7 +150,7 @@ DWORD WINAPI play_audio(void *argument) {
         played+=got;
         if (!running) {
             CHECK(IAudioClient_Start(client));running=1;
-            swprintf(message,1400,L"%ls\r\nDecoder: integer PCM | DSP: off | Resampling: off\r\nDriver accepted: %u valid bits in %u-bit PCM / %u Hz / WASAPI Exclusive\r\n%ls | DAC internals: unverified",source,f->bitsPerSample,w.Format.wBitsPerSample,f->sampleRate,p->label);
+            swprintf(message,1400,L"%ls\r\nDecoder: integer PCM | DSP: off | Resampling: off\r\nDriver accepted: %u valid bits in %u-bit PCM / %u Hz / WASAPI Exclusive\r\n%ls | DAC internals: unverified",source,w.Samples.wValidBitsPerSample,w.Format.wBitsPerSample,f->sampleRate,p->label);
             report(p,message);
         }
     }

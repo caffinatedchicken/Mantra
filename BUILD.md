@@ -54,3 +54,6 @@ Use an existing user-authorized daemon or the standalone Windows release; Docker
 Record environment and evidence before marking any row supported. This feasibility milestone includes no authenticated daemon, public-network transfer or live Windows VPN test.
 
 Run the localhost Windows 11 case first. During a controlled authorized transfer, disconnect the selected VPN with Wi-Fi still online. Confirm the loopback API remains reachable while external slskd traffic, including the existing transfer, cannot escape through Wi-Fi or Ethernet. Check both address families and name resolution. Reconnect and verify recovery on the selected VPN. Record this separately from MANTRA's own interface-lock tests.
+
+### Preview 0.3 checks
+Run cc tests/formats.c -o /tmp/mantra-layouts and then /tmp/mantra-layouts on Linux to check the probe candidates. Run python3 tests/test_pcm.py for integer precision and queue checks. Use Rate-test on the actual output device to check all three tracks advance and the driver follows their rates.
