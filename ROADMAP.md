@@ -52,3 +52,5 @@ Phase 1 optional DSP now includes experimental live A4 tuning presets. Windows l
 0.14 brings forward local Album Roulette with all-genres and genre-tag draws. Unified remote draws still belong to Phase 2.
 
 0.14.1 addresses closing Roulette during the local catalog scan.
+
+Preview 0.15 introduces independently movable player panels and artwork for local Roulette draws.

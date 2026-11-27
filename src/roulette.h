@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 #pragma once
 #include <stddef.h>
+#include <stdint.h>
 #ifdef __cplusplus
 extern "C" {
 #endif
@@ -15,6 +16,7 @@ int roulette_genres(const Roulette *);
 const char *roulette_genre(const Roulette *,int);
 int roulette_draw(const Roulette *,int genre,int previous,unsigned *seed);
 const char *roulette_title(const Roulette *,int);
+const wchar_t *roulette_art(const Roulette *,int,uint64_t *,unsigned *);
 const wchar_t *roulette_path(const Roulette *,int);
 #ifdef __cplusplus
 }

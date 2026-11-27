@@ -13,7 +13,7 @@
 #include <windows.h>
 #endif
 namespace fs=std::filesystem;
-struct Edition {std::wstring path;std::string title;std::vector<int> genres;};
+struct Edition {std::wstring path,sample;uint64_t offset=0;unsigned bytes=0;std::string title;std::vector<int> genres;};
 struct Roulette {
     std::atomic<unsigned> refs{1};
     std::atomic<bool> cancelled{false};
@@ -54,6 +54,17 @@ static void add_genres(Roulette &r,Edition &e,std::string values){
         start=end+1;
     }
 }
+struct EditionTags {AlbumTags tags{};uint64_t offset=0;unsigned bytes=0;bool front=false;};
+static void edition_tags(void *ctx,drflac_metadata *metadata){
+    auto &e=*static_cast<EditionTags*>(ctx);
+    album_tags(&e.tags,metadata);
+    if(metadata->type!=DRFLAC_METADATA_BLOCK_TYPE_PICTURE)return;
+    auto &p=metadata->data.picture;
+    if(!p.pictureDataOffset || !p.pictureDataSize || p.pictureDataSize>16*1024*1024)return;
+    if(!e.bytes || (!e.front && p.type==3)){
+        e.offset=p.pictureDataOffset;e.bytes=p.pictureDataSize;e.front=p.type==3;
+    }
+}
 int roulette_scan(Roulette *r,int (*cancelled)()){
     try{
         std::vector<fs::path> pending=r->roots;
@@ -79,16 +90,16 @@ int roulette_scan(Roulette *r,int (*cancelled)()){
             }
             if(r->cancelled.load())return 0;
             if(sample.empty())continue;
-            AlbumTags tags={};
+            EditionTags info;auto &tags=info.tags;
 #ifdef _WIN32
-            drflac *flac=drflac_open_file_with_metadata_w(sample.c_str(),album_tags,&tags,nullptr);
+            drflac *flac=drflac_open_file_with_metadata_w(sample.c_str(),edition_tags,&info,nullptr);
 #else
-            drflac *flac=drflac_open_file_with_metadata(sample.c_str(),album_tags,&tags,nullptr);
+            drflac *flac=drflac_open_file_with_metadata(sample.c_str(),edition_tags,&info,nullptr);
 #endif
             if(flac)drflac_close(flac);
             if(r->cancelled.load())return 0;
             Edition e;
-            e.path=folder.wstring();
+            e.path=folder.wstring();e.sample=sample.wstring();e.offset=info.offset;e.bytes=info.bytes;
             if(*tags.artist)e.title=std::string(tags.artist)+" — ";
             e.title+=*tags.album?std::string(tags.album):folder.filename().u8string();
             add_genres(*r,e,tags.genre);
@@ -113,4 +124,8 @@ int roulette_draw(const Roulette *r,int genre,int previous,unsigned *seed){
     }
     *seed=rng();
     return chosen<0 && previous_matches?previous:chosen;
+}
+
+const wchar_t *roulette_art(const Roulette *r,int i,uint64_t *offset,unsigned *bytes){
+    const auto &e=r->albums[i];*offset=e.offset;*bytes=e.bytes;return e.sample.c_str();
 }

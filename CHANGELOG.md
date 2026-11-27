@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.15 · Floating panels and Roulette covers
+
+Drag a panel heading or choose a Windows menu command to detach the album browser or playlist. The main transport stays available. Roulette loads local artwork asynchronously. Windows UI verification pending.
+
 ## 0.14.1 · Roulette close during scanning
 
 Closing Roulette now releases the window immediately, including when a filesystem call has yet to return. Reopening starts an independent scan. Tested worker ownership under delayed cancellation. Windows UI verification pending.

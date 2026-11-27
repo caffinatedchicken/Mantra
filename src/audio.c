@@ -11,6 +11,7 @@
 #include "pcm.h"
 #include "output_policy.h"
 #include "formats.h"
+#define DR_FLAC_NO_PICTURE_METADATA_MALLOC
 #define DR_FLAC_IMPLEMENTATION
 #define DR_FLAC_NO_SIMD
 #include "../third_party/dr_flac.h"

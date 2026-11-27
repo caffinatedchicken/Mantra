@@ -24,3 +24,5 @@ Listen for tuning-switch artifacts, startup latency and underruns on DragonFly. 
 Qualify the local Album Roulette dialog and album actions on Windows. Server sources, favorites and more filters remain planned.
 
 Verify Roulette close/reopen and main-window exit during a slow scan on Windows. The reported intermittent freeze has not been reproduced on the original PC.
+
+Verify 0.15 dock/float, separate minimize, drag/drop between windows, and embedded/sidecar thumbnails on Windows.

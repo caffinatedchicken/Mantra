@@ -1,0 +1,117 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+enum { LIBRARY_PANEL, QUEUE_PANEL, PANEL_COUNT };
+static HWND floats[PANEL_COUNT];
+static RECT geometry[PANEL_COUNT];
+static HMENU window_menu;
+static int panel_group(Anchor c){
+    int id=GetDlgCtrlID(c.h);
+    if(c.h==playlist || id==CLEAR_LIST || (c.y==157 && c.x==700))return QUEUE_PANEL;
+    if(c.h==albums || c.h==tracks || c.h==album_info || id==ALBUM_ADD || id==REMOVE_ROOT || c.y==157)return LIBRARY_PANEL;
+    return -1;
+}
+static void float_layout(int group){
+    HWND host=floats[group];if(!host || IsIconic(host))return;
+    RECT r;GetClientRect(host,&r);
+    int mid=r.right/2;
+    for(int i=0;i<anchors_count;i++){
+        Anchor a=anchors[i];
+        if(panel_group(a)!=group || GetParent(a.h)!=host)continue;
+        int x=10,y=14,w=r.right-20,h=22;
+        if(a.h==playlist){y=46;h=r.bottom-y-10;}
+        else if(a.h==albums || a.h==tracks){
+            x=a.h==albums?10:mid+4;w=a.h==albums?mid-14:r.right-mid-14;
+            y=42;h=r.bottom-y-74;
+        }else if(a.h==album_info){y=r.bottom-65;}
+        else if(a.y==157){if(a.x==355)x=mid+4;w=mid-14;}
+        else{
+            w=a.width;h=30;
+            if(group==QUEUE_PANEL)x=r.right-w-10;
+            else{x=GetDlgCtrlID(a.h)==REMOVE_ROOT?115:10;y=r.bottom-37;}
+        }
+        MoveWindow(a.h,x,y,w,h,TRUE);
+    }
+}
+static void toggle_float(int group);
+static LRESULT CALLBACK floating_proc(HWND h,UINT m,WPARAM wp,LPARAM lp){
+    int g=(int)GetWindowLongPtrW(h,GWLP_USERDATA);
+    if(m==WM_NCCREATE){
+        g=(int)(INT_PTR)((CREATESTRUCTW*)lp)->lpCreateParams;
+        SetWindowLongPtrW(h,GWLP_USERDATA,g);
+    }
+    if(track_drag_msg && m==track_drag_msg)return SendMessageW(win,m,wp,lp);
+    switch(m){
+    case WM_GETMINMAXINFO:((MINMAXINFO*)lp)->ptMinTrackSize=(POINT){g==LIBRARY_PANEL?410:280,230};return 0;
+    case WM_SIZE:float_layout(g);return 0;
+    case WM_CLOSE:toggle_float(g);return 0;
+    case WM_DROPFILES:drop_flac_files(h,(HDROP)wp);return 0;
+    case WM_COMMAND:case WM_NOTIFY:case WM_CTLCOLORSTATIC:case WM_CTLCOLORLISTBOX:
+    case WM_ERASEBKGND:return SendMessageW(win,m,wp,lp);
+    }
+    return DefWindowProcW(h,m,wp,lp);
+}
+static void sync_main_size(BOOL compact){
+    if(IsZoomed(win) || IsIconic(win))return;
+    RECT r;GetWindowRect(win,&r);
+    RECT want={0,0,0,compact?423:660};
+    AdjustWindowRect(&want,WS_OVERLAPPEDWINDOW,TRUE);
+    SetWindowPos(win,NULL,0,0,r.right-r.left,want.bottom-want.top,SWP_NOMOVE|SWP_NOZORDER|SWP_NOACTIVATE);
+}
+static void toggle_float(int group){
+    BOOL was_compact=floats[0] && floats[1];
+    HWND old=floats[group],target=win;
+    if(!old){
+        RECT r=geometry[group];
+        if(r.right<=r.left){
+            GetWindowRect(win,&r);r.left+=45+group*115;r.top+=55+group*35;
+            r.right=r.left+(group==LIBRARY_PANEL?640:420);r.bottom=r.top+365;
+        }
+        target=CreateWindowExW(WS_EX_APPWINDOW,L"MantraPanel",group==LIBRARY_PANEL?L"MANTRA · Albums / artists":L"MANTRA · Playlist",
+            WS_OVERLAPPEDWINDOW,r.left,r.top,r.right-r.left,r.bottom-r.top,NULL,NULL,GetModuleHandleW(NULL),(void*)(INT_PTR)group);
+        if(!target)return;
+        floats[group]=target;
+    }else{
+        WINDOWPLACEMENT p={sizeof(p)};if(GetWindowPlacement(old,&p))geometry[group]=p.rcNormalPosition;
+        floats[group]=NULL;
+    }
+    for(int i=0;i<anchors_count;i++){
+        Anchor a=anchors[i];if(panel_group(a)!=group)continue;
+        SetParent(a.h,target);
+        if(old)MoveWindow(a.h,a.x,a.y,a.width,a.height,TRUE);
+    }
+    if(old)DestroyWindow(old);
+    else{DragAcceptFiles(target,TRUE);float_layout(group);ShowWindow(target,SW_SHOW);}
+    CheckMenuItem(window_menu,group==LIBRARY_PANEL?FLOAT_LIBRARY:FLOAT_QUEUE,MF_BYCOMMAND|(old?MF_UNCHECKED:MF_CHECKED));
+    BOOL compact=floats[0] && floats[1];if(compact!=was_compact)sync_main_size(compact);
+    layout_panels();
+}
+static LRESULT CALLBACK panel_header(HWND label,UINT msg,WPARAM wp,LPARAM lp,UINT_PTR id,DWORD_PTR group){
+    if(msg==WM_LBUTTONDOWN && !floats[group]){
+        POINT at={GET_X_LPARAM(lp),GET_Y_LPARAM(lp)};ClientToScreen(label,&at);
+        if(DragDetect(label,at)){
+            toggle_float((int)group);
+            if(floats[group]){
+                GetCursorPos(&at);
+                SetWindowPos(floats[group],NULL,at.x-65,at.y-14,0,0,SWP_NOSIZE|SWP_NOZORDER);
+                SendMessageW(floats[group],WM_NCLBUTTONDOWN,HTCAPTION,MAKELPARAM(at.x,at.y));
+            }
+        }
+        return 0;
+    }
+    return DefSubclassProc(label,msg,wp,lp);
+}
+static void init_window_menu(void){
+    WNDCLASSW cls={0};cls.lpfnWndProc=floating_proc;cls.lpszClassName=L"MantraPanel";
+    cls.hInstance=GetModuleHandleW(NULL);cls.hCursor=LoadCursorW(NULL,IDC_ARROW);
+    cls.hIcon=LoadIconW(cls.hInstance,MAKEINTRESOURCEW(1));RegisterClassW(&cls);
+    for(int i=0;i<anchors_count;i++)if(anchors[i].y==157){
+        HWND label=anchors[i].h;
+        SetWindowLongPtrW(label,GWL_STYLE,GetWindowLongPtrW(label,GWL_STYLE)|SS_NOTIFY);
+        SetWindowSubclass(label,panel_header,1,(DWORD_PTR)panel_group(anchors[i]));
+    }
+    HMENU bar=CreateMenu();window_menu=CreatePopupMenu();
+    AppendMenuW(window_menu,MF_STRING,FLOAT_LIBRARY,L"Float albums / artists");
+    AppendMenuW(window_menu,MF_STRING,FLOAT_QUEUE,L"Float playlist");
+    AppendMenuW(window_menu,MF_SEPARATOR,0,NULL);
+    AppendMenuW(window_menu,MF_STRING,ROULETTE,L"Album Roulette…");
+    AppendMenuW(bar,MF_POPUP,(UINT_PTR)window_menu,L"&Windows");SetMenu(win,bar);
+}

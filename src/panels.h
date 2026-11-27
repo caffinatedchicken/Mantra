@@ -1,4 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
+static void layout_panels(void);
+#include "floating.h"
 static int split1=320,split2=660,split_drag;
 static int clamp_panel(int x,int lo,int hi){return x<lo?lo:x>hi?hi:x;}
 static void layout_panels(void) {
@@ -9,9 +11,12 @@ static void layout_panels(void) {
     int b=clamp_panel(split2*width/1000,a+145,width-155);
     for(int i=0;i<anchors_count;i++){
         Anchor c=anchors[i];
+        if(GetParent(c.h)!=win)continue;
         if(c.h==albums || c.h==tracks || c.h==playlist || c.y==157){
             int start=c.x==20?20:c.x==355?a+5:b+5;
             int end=c.x==20?a-5:c.x==355?b-5:width-20;
+            if(floats[LIBRARY_PANEL]){start=20;end=width-20;}
+            if(floats[QUEUE_PANEL] && c.x==355)end=width-20;
             MoveWindow(c.h,start,c.y,end-start,c.height+(c.y==184?extra:0),TRUE);
         }else if(c.y>=328){
             int w=c.width,x=c.x;
@@ -23,8 +28,9 @@ static void layout_panels(void) {
 }
 static int divider_at(int x,int y){
     RECT r;GetClientRect(win,&r);
-    if(y<157 || y>r.bottom-301)return 0;
+    if(floats[LIBRARY_PANEL] || y<157 || y>r.bottom-301)return 0;
     if(abs(x-clamp_panel(split1*r.right/1000,140,r.right-320))<=5)return 1;
+    if(floats[QUEUE_PANEL])return 0;
     RECT track;GetWindowRect(tracks,&track);
     POINT pt={track.right,0};ScreenToClient(win,&pt);
     return abs(x-pt.x-5)<=5?2:0;

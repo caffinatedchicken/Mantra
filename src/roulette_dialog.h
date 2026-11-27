@@ -5,6 +5,7 @@ static Roulette *catalog;
 static HWND roulette_window;
 static HANDLE scanner;
 static int picked;
+#include "cover_view.h"
 static DWORD WINAPI scan_albums(void *context){
     Roulette *scan=context;
     int result=roulette_scan(scan,NULL);
@@ -17,6 +18,7 @@ static void utf8_label(const char *text,wchar_t *out,int capacity){
 static void draw_album(HWND d){
     int genre=(int)SendDlgItemMessageW(d,R_GENRE,CB_GETCURSEL,0,0)-1;
     picked=roulette_draw(catalog,genre,picked,&seed);
+    show_cover(d);
     wchar_t title[1600]=L"";
     if(picked>=0)utf8_label(roulette_title(catalog,picked),title,1600);
     SetDlgItemTextW(d,R_TITLE,picked>=0?title:L"No FLAC albums found. Add a music folder to MANTRA.");
@@ -61,7 +63,9 @@ static INT_PTR CALLBACK roulette_dialog(HWND d,UINT msg,WPARAM wp,LPARAM lp){
         else SetDlgItemTextW(d,R_TITLE,L"Could not start the library scan.");
         return TRUE;
     }
+    case WM_DRAWITEM:if(wp==2007){paint_cover((DRAWITEMSTRUCT*)lp);return TRUE;}break;
     case WM_TIMER:
+        if(wp==2){poll_cover(d);return TRUE;}
         if(scanner && WaitForSingleObject(scanner,0)==WAIT_OBJECT_0){
             DWORD result=0;GetExitCodeThread(scanner,&result);CloseHandle(scanner);scanner=NULL;KillTimer(d,1);
             if(result!=1){SetDlgItemTextW(d,R_TITLE,L"Could not finish the library scan.");return TRUE;}
@@ -96,7 +100,7 @@ static INT_PTR CALLBACK roulette_dialog(HWND d,UINT msg,WPARAM wp,LPARAM lp){
         DestroyWindow(d);
         return TRUE;
     case WM_DESTROY:
-        KillTimer(d,1);
+        reset_cover(d);KillTimer(d,1);
         roulette_cancel(catalog);
         if(scanner){CloseHandle(scanner);scanner=NULL;}
         roulette_free(catalog);catalog=NULL;
@@ -106,7 +110,7 @@ static INT_PTR CALLBACK roulette_dialog(HWND d,UINT msg,WPARAM wp,LPARAM lp){
     return FALSE;
 }
 static void open_roulette(void){
-    if(roulette_window){SetForegroundWindow(roulette_window);return;}
+    if(roulette_window){if(IsIconic(roulette_window))ShowWindow(roulette_window,SW_RESTORE);SetForegroundWindow(roulette_window);return;}
     HWND d=CreateDialogParamW(GetModuleHandleW(NULL),MAKEINTRESOURCEW(2000),win,roulette_dialog,0);
     if(d)ShowWindow(d,SW_SHOW);
     else status(L"Could not open Album Roulette.");

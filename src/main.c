@@ -14,7 +14,7 @@
 #include "play_order.h"
 #include "track_action.h"
 
-enum { ID_OPEN_FLAC=100, ALBUM_ADD, PLAY, PAUSE, STOP, DEVICE, ALBUMS, TRACKS, REFRESH, RETRY96, ALWAYS96, REMOVE_ROOT, PLAYLIST, CLEAR_LIST, PREVIOUS, NEXT, SHUFFLE, REPEAT, TUNING, ROULETTE };
+enum { ID_OPEN_FLAC=100, ALBUM_ADD, PLAY, PAUSE, STOP, DEVICE, ALBUMS, TRACKS, REFRESH, RETRY96, ALWAYS96, REMOVE_ROOT, PLAYLIST, CLEAR_LIST, PREVIOUS, NEXT, SHUFFLE, REPEAT, TUNING, ROULETTE, FLOAT_LIBRARY, FLOAT_QUEUE };
 static HWND win, devices, albums, tracks, signal, now, pause_button, retry_button, always_button;
 static HWND remove_button,playlist;
 static BOOL queue_selected,queue_playing;
@@ -390,12 +390,13 @@ static void change_mode(BOOL shuffle){
     select_playing_row(index,FALSE);start_worker();
 }
 static BOOL over_playlist(POINT point){
-    RECT bounds;GetWindowRect(playlist,&bounds);return PtInRect(&bounds,point);
+    RECT bounds;GetWindowRect(playlist,&bounds);
+    return PtInRect(&bounds,point) && WindowFromPoint(point)==playlist;
 }
-static void drop_flac_files(HDROP drop){
+static void drop_flac_files(HWND host,HDROP drop){
     POINT pt;
     if(DragQueryPoint(drop,&pt)){
-        ClientToScreen(win,&pt);
+        ClientToScreen(host,&pt);
         if(over_playlist(pt)){
             UINT count=DragQueryFileW(drop,0xffffffff,NULL,0);
             for(UINT i=0;i<count;i++){
@@ -493,6 +494,7 @@ static void init_ui(void){
         RegCloseKey(key);
     }
     TreeView_SelectItem(albums,TreeView_GetRoot(albums));load_tracks();choose_track();
+    init_window_menu();
 }
 static LRESULT CALLBACK wnd(HWND h,UINT msg,WPARAM wp,LPARAM lp){
     if(track_drag_msg && msg==track_drag_msg){
@@ -506,7 +508,7 @@ static LRESULT CALLBACK wnd(HWND h,UINT msg,WPARAM wp,LPARAM lp){
     }
     switch(msg){
     case WM_GETMINMAXINFO:{
-        RECT min={0,0,860,575};AdjustWindowRect(&min,WS_OVERLAPPEDWINDOW,FALSE);
+        RECT min={0,0,860,floats[0] && floats[1]?423:575};AdjustWindowRect(&min,WS_OVERLAPPEDWINDOW,TRUE);
         ((MINMAXINFO*)lp)->ptMinTrackSize=(POINT){min.right-min.left,min.bottom-min.top};return 0;
     }
     case WM_SIZE:if(wp!=SIZE_MINIMIZED)layout_panels();return 0;
@@ -538,7 +540,7 @@ static LRESULT CALLBACK wnd(HWND h,UINT msg,WPARAM wp,LPARAM lp){
         if((HWND)lp==seek_bar && LOWORD(wp)!=TB_ENDTRACK)
             seek_current((unsigned)SendMessageW(seek_bar,TBM_GETPOS,0,0));
         return 0;
-    case WM_DROPFILES:drop_flac_files((HDROP)wp);return 0;
+    case WM_DROPFILES:drop_flac_files(win,(HDROP)wp);return 0;
     case WM_DRAWITEM:{
         DRAWITEMSTRUCT *d=(DRAWITEMSTRUCT*)lp;
         if(d->CtlType!=ODT_BUTTON)break;
@@ -605,6 +607,8 @@ static LRESULT CALLBACK wnd(HWND h,UINT msg,WPARAM wp,LPARAM lp){
             }
         }break;
         case RETRY96:if(HIWORD(wp)==BN_CLICKED && IsWindowVisible(retry_button) && wcscmp(job.file,selected)==0)play(1);break;
+        case FLOAT_LIBRARY:toggle_float(LIBRARY_PANEL);break;
+        case FLOAT_QUEUE:toggle_float(QUEUE_PANEL);break;
         case ROULETTE:open_roulette();break;
         case TUNING:if(HIWORD(wp)==CBN_SELCHANGE){
             int row=(int)SendMessageW((HWND)lp,CB_GETCURSEL,0,0);
@@ -657,6 +661,7 @@ static LRESULT CALLBACK wnd(HWND h,UINT msg,WPARAM wp,LPARAM lp){
         if(wp==job.generation)move_track(1,TRUE);
         return 0;
     case WM_AUDIO:{Notice *n=(Notice*)lp;if(n->generation==job.generation)status(n->text);free(n);return 0;}
+    case WM_CLOSE:for(int g=0;g<PANEL_COUNT;g++)if(floats[g])toggle_float(g);DestroyWindow(h);return 0;
     case WM_DESTROY:if(roulette_window)DestroyWindow(roulette_window);halt();free_playlist();PostQuitMessage(0);return 0;
     }
     return DefWindowProcW(h,msg,wp,lp);
@@ -671,8 +676,8 @@ int WINAPI wWinMain(HINSTANCE instance,HINSTANCE previous,LPWSTR cmd,int show){
     c.hCursor=LoadCursorW(NULL,IDC_ARROW);c.hIcon=LoadIconW(instance,MAKEINTRESOURCEW(1));RegisterClassW(&c);
     DWORD style=WS_OVERLAPPEDWINDOW;
     RECT r={0,0,1000,660};AdjustWindowRect(&r,style,FALSE);
-    HWND h=CreateWindowW(c.lpszClassName,L"MANTRA   /   Local listening preview 0.14.1",style,CW_USEDEFAULT,CW_USEDEFAULT,r.right-r.left,r.bottom-r.top,NULL,NULL,instance,NULL);
+    HWND h=CreateWindowW(c.lpszClassName,L"MANTRA   /   Local listening preview 0.15",style,CW_USEDEFAULT,CW_USEDEFAULT,r.right-r.left,r.bottom-r.top,NULL,NULL,instance,NULL);
     if(!h){CoUninitialize();return 1;} ShowWindow(h,show);
-    MSG m;while(GetMessageW(&m,NULL,0,0)>0){if(!(roulette_window && IsDialogMessageW(roulette_window,&m)) && !IsDialogMessageW(h,&m)){TranslateMessage(&m);DispatchMessageW(&m);}}
+    MSG m;while(GetMessageW(&m,NULL,0,0)>0){if(!(roulette_window && IsDialogMessageW(roulette_window,&m)) && !(floats[0] && IsDialogMessageW(floats[0],&m)) && !(floats[1] && IsDialogMessageW(floats[1],&m)) && !IsDialogMessageW(h,&m)){TranslateMessage(&m);DispatchMessageW(&m);}}
     CoUninitialize();return 0;
 }
