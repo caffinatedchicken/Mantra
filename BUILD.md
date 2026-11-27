@@ -1,5 +1,10 @@
 # Build and verification
 
+## 0.4 conversion checks
+
+The Windows build compiles the vendored SpeexDSP 1.2.1 standalone float resampler. The PCM test also checks output duration across chunk boundaries, stereo isolation, passband and rejection of a 60 kHz test tone. Windows button and listening tests await hardware.
+
+
 ### Phase 1 preview 0.2
 
 The portable ZIP contains MANTRA.exe, a Danish quick start, license and matching source archive with build scripts. Target: Windows 11 x64. The app uses Windows system libraries, needs no installer, and performs no network operations. The developer build used Zig 0.14.1 (83.2 MB compiler wheel; 337 MB extracted). No compiler is needed on the listening PC.

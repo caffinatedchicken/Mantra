@@ -33,16 +33,24 @@ static int ReleaseSemaphore(HANDLE h,int n,void *old) {
     return 1;
 }
 int main(int argc,char **argv){
-    if(argc!=3)return 1;
+    if(argc!=3 && argc!=4)return 1;
     q.decoder=drflac_open_file(argv[1],NULL); if(!q.decoder)return 1;
     q.frames=73; q.width=atoi(argv[2]);
+    if(argc==4) {
+        int error;
+        q.rate.valid=q.width*8;
+        q.rate.filter=speex_resampler_init(q.decoder->channels,192000,96000,10,&error);
+        if(!q.rate.filter || error || speex_resampler_skip_zeros(q.rate.filter))return 1;
+    }
     q.block_size=q.frames*q.width*q.decoder->channels;
     q.blocks=malloc(QUEUE_BLOCKS*q.block_size);
     q.scratch=calloc(q.frames*q.decoder->channels,sizeof(*q.scratch));
     if(!q.blocks||!q.scratch)return 1;
     memset(q.blocks,0x55,QUEUE_BLOCKS*q.block_size);
     decode_ahead(&q);
-    unsigned expected=(unsigned)((q.decoder->totalPCMFrameCount+q.frames-1)/q.frames)+1;
+    uint64_t frames=q.decoder->totalPCMFrameCount;
+    if(q.rate.filter){frames=(frames+1)/2;speex_resampler_destroy(q.rate.filter);}
+    unsigned expected=(unsigned)((frames+q.frames-1)/q.frames)+1;
     drflac_close(q.decoder);free(q.blocks);free(q.scratch);
-    return notifications!=expected || !primed;
+    return notifications!=expected || !primed || q.rate.failed;
 }

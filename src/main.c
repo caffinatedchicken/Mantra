@@ -10,8 +10,8 @@
 #include <wchar.h>
 #include "audio.h"
 
-enum { ID_OPEN_FLAC=100, ALBUM_ADD, PLAY, PAUSE, STOP, DEVICE, ALBUMS, TRACKS, REFRESH };
-static HWND win, devices, albums, tracks, signal, now, pause_button;
+enum { ID_OPEN_FLAC=100, ALBUM_ADD, PLAY, PAUSE, STOP, DEVICE, ALBUMS, TRACKS, REFRESH, RETRY96 };
+static HWND win, devices, albums, tracks, signal, now, pause_button, retry_button;
 static HFONT font, heading;
 static HBRUSH dark, panel;
 static HANDLE thread;
@@ -28,6 +28,7 @@ static HWND control(const wchar_t *cls,const wchar_t *text,DWORD style,int id,in
 static void status(const wchar_t *s){SetWindowTextW(signal,s);}
 static void halt(void) {
     if(thread){SetEvent(job.stop);WaitForSingleObject(thread,INFINITE);CloseHandle(thread);CloseHandle(job.stop);thread=NULL;}
+    ShowWindow(retry_button,SW_HIDE);
     ++job.generation;
     SetWindowTextW(pause_button,L"Pause");
 }
@@ -55,13 +56,13 @@ static void list_devices(void) {
     if(e) IMMDeviceEnumerator_Release(e);
     SendMessageW(devices,CB_SETCURSEL,0,0);
 }
-static void play(void) {
+static void play(int convert) {
     halt();
     int i=(int)SendMessageW(devices,CB_GETCURSEL,0,0);
     if(i<0 || !selected[0]) {status(L"Choose an output device and a FLAC file first.");return;}
     const wchar_t *id=(const wchar_t*)SendMessageW(devices,CB_GETITEMDATA,i,0);
     if(!id || wcslen(id)>=1024){status(L"Cannot identify this device.");return;}
-    wcscpy(job.device,id); wcscpy(job.file,selected);job.window=win;job.paused=0;
+    wcscpy(job.device,id); wcscpy(job.file,selected);job.window=win;job.paused=0;job.convert=convert;
     SendMessageW(devices,CB_GETLBTEXT,i,(LPARAM)job.label);
     job.stop=CreateEventW(NULL,TRUE,FALSE,NULL);
     if(!job.stop){status(L"Cannot create playback session.");return;}
@@ -74,7 +75,7 @@ static void open_file(void) {
     wchar_t path[32768]=L"";
     OPENFILENAMEW o={0};o.lStructSize=sizeof(o);o.hwndOwner=win;o.lpstrFile=path;o.nMaxFile=32768;
     o.lpstrFilter=L"FLAC audio\0*.flac\0\0";o.Flags=OFN_FILEMUSTEXIST|OFN_PATHMUSTEXIST|OFN_NOCHANGEDIR|OFN_EXPLORER;
-    if(GetOpenFileNameW(&o)){album_selection=FALSE;wcscpy(selected,path);play();}
+    if(GetOpenFileNameW(&o)){album_selection=FALSE;wcscpy(selected,path);play(0);}
 }
 static void load_tracks(void) {
     int i=(int)SendMessageW(albums,LB_GETCURSEL,0,0);
@@ -92,6 +93,7 @@ static void load_tracks(void) {
     if(SendMessageW(tracks,LB_GETCOUNT,0,0)==0)status(L"No FLAC tracks in this folder. Add the folder containing the tracks.");
 }
 static void choose_track(void) {
+    ShowWindow(retry_button,SW_HIDE);
     int a=(int)SendMessageW(albums,LB_GETCURSEL,0,0), t=(int)SendMessageW(tracks,LB_GETCURSEL,0,0);
     if(a<0||t<0)return;
     album_selection=TRUE;
@@ -133,6 +135,8 @@ static void init_ui(void){
     control(L"BUTTON",L"Play",WS_TABSTOP,PLAY,20,343,95,34);
     pause_button=control(L"BUTTON",L"Pause",WS_TABSTOP,PAUSE,125,343,95,34);
     control(L"BUTTON",L"Stop",WS_TABSTOP,STOP,230,343,95,34);
+    retry_button=control(L"BUTTON",L"Play at 96 kHz",WS_TABSTOP,RETRY96,355,343,175,34);
+    ShowWindow(retry_button,SW_HIDE);
     now=control(L"STATIC",L"",SS_PATHELLIPSIS,0,20,395,660,24);
     control(L"STATIC",L"Signal Path",0,0,20,429,130,22);
     signal=control(L"STATIC",L"Select your DAC, then open a local FLAC.",0,0,20,456,660,110);
@@ -161,22 +165,26 @@ static LRESULT CALLBACK wnd(HWND h,UINT msg,WPARAM wp,LPARAM lp){
         switch(LOWORD(wp)){
         case ID_OPEN_FLAC:open_file();break;
         case ALBUM_ADD:add_album();break;
-        case PLAY:play();break;
+        case RETRY96:if(IsWindowVisible(retry_button) && wcscmp(job.file,selected)==0)play(1);break;
+        case PLAY:play(0);break;
         case STOP:halt();status(L"Stopped. Exclusive output released.");break;
         case REFRESH:halt();list_devices();status(L"Choose an output device.");break;
         case DEVICE:if(HIWORD(wp)==CBN_SELCHANGE){halt();status(L"Output changed. Press Play to open a new session.");}break;
         case ALBUMS:if(HIWORD(wp)==LBN_SELCHANGE){load_tracks();choose_track();}break;
-        case TRACKS:choose_track();if(HIWORD(wp)==LBN_DBLCLK)play();break;
+        case TRACKS:choose_track();if(HIWORD(wp)==LBN_DBLCLK)play(0);break;
         case PAUSE:if(thread&&WaitForSingleObject(thread,0)==WAIT_TIMEOUT){
             LONG value=!InterlockedCompareExchange(&job.paused,0,0);InterlockedExchange(&job.paused,value);
             SetWindowTextW(pause_button,value?L"Resume":L"Pause");
         }break;
         }return 0;
+    case WM_OFFER_96:
+        if(wp==job.generation && wcscmp(selected,job.file)==0) ShowWindow(retry_button,SW_SHOW);
+        return 0;
     case WM_TRACK_ENDED:
         if(wp==job.generation && album_selection && wcscmp(selected,job.file)==0) {
             int t=(int)SendMessageW(tracks,LB_GETCURSEL,0,0);
             if(t>=0 && t+1<SendMessageW(tracks,LB_GETCOUNT,0,0)){
-                SendMessageW(tracks,LB_SETCURSEL,t+1,0);choose_track();play();
+                SendMessageW(tracks,LB_SETCURSEL,t+1,0);choose_track();play(0);
             }
         }
         return 0;
@@ -192,7 +200,7 @@ int WINAPI wWinMain(HINSTANCE instance,HINSTANCE previous,LPWSTR cmd,int show){
     c.hCursor=LoadCursorW(NULL,IDC_ARROW);c.hIcon=LoadIconW(instance,MAKEINTRESOURCEW(1));RegisterClassW(&c);
     DWORD style=WS_OVERLAPPED|WS_CAPTION|WS_SYSMENU|WS_MINIMIZEBOX;
     RECT r={0,0,705,570};AdjustWindowRect(&r,style,FALSE);
-    HWND h=CreateWindowW(c.lpszClassName,L"MANTRA   /   Local listening preview 0.3",style,CW_USEDEFAULT,CW_USEDEFAULT,r.right-r.left,r.bottom-r.top,NULL,NULL,instance,NULL);
+    HWND h=CreateWindowW(c.lpszClassName,L"MANTRA   /   Local listening preview 0.4",style,CW_USEDEFAULT,CW_USEDEFAULT,r.right-r.left,r.bottom-r.top,NULL,NULL,instance,NULL);
     if(!h){CoUninitialize();return 1;} ShowWindow(h,show);
     MSG m;while(GetMessageW(&m,NULL,0,0)>0){if(!IsDialogMessageW(h,&m)){TranslateMessage(&m);DispatchMessageW(&m);}}
     CoUninitialize();return 0;

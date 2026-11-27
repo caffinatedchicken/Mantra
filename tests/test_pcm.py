@@ -10,7 +10,7 @@ with tempfile.TemporaryDirectory() as temp:
     test = tmp / "decode"
     subprocess.run(["cc", "-O2", str(root/"tests/decode.c"), "-o", str(test)], check=True)
     queue = tmp / "queue"
-    subprocess.run(["cc", "-O2", str(root/"tests/queue.c"), "-o", str(queue)],check=True)
+    subprocess.run(["cc", "-O2", str(root/"tests/queue.c"), "-DOUTSIDE_SPEEX","-DRANDOM_PREFIX=mantra","-DFLOATING_POINT",str(root/"third_party/speex/resample.c"),"-lm", "-o", str(queue)],check=True)
     for bits, rate, channels in [(16,44100,1), (16,44100,2), (16,48000,2), (24,96000,2), (24,192000,2)]:
         rng = random.Random(1979)
         limit = 1 << (bits-1)
@@ -26,3 +26,22 @@ with tempfile.TemporaryDirectory() as temp:
             assert decoded == reference(width), (bits,rate,channels,width)
             assert subprocess.check_output([queue,path,str(width)]) == decoded
             print(f"PASS {bits}-bit/{rate} Hz, {channels} ch -> {width*8}-bit container")
+    # A 60 kHz component would alias to 36 kHz without low-pass filtering.
+    import math
+    for frames in [1, 511, 512, 513, 19201]:
+        def signal(i,hz):
+            return round(2000000*math.sin(2*math.pi*hz*i/192000))
+        raw=b"".join(signal(i,hz).to_bytes(3,"little",signed=True)
+                     for i in range(frames) for hz in [1000,60000])
+        subprocess.run(["ffmpeg","-v","error","-y","-f","s24le","-ar","192000","-ac","2",
+                        "-i","pipe:0","-c:a","flac",str(path)],input=raw,check=True)
+        converted=subprocess.check_output([queue,path,"3","convert"])
+        assert len(converted)==6*((frames+1)//2)
+        if frames>1000:
+            def at(i,ch):
+                start=6*i+3*ch
+                return int.from_bytes(converted[start:start+3],"little",signed=True)
+            middle=range(512,frames//2-512)
+            assert max(abs(at(i,0)-signal(2*i,1000)) for i in middle)<20
+            assert max(abs(at(i,1)) for i in middle)<20
+        print(f"PASS 192 -> 96 kHz, {frames} stereo input frames")

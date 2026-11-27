@@ -1,4 +1,9 @@
 # Phase 0 architecture decision
+
+## Explicit 192 kHz compatibility mode
+
+The decoder worker streams a single selected track through SpeexDSP quality 10 only after an explicit retry. The producer compensates initial latency and flushes the filter to ceil(input frames / 2). RAM is bounded. Verify the 96 kHz format through the same exclusive endpoint negotiation. Third-party source from xiph/speexdsp commit 1b28a0f61bc31162979e1f26f3981fc3637095c8; BSD notices are included.
+
 27 November 2026 · Proposed · Based on upstream documentation, without a Windows runtime or source-level audit of the exclusive path.
 
 ## Phase 1 experiment decision

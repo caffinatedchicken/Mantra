@@ -2,11 +2,13 @@
 #pragma once
 #include <windows.h>
 #define WM_AUDIO (WM_APP+1)
+#define WM_OFFER_96 (WM_APP+3)
 #define WM_TRACK_ENDED (WM_APP+2)
 typedef struct {
     HWND window;
     HANDLE stop;
     LONG paused;
+    int convert;
     unsigned generation;
     wchar_t file[32768], device[1024], label[256];
 } Playback;

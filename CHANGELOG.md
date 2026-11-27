@@ -1,5 +1,10 @@
 # Changelog
 
+## Phase 1 preview 0.4
+
+Add a per-track 192 → 96 kHz retry after the exact-rate probe fails. Ordinary Play keeps the original rate. Signal Path identifies the conversion.
+
+
 ## Phase 1 preview 0.3
 
 - Try native wider integer layouts (including packed 24-bit and 24-in-32) for 16-bit input. Keep rate, channel count and sample values. Display negotiated precision separately from source depth.

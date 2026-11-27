@@ -22,14 +22,14 @@ static void report(Playback *p, const wchar_t *message) {
     if (!PostMessageW(p->window,WM_AUDIO,0,(LPARAM)n)) free(n);
 }
 
-static WAVEFORMATEXTENSIBLE format_for(drflac *f, PcmLayout layout) {
+static WAVEFORMATEXTENSIBLE format_for(drflac *f, PcmLayout layout, unsigned rate) {
     WAVEFORMATEXTENSIBLE w = {0};
     w.Format.wFormatTag = layout.plain ? WAVE_FORMAT_PCM : WAVE_FORMAT_EXTENSIBLE;
     w.Format.nChannels = f->channels;
-    w.Format.nSamplesPerSec = f->sampleRate;
+    w.Format.nSamplesPerSec = rate;
     w.Format.wBitsPerSample = layout.width;
     w.Format.nBlockAlign = f->channels * (layout.width/8);
-    w.Format.nAvgBytesPerSec = f->sampleRate * w.Format.nBlockAlign;
+    w.Format.nAvgBytesPerSec = rate * w.Format.nBlockAlign;
     w.Format.cbSize = layout.plain ? 0 : 22;
     w.Samples.wValidBitsPerSample = layout.valid;
     w.dwChannelMask = f->channels == 1 ? SPEAKER_FRONT_CENTER : SPEAKER_FRONT_LEFT | SPEAKER_FRONT_RIGHT;
@@ -66,12 +66,14 @@ DWORD WINAPI play_audio(void *argument) {
     CHECK(CoCreateInstance(&CLSID_MMDeviceEnumerator,NULL,CLSCTX_ALL,&IID_IMMDeviceEnumerator,(void**)&devices));
     CHECK(IMMDeviceEnumerator_GetDevice(devices,p->device,&device));
     CHECK(IMMDevice_Activate(device,&IID_IAudioClient,CLSCTX_ALL,NULL,(void**)&client));
+    if (p->convert && f->sampleRate!=192000) {stage=L"Source changed";hr=E_INVALIDARG;goto done;}
+    unsigned rate=p->convert ? 96000 : f->sampleRate;
     WAVEFORMATEXTENSIBLE w;
     int supported = 0;
     for (size_t i=0;i<PCM_LAYOUT_COUNT;i++) {
         PcmLayout layout=pcm_layouts[i];
         if (layout.valid<f->bitsPerSample) continue;
-        w=format_for(f,layout);
+        w=format_for(f,layout,rate);
         hr=IAudioClient_IsFormatSupported(client,AUDCLNT_SHAREMODE_EXCLUSIVE,&w.Format,NULL);
         if (hr==S_OK) {supported=1;break;}
         if (FAILED(hr) && hr!=AUDCLNT_E_UNSUPPORTED_FORMAT && hr!=E_INVALIDARG) {
@@ -79,7 +81,9 @@ DWORD WINAPI play_audio(void *argument) {
             goto done;
         }
     }
-    if (!supported) {stage=L"Device rejected the original PCM format";hr=AUDCLNT_E_UNSUPPORTED_FORMAT;goto done;}
+    if (!supported) {
+        if (!p->convert && rate==192000) PostMessageW(p->window,WM_OFFER_96,p->generation,0);
+        stage=L"Device rejected the original PCM format";hr=AUDCLNT_E_UNSUPPORTED_FORMAT;goto done;}
     stage=L"Open exclusive session (device may be busy)";
     REFERENCE_TIME period=0;
     CHECK(IAudioClient_GetDevicePeriod(client,&period,NULL));
@@ -88,7 +92,7 @@ DWORD WINAPI play_audio(void *argument) {
     UINT32 frames=0;
     if (hr==AUDCLNT_E_BUFFER_SIZE_NOT_ALIGNED) {
         CHECK(IAudioClient_GetBufferSize(client,&frames));
-        period=(10000000LL*frames+f->sampleRate/2)/f->sampleRate;
+        period=(10000000LL*frames+rate/2)/rate;
         IAudioClient_Release(client); client=NULL;
         CHECK(IMMDevice_Activate(device,&IID_IAudioClient,CLSCTX_ALL,NULL,(void**)&client));
         hr=IAudioClient_Initialize(client,AUDCLNT_SHAREMODE_EXCLUSIVE,AUDCLNT_STREAMFLAGS_EVENTCALLBACK,period,period,&w.Format,NULL);
@@ -108,6 +112,14 @@ DWORD WINAPI play_audio(void *argument) {
     queue.ready_slots=CreateSemaphoreW(NULL,0,QUEUE_BLOCKS,NULL);
     queue.primed=CreateEventW(NULL,TRUE,FALSE,NULL);
     if (!queue.free_slots || !queue.ready_slots || !queue.primed) {hr=E_FAIL;goto done;}
+    if (p->convert) {
+        int error=0;
+        queue.rate.valid=w.Samples.wValidBitsPerSample;
+        queue.rate.filter=speex_resampler_init(f->channels,192000,96000,10,&error);
+        if (!queue.rate.filter || error || speex_resampler_skip_zeros(queue.rate.filter)) {
+            stage=L"Start sample-rate converter"; hr=E_FAIL; goto done;
+        }
+    }
     producer=CreateThread(NULL,0,decode_ahead,&queue,0,NULL);
     if (!producer) {hr=HRESULT_FROM_WIN32(GetLastError());goto done;}
     HANDLE startup[]={p->stop,queue.primed};
@@ -135,9 +147,9 @@ DWORD WINAPI play_audio(void *argument) {
         }
         unsigned got=queue.used[slot];
         if (!got) {
-            if (f->totalPCMFrameCount && played!=f->totalPCMFrameCount) {stage=L"Incomplete FLAC";hr=E_FAIL;goto done;}
+            if (queue.rate.failed || (!p->convert && f->totalPCMFrameCount && played!=f->totalPCMFrameCount)) {stage=L"Incomplete FLAC";hr=E_FAIL;goto done;}
             /* Let the last endpoint buffer drain before stopping. */
-            WaitForSingleObject(p->stop,(DWORD)((1000ULL*frames+f->sampleRate-1)/f->sampleRate)+2);
+            WaitForSingleObject(p->stop,(DWORD)((1000ULL*frames+rate-1)/rate)+2);
             report(p,L"Finished. Exclusive output released.");
             PostMessageW(p->window,WM_TRACK_ENDED,p->generation,0);break;
         }
@@ -150,7 +162,7 @@ DWORD WINAPI play_audio(void *argument) {
         played+=got;
         if (!running) {
             CHECK(IAudioClient_Start(client));running=1;
-            swprintf(message,1400,L"%ls\r\nDecoder: integer PCM | DSP: off | Resampling: off\r\nDriver accepted: %u valid bits in %u-bit PCM / %u Hz / WASAPI Exclusive\r\n%ls | DAC internals: unverified",source,w.Samples.wValidBitsPerSample,w.Format.wBitsPerSample,f->sampleRate,p->label);
+            swprintf(message,1400,L"%ls\r\nDecoder: integer PCM | %ls\r\nDriver accepted: %u valid bits in %u-bit PCM / %u Hz / WASAPI Exclusive\r\n%ls | DAC internals: unverified",source,p->convert ? L"DSP: sample-rate conversion | 192000 -> 96000 Hz" : L"DSP: off | Resampling: off",w.Samples.wValidBitsPerSample,w.Format.wBitsPerSample,rate,p->label);
             report(p,message);
         }
     }
@@ -164,6 +176,7 @@ done:
     if (queue.primed) CloseHandle(queue.primed);
     if (queue.free_slots) CloseHandle(queue.free_slots);
     if (queue.ready_slots) CloseHandle(queue.ready_slots);
+    if (queue.rate.filter) speex_resampler_destroy(queue.rate.filter);
     free(queue.blocks); free(queue.scratch);
     if (event) CloseHandle(event);
     if (f) drflac_close(f);

@@ -1,4 +1,4 @@
-MANTRA · Første Windows-test · 0.3
+MANTRA · Første Windows-test · 0.4
 
 1. Højreklik på ZIP-filen og vælg “Udpak alle”.
 2. Åbn MANTRA.exe i den udpakkede mappe.
@@ -18,3 +18,5 @@ eller ekstra værktøjer at installere. Windows og DragonFly er endnu ikke
 afprøvet her. Du kan lade source.zip ligge; den er til udviklere.
 
 Test: Vælg “Add album folder...” og mappen Rate-test fra ZIP-filen. Vælg første spor og tryk Play. Tre stille toner afprøver skiftet 44,1 → 96 → 44,1 kHz. Lad sporene skifte selv. Signal Path kan vise 16-bit kilde og 24-bit output; de ekstra bit er nuller.
+
+192 kHz på DragonFly: Åbn Boards of Canada-filen. Efter en afvisning af originalformatet kan du vælge “Play at 96 kHz”. Valget gælder kun dette spor. Signal Path viser konverteringen. Afspilningen skriver ikke til filen.
