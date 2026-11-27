@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.14 · Local Album Roulette
+
+Draw a local album by genre, play its tracks in album order or append them to the playlist. Removed the 528 Hz preset. Windows interaction testing is pending.
+
 ## 0.13 · Live tuning
 
 Select 440 Hz bypass or transpose to A4=432 or 528 Hz without reopening playback. Automated tests cover pitch, output duration and integer bypass. Hardware listening is pending.

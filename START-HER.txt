@@ -1,4 +1,4 @@
-MANTRA · Første Windows-test · 0.13
+MANTRA · Første Windows-test · 0.14
 
 1. Højreklik på ZIP-filen og vælg “Udpak alle”.
 2. Åbn MANTRA.exe i den udpakkede mappe.
@@ -33,4 +33,6 @@ Klik på tidslinjen under Play, eller træk markøren og slip. Tiden til højre 
 
 0.12: Spolebjælken viser streger ved start, 25, 50, 75 % og slut. Previous og Next skifter spor. Play skifter til Pause, mens musikken spiller. Shuffle starter med dit valgte spor og blander resten. Klik på Repeat for at skifte mellem off, all og one. All gentager hele albummet eller playlisten, one gentager det aktuelle spor.
 
-0.13: Vælg Tuning (A4), mens musikken spiller. 440 Hz (original) slår tonehøjdeskift fra. 432 Hz sænker tonen lidt, og 528 Hz hæver den. Tempoet er det samme. Prøv Tuning-test/440Hz.flac og se DSP-linjen. Afspilningsbufferen giver en kort forsinkelse ved skift.
+0.13: Vælg Tuning (A4), mens musikken spiller. 440 Hz (original) slår tonehøjdeskift fra. 432 Hz sænker tonen lidt. Tempoet er det samme. Prøv Tuning-test/440Hz.flac og se DSP-linjen. Afspilningsbufferen giver en kort forsinkelse ved skift.
+
+Album Roulette: Åbn knappen øverst, og vælg All genres eller en genre. Draw again trækker en ny plade. Play now starter på spor 1 og slår Shuffle og Repeat one fra. Add to playlist føjer albummet til den gemte liste. Hver mappe med FLAC-filer tæller som én udgave.

@@ -1,1 +1,16 @@
 1 ICON "assets/mantra.ico"
+
+2000 DIALOGEX 0, 0, 332, 137
+STYLE 0x80c800c0
+CAPTION "Album Roulette"
+FONT 9, "Segoe UI"
+BEGIN
+    LTEXT "Genre", -1, 10, 10, 30, 12
+    COMBOBOX 2001, 45, 7, 205, 120, 0x50210003
+    PUSHBUTTON "Draw again", 2002, 254, 7, 68, 15
+    LTEXT "Finding albums...", 2003, 10, 35, 312, 32
+    LTEXT "", 2004, 10, 72, 312, 25
+    DEFPUSHBUTTON "Play now", 2005, 10, 109, 73, 18
+    PUSHBUTTON "Add to playlist", 2006, 89, 109, 93, 18
+    PUSHBUTTON "Close", 2, 258, 109, 64, 18
+END

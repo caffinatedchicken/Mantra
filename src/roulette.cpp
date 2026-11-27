@@ -1,0 +1,109 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+#include "roulette.h"
+#include "album_tags.h"
+#include <filesystem>
+#include <vector>
+#include <set>
+#include <map>
+#include <random>
+#include <algorithm>
+#include <cwctype>
+#ifdef _WIN32
+#include <windows.h>
+#endif
+namespace fs=std::filesystem;
+struct Edition {std::wstring path;std::string title;std::vector<int> genres;};
+struct Roulette {
+    std::vector<fs::path> roots;
+    std::vector<Edition> albums;
+    std::vector<std::string> genres;
+    std::map<std::string,int> genre_ids;
+};
+Roulette *roulette_create(){try{return new Roulette;}catch(...){return nullptr;}}
+void roulette_free(Roulette *r){delete r;}
+int roulette_root(Roulette *r,const wchar_t *p){try{r->roots.emplace_back(p);return 1;}catch(...){return 0;}}
+static std::wstring key(const fs::path &p){
+    auto name=p.lexically_normal().wstring();
+#ifdef _WIN32
+    std::transform(name.begin(),name.end(),name.begin(),::towlower);
+#endif
+    return name;
+}
+static std::string fold(std::string text){
+    for(char &c:text)if(c>='A' && c<='Z')c+=32;
+    return text;
+}
+static void add_genres(Roulette &r,Edition &e,std::string values){
+    size_t start=0;
+    while(start<values.size()){
+        auto end=values.find(';',start);
+        auto tag=values.substr(start,end-start);
+        auto first=tag.find_first_not_of(" \t");
+        if(first!=std::string::npos){
+            tag=tag.substr(first,tag.find_last_not_of(" \t")-first+1);
+            auto inserted=r.genre_ids.emplace(fold(tag),int(r.genres.size()));
+            if(inserted.second)r.genres.push_back(tag);
+            e.genres.push_back(inserted.first->second);
+        }
+        if(end==std::string::npos)break;
+        start=end+1;
+    }
+}
+int roulette_scan(Roulette *r,int (*cancelled)()){
+    try{
+        std::vector<fs::path> pending=r->roots;
+        std::set<std::wstring> visited;
+        while(!pending.empty()){
+            if(cancelled())return 0;
+            auto folder=std::move(pending.back());pending.pop_back();
+            if(!visited.insert(key(folder)).second)continue;
+            std::error_code ec;
+            fs::path sample;
+            for(fs::directory_iterator it(folder,fs::directory_options::skip_permission_denied,ec),end;!ec && it!=end;it.increment(ec)){
+                if(cancelled())return 0;
+                const auto &p=it->path();
+                std::error_code error;
+                if(it->is_directory(error)){
+#ifdef _WIN32
+                    DWORD attr=GetFileAttributesW(p.c_str());
+                    if(attr==INVALID_FILE_ATTRIBUTES || (attr&FILE_ATTRIBUTE_REPARSE_POINT))continue;
+#endif
+                    if(!it->is_symlink(error))pending.push_back(p);
+                }else if(it->is_regular_file(error) && fold(p.extension().u8string())==".flac" &&
+                         (sample.empty() || p.filename()<sample.filename()))sample=p;
+            }
+            if(sample.empty())continue;
+            AlbumTags tags={};
+#ifdef _WIN32
+            drflac *flac=drflac_open_file_with_metadata_w(sample.c_str(),album_tags,&tags,nullptr);
+#else
+            drflac *flac=drflac_open_file_with_metadata(sample.c_str(),album_tags,&tags,nullptr);
+#endif
+            if(flac)drflac_close(flac);
+            Edition e;
+            e.path=folder.wstring();
+            if(*tags.artist)e.title=std::string(tags.artist)+" — ";
+            e.title+=*tags.album?std::string(tags.album):folder.filename().u8string();
+            add_genres(*r,e,tags.genre);
+            r->albums.push_back(std::move(e));
+        }
+        return 1;
+    }catch(...){return -1;}
+}
+int roulette_genres(const Roulette *r){return int(r->genres.size());}
+const char *roulette_genre(const Roulette *r,int i){return r->genres[i].c_str();}
+const char *roulette_title(const Roulette *r,int i){return r->albums[i].title.c_str();}
+const wchar_t *roulette_path(const Roulette *r,int i){return r->albums[i].path.c_str();}
+int roulette_draw(const Roulette *r,int genre,int previous,unsigned *seed){
+    std::minstd_rand rng(*seed);
+    int chosen=-1,eligible=0;
+    bool previous_matches=false;
+    for(size_t i=0;i<r->albums.size();i++){
+        const auto &g=r->albums[i].genres;
+        if(genre>=0 && std::find(g.begin(),g.end(),genre)==g.end())continue;
+        if(int(i)==previous){previous_matches=true;continue;}
+        if(std::uniform_int_distribution<int>(1,++eligible)(rng)==1)chosen=int(i);
+    }
+    *seed=rng();
+    return chosen<0 && previous_matches?previous:chosen;
+}

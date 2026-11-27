@@ -25,7 +25,7 @@ static int tuning(void *unused){
     const char *mode=getenv("MANTRA_TEST_HZ");
     if(strcmp(mode,"live"))return atoi(mode);
     unsigned second=notifications*q.frames/(q.rate.filter?96000:q.decoder->sampleRate);
-    return second==1?432:second==2?528:440;
+    return second==1 || second==2?432:440;
 }
 static int SetEvent(HANDLE h) {primed++; return 1;}
 static int ReleaseSemaphore(HANDLE h,int n,void *old) {

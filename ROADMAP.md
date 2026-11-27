@@ -48,3 +48,5 @@ Phase 1 preview 0.11 includes an editable listening queue, saved across sessions
 Preview 0.12 adds timeline quarter marks, previous/next controls and album/playlist shuffle and repeat.
 
 Phase 1 optional DSP now includes experimental live A4 tuning presets. Windows listening qualification is pending.
+
+0.14 brings forward local Album Roulette with all-genres and genre-tag draws. Unified remote draws still belong to Phase 2.

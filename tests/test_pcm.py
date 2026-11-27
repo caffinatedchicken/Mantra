@@ -98,7 +98,7 @@ with tempfile.TemporaryDirectory() as temp:
 
     for rate, convert in [(44100,False),(96000,False),(192000,True)]:
         import array
-        # Four seconds permit live bypass -> 432 -> 528 -> bypass in one worker.
+        # Four seconds permit live bypass -> 432 -> bypass in one worker.
         tone=array.array("h",(round(8000*math.sin(2*math.pi*440*i/rate)) for i in range(rate*4)))
         audio=tmp/"tuning.flac"
         subprocess.run(["ffmpeg","-v","error","-y","-f","s16le","-ar",str(rate),"-ac","1",
@@ -113,10 +113,10 @@ with tempfile.TemporaryDirectory() as temp:
         output_rate=96000 if convert else rate
         assert pcm[7*output_rate:]==original[7*output_rate:]
         samples=array.array("h");samples.frombytes(pcm)
-        for second,want in enumerate([440,432,528,440]):
+        for second,want in enumerate([440,432,432,440]):
             begin=round((second+.25)*output_rate)
             end=round((second+.85)*output_rate)
             crossings=[i for i in range(begin,end) if samples[i]<=0<samples[i+1]]
             measured=(len(crossings)-1)*output_rate/(crossings[-1]-crossings[0])
             assert abs(measured-want)<1,(rate,second,want,measured)
-        print(f"PASS live 440/432/528/440, {rate} Hz input, exact duration and bypass")
+        print(f"PASS live 440/432/440, {rate} Hz input, exact duration and bypass")

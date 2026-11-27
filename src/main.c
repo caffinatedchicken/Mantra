@@ -14,7 +14,7 @@
 #include "play_order.h"
 #include "track_action.h"
 
-enum { ID_OPEN_FLAC=100, ALBUM_ADD, PLAY, PAUSE, STOP, DEVICE, ALBUMS, TRACKS, REFRESH, RETRY96, ALWAYS96, REMOVE_ROOT, PLAYLIST, CLEAR_LIST, PREVIOUS, NEXT, SHUFFLE, REPEAT, TUNING };
+enum { ID_OPEN_FLAC=100, ALBUM_ADD, PLAY, PAUSE, STOP, DEVICE, ALBUMS, TRACKS, REFRESH, RETRY96, ALWAYS96, REMOVE_ROOT, PLAYLIST, CLEAR_LIST, PREVIOUS, NEXT, SHUFFLE, REPEAT, TUNING, ROULETTE };
 static HWND win, devices, albums, tracks, signal, now, pause_button, retry_button, always_button;
 static HWND remove_button,playlist;
 static BOOL queue_selected,queue_playing;
@@ -426,6 +426,7 @@ static void enqueue_rows(int first,int end){
     }
     save_playlist();
 }
+#include "roulette_dialog.h"
 #include "panels.h"
 static void init_ui(void){
     font=CreateFontW(-16,0,0,0,FW_NORMAL,0,0,0,DEFAULT_CHARSET,0,0,CLEARTYPE_QUALITY,0,L"Segoe UI");
@@ -434,9 +435,10 @@ static void init_ui(void){
     job.tuning=440;
     control(L"STATIC",L"Tuning (A4)",0,0,280,26,100,24);
     HWND tuning=control(L"COMBOBOX",L"",CBS_DROPDOWNLIST|WS_TABSTOP,TUNING,383,21,170,135);
-    const wchar_t *tunings[]={L"440 Hz (original)",L"432 Hz",L"528 Hz"};
-    for(int i=0;i<3;i++)SendMessageW(tuning,CB_ADDSTRING,0,(LPARAM)tunings[i]);
+    const wchar_t *tunings[]={L"440 Hz (original)",L"432 Hz"};
+    for(int i=0;i<2;i++)SendMessageW(tuning,CB_ADDSTRING,0,(LPARAM)tunings[i]);
     SendMessageW(tuning,CB_SETCURSEL,0,0);
+    control(L"BUTTON",L"Album Roulette",WS_TABSTOP,ROULETTE,580,19,150,32);
     HWND emblem=control(L"STATIC",L"",SS_ICON,0,20,17,32,32);
     SendMessageW(emblem,STM_SETICON,(WPARAM)LoadIconW(GetModuleHandleW(NULL),MAKEINTRESOURCEW(1)),0);
     HWND title=control(L"STATIC",L"MANTRA",0,0,65,13,200,42);SendMessageW(title,WM_SETFONT,(WPARAM)heading,TRUE);
@@ -603,9 +605,10 @@ static LRESULT CALLBACK wnd(HWND h,UINT msg,WPARAM wp,LPARAM lp){
             }
         }break;
         case RETRY96:if(HIWORD(wp)==BN_CLICKED && IsWindowVisible(retry_button) && wcscmp(job.file,selected)==0)play(1);break;
+        case ROULETTE:open_roulette();break;
         case TUNING:if(HIWORD(wp)==CBN_SELCHANGE){
             int row=(int)SendMessageW((HWND)lp,CB_GETCURSEL,0,0);
-            InterlockedExchange(&job.tuning,row==1?432:row==2?528:440);
+            InterlockedExchange(&job.tuning,row==1?432:440);
         }break;
         case PREVIOUS:move_track(-1,FALSE);break;
         case NEXT:move_track(1,FALSE);break;
@@ -668,7 +671,7 @@ int WINAPI wWinMain(HINSTANCE instance,HINSTANCE previous,LPWSTR cmd,int show){
     c.hCursor=LoadCursorW(NULL,IDC_ARROW);c.hIcon=LoadIconW(instance,MAKEINTRESOURCEW(1));RegisterClassW(&c);
     DWORD style=WS_OVERLAPPEDWINDOW;
     RECT r={0,0,1000,660};AdjustWindowRect(&r,style,FALSE);
-    HWND h=CreateWindowW(c.lpszClassName,L"MANTRA   /   Local listening preview 0.13",style,CW_USEDEFAULT,CW_USEDEFAULT,r.right-r.left,r.bottom-r.top,NULL,NULL,instance,NULL);
+    HWND h=CreateWindowW(c.lpszClassName,L"MANTRA   /   Local listening preview 0.14",style,CW_USEDEFAULT,CW_USEDEFAULT,r.right-r.left,r.bottom-r.top,NULL,NULL,instance,NULL);
     if(!h){CoUninitialize();return 1;} ShowWindow(h,show);
     MSG m;while(GetMessageW(&m,NULL,0,0)>0){if(!IsDialogMessageW(h,&m)){TranslateMessage(&m);DispatchMessageW(&m);}}
     CoUninitialize();return 0;
