@@ -35,6 +35,7 @@ static HTREEITEM album_node(const wchar_t *path){
         HTREEITEM match=NULL;
         for(HTREEITEM p=nodes;p;p=TreeView_GetNextSibling(albums,p)){
             const wchar_t *name=folder_path(p);
+            if(!name)continue;
             if(!_wcsicmp(name,path))return p;
             if(contains_folder(name,path))match=p;
         }
@@ -50,7 +51,7 @@ static INT_PTR CALLBACK roulette_dialog(HWND d,UINT msg,WPARAM wp,LPARAM lp){
         roulette_window=d;catalog=roulette_create();picked=-1;
         BOOL ok=catalog!=NULL;
         for(HTREEITEM p=TreeView_GetRoot(albums);ok && p;p=TreeView_GetNextSibling(albums,p))
-            ok=roulette_root(catalog,folder_path(p));
+            if(folder_path(p))ok=roulette_root(catalog,folder_path(p));
         for(int id=R_GENRE;id<=R_ADD;id++)if(id!=R_TITLE && id!=R_PATH)EnableWindow(GetDlgItem(d,id),FALSE);
         if(ok){
             roulette_retain(catalog);

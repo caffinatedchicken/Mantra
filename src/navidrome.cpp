@@ -1,5 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+#define NOMINMAX
 #include <windows.h>
+#include <shlobj.h>
+#include <commctrl.h>
+#include <filesystem>
+#include <map>
+#include "nav_catalog.h"
 #include <winhttp.h>
 #include <wincrypt.h>
 #include <shlwapi.h>
@@ -12,7 +18,11 @@ using std::wstring;
 using std::string;
 struct Query{
     wstring url,user,password,status;
-    std::vector<wstring> albums;
+    std::vector<NavAlbum> albums;
+    std::set<string> ids;
+    unsigned offset=0,rows=0;
+    bool sync=false,ok=false;
+    std::atomic<bool> cancelled{false};
     std::atomic<bool> done{false};
     ~Query(){SecureZeroMemory(password.data(),password.size()*sizeof(wchar_t));}
 };
@@ -24,6 +34,7 @@ static string utf8(const wstring &w){
     int n=WideCharToMultiByte(CP_UTF8,0,w.data(),w.size(),nullptr,0,nullptr,nullptr);
     string s(n,0);WideCharToMultiByte(CP_UTF8,0,w.data(),w.size(),s.data(),n,nullptr,nullptr);return s;
 }
+#include "nav_tree.inc"
 static string hex(const BYTE *p,size_t n){
     const char digits[]="0123456789abcdef";string s;
     for(size_t i=0;i<n;i++){s+=digits[p[i]>>4];s+=digits[p[i]&15];}return s;
@@ -40,7 +51,7 @@ static bool auth(Query &q,string &body){
         ok=CryptHashData(hash,(BYTE*)pass.data(),pass.size(),0) && CryptHashData(hash,(BYTE*)salt.data(),salt.size(),0)
             && CryptGetHashParam(hash,HP_HASHVAL,digest,&size,0);
         SecureZeroMemory(pass.data(),pass.size());
-        if(ok)body="v=1.16.1&c=MANTRA&type=newest&size=50&u="+encoded(utf8(q.user))+"&s="+salt+"&t="+hex(digest,size);
+        if(ok)body="v=1.16.1&c=MANTRA&type="+string(q.sync?"alphabeticalByName&size=200":"newest&size=50")+"&offset="+std::to_string(q.offset)+"&u="+encoded(utf8(q.user))+"&s="+salt+"&t="+hex(digest,size);
     }
     if(hash)CryptDestroyHash(hash);CryptReleaseContext(provider,0);return ok;
 }
@@ -62,9 +73,11 @@ static bool parse(Query &q,const std::vector<BYTE> &bytes){
             if(!name)continue;
             if(!wcscmp(name,L"subsonic-response"))root=attribute(r,L"status")==L"ok";
             else if(root && !wcscmp(name,L"albumList2"))list=true;
-            else if(list && !wcscmp(name,L"album") && q.albums.size()<50){
+            else if(list && !wcscmp(name,L"album")){
                 auto title=attribute(r,L"name"),artist=attribute(r,L"artist");
-                q.albums.push_back(artist.empty()?title:artist+L" — "+title);
+                auto id=utf8(attribute(r,L"id"));++q.rows;
+                if(!id.empty() && q.ids.insert(id).second)
+                    q.albums.push_back({id,utf8(artist.empty()?title:artist+L" — "+title)});
             }else if(!wcscmp(name,L"error"))q.status=L"Server rejected the request. Check your login and Subsonic API access.";
         }
         r->Release();
@@ -82,7 +95,7 @@ static void fetch(Query &q){
     path+=L"/rest/getAlbumList2.view";
     string body;q.status=L"Could not prepare the secure request.";
     if(!auth(q,body))return;
-    Internet session{WinHttpOpen(L"MANTRA/0.17",WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY,nullptr,nullptr,0)};
+    Internet session{WinHttpOpen(L"MANTRA/0.18",WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY,nullptr,nullptr,0)};
     if(!session.h)return;
     WinHttpSetTimeouts(session.h,5000,8000,8000,10000);
     Internet conn{WinHttpConnect(session.h,host.c_str(),u.nPort,0)};if(!conn.h)return;
@@ -99,12 +112,19 @@ static void fetch(Query &q){
     q.status=L"Could not read the album list.";
     do{if(!WinHttpReadData(req.h,chunk,sizeof(chunk),&n) || bytes.size()+n>1024*1024)return;
        bytes.insert(bytes.end(),chunk,chunk+n);}while(n);
-    if(parse(q,bytes))q.status=L"Connected over HTTPS. Recent albums: "+std::to_wstring(q.albums.size());
+    q.ok=parse(q,bytes);
 }
 static DWORD WINAPI worker(void *arg){
     std::unique_ptr<std::shared_ptr<Query>> owner((std::shared_ptr<Query>*)arg);
     auto &q=**owner;HRESULT hr=CoInitializeEx(nullptr,COINIT_MULTITHREADED);
-    fetch(q);SecureZeroMemory(q.password.data(),q.password.size()*sizeof(wchar_t));q.done=true;
+    do{
+        q.rows=0;q.ok=false;auto before=q.albums.size();fetch(q);
+        if(!q.ok || !q.sync || q.rows<200)break;
+        if(before==q.albums.size() || q.offset>=1000000){q.ok=false;q.status=L"Server pagination did not complete.";break;}
+        q.offset+=q.rows;
+    }while(!q.cancelled);
+    if(q.ok)q.status=L"Albums: "+std::to_wstring(q.albums.size());
+    SecureZeroMemory(q.password.data(),q.password.size()*sizeof(wchar_t));q.done=true;
     if(SUCCEEDED(hr))CoUninitialize();return 0;
 }
 static wstring input(HWND h,int id){
@@ -116,18 +136,22 @@ static INT_PTR CALLBACK dialog(HWND h,UINT m,WPARAM w,LPARAM){
     if(m==WM_INITDIALOG){SetWindowLongPtrW(h,DWLP_USER,(LONG_PTR)new std::shared_ptr<Query>());
         SetDlgItemTextW(h,2101,L"https://");return TRUE;}
     if(m==WM_CLOSE || (m==WM_COMMAND && LOWORD(w)==IDCANCEL)){EndDialog(h,0);return TRUE;}
-    if(m==WM_DESTROY){KillTimer(h,1);delete state;return TRUE;}
-    if(m==WM_COMMAND && LOWORD(w)==2104 && state && !*state){
-        auto q=std::make_shared<Query>();q->url=input(h,2101);q->user=input(h,2102);q->password=input(h,2103);
+    if(m==WM_DESTROY){KillTimer(h,1);if(state && *state)(*state)->cancelled=true;delete state;return TRUE;}
+    if(m==WM_COMMAND && (LOWORD(w)==2104 || LOWORD(w)==2107) && state && !*state){
+        auto q=std::make_shared<Query>();q->sync=LOWORD(w)==2107;q->url=input(h,2101);q->user=input(h,2102);q->password=input(h,2103);
         if(q->user.empty() || q->password.empty()){SetDlgItemTextW(h,2105,L"Enter your username and password.");return TRUE;}
         auto arg=new std::shared_ptr<Query>(q);
         HANDLE t=CreateThread(nullptr,0,worker,arg,0,nullptr);
         if(!t){delete arg;SetDlgItemTextW(h,2105,L"Could not start the request.");return TRUE;}
         CloseHandle(t);*state=q;SendDlgItemMessageW(h,2106,LB_RESETCONTENT,0,0);
-        EnableWindow(GetDlgItem(h,2104),FALSE);SetDlgItemTextW(h,2105,L"Connecting…");SetTimer(h,1,100,nullptr);return TRUE;
+        EnableWindow(GetDlgItem(h,2107),FALSE);EnableWindow(GetDlgItem(h,2104),FALSE);SetDlgItemTextW(h,2105,L"Connecting…");SetTimer(h,1,100,nullptr);return TRUE;
     }
     if(m==WM_TIMER && state && *state && (*state)->done){
-        KillTimer(h,1);for(auto &s:(*state)->albums)SendDlgItemMessageW(h,2106,LB_ADDSTRING,0,(LPARAM)s.c_str());
+        KillTimer(h,1);auto &q=**state;
+        if(q.ok && q.sync)q.status=save_source(q)?L"Added to Music folders. Albums: "+std::to_wstring(q.albums.size()):L"Could not save library.";
+        if(q.ok)for(size_t i=0;i<std::min<size_t>(50,q.albums.size());++i)
+            SendDlgItemMessageW(h,2106,LB_ADDSTRING,0,(LPARAM)wide(q.albums[i].title).c_str());
+        EnableWindow(GetDlgItem(h,2107),TRUE);
         SetDlgItemTextW(h,2105,(*state)->status.c_str());EnableWindow(GetDlgItem(h,2104),TRUE);state->reset();return TRUE;
     }
     return FALSE;

@@ -1,4 +1,4 @@
-MANTRA · Første Windows-test · 0.17
+MANTRA · Første Windows-test · 0.18
 
 1. Højreklik på ZIP-filen og vælg “Udpak alle”.
 2. Åbn MANTRA.exe i den udpakkede mappe.
@@ -46,3 +46,5 @@ Album Roulette: Åbn knappen øverst, og vælg All genres eller en genre. Draw a
 0.16: En sølvskive betyder CD-kilde ifølge tag eller mappe, en sort plade betyder vinyl, og en node betyder ukendt kilde. Tallene viser filens bitdybde og kHz. Klik på en linje og tryk Delete for at fjerne den fra listen. Luk hovedvinduet for at gemme layoutet til næste start.
 
 0.17: Klik på et album, hold Ctrl og klik på flere. Træk et markeret albumnavn over i playlisten. Playlist > Save playlist as gemmer din liste. Add saved playlist føjer den til køen. Sources > Navidrome (HTTPS) viser op til 50 nye albummer. Brug serverens HTTPS-adresse og skriv dit login i programmet. Denne prøve henter kun albumoplysninger.
+
+0.18: Markering er rød. Sølvskive betyder op til 16 bit, mørk plade over 16 bit. Sources > Navidrome > Add / refresh library henter albumkataloget. Luk dialogen og fold Navidrome ud i Music folders. Du kan bladre i albumnavnene. Streaming kommer senere.

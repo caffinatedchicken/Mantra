@@ -88,3 +88,5 @@ For 0.15 compile tests/cover_source.cpp with src/roulette.cpp and the decoder as
 For 0.16 compile and run tests/source_hint.c, tests/playlist.c and tests/layout.c as separate C programs. They check medium classification, deleting one duplicate, registry persistence and docked window geometry with simulated Windows handles. Verify actual row painting and multi-monitor geometry on Windows.
 
 For 0.17 run c++ -std=c++17 tests/m3u.cpp -o /tmp/test-m3u and /tmp/test-m3u. Build using the existing Zig toolchain. Windows smoke tests include Ctrl-dragging three albums across detached panels, saving and re-adding an M3U8, and logging in to a Navidrome HTTPS server with a trusted certificate.
+
+0.18: compile and run tests/nav_catalog.cpp with a C++17 compiler. Covers snapshot round-trip with Unicode, quotes, identical titles with distinct IDs, empty catalogs and incomplete input. Real Windows catalog sync needs server validation.

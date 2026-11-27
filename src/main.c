@@ -30,6 +30,9 @@ extern bool drop_albums(HWND,HTREEITEM,int (*)(const wchar_t*));
 extern bool write_m3u(const wchar_t*,int,const wchar_t* (*)(int));
 extern bool add_m3u(const wchar_t*,int (*)(const wchar_t*));
 extern void navidrome(HWND);
+extern void nav_load(HWND);
+extern bool nav_expand(HTREEITEM);
+extern bool nav_remove(HTREEITEM);
 static HTREEITEM album_drag;
 typedef struct {HWND h; int x,y,width,height;} Anchor;
 static Anchor anchors[64];
@@ -191,7 +194,7 @@ static void open_file(void) {
 static HWND album_info;
 static void show_album_info(void) {
     SetWindowTextW(album_info,L"");
-    if(!selected[0])return;
+    if(!selected[0]){if(TreeView_GetSelection(albums) && !folder_path(TreeView_GetSelection(albums)))SetWindowTextW(album_info,L"Navidrome album catalog · streaming is planned");return;}
     AlbumTags tags={0};
     drflac *f=drflac_open_file_with_metadata_w(selected,album_tags,&tags,NULL);
     if(!f)return;
@@ -235,7 +238,7 @@ static void add_album(void) {
     PIDLIST_ABSOLUTE item=SHBrowseForFolderW(&b);if(!item)return;
     wchar_t path[MAX_PATH];BOOL ok=SHGetPathFromIDListW(item,path);CoTaskMemFree(item);if(!ok)return;
     HTREEITEM root=TreeView_GetRoot(albums);
-    while(root && _wcsicmp(folder_path(root),path))root=TreeView_GetNextSibling(albums,root);
+    while(root && (!folder_path(root) || _wcsicmp(folder_path(root),path)))root=TreeView_GetNextSibling(albums,root);
     if(!root){
         if(RegSetKeyValueW(HKEY_CURRENT_USER,regpath,path,REG_SZ,path,(DWORD)((wcslen(path)+1)*sizeof(wchar_t)))!=ERROR_SUCCESS){
             status(L"Could not save the music folder.");return;
@@ -247,7 +250,8 @@ static void add_album(void) {
 static void remove_root(void) {
     HTREEITEM root=TreeView_GetSelection(albums);
     const wchar_t *path=folder_path(root);
-    if(!path || TreeView_GetParent(albums,root))return;
+    if(!root || TreeView_GetParent(albums,root))return;
+    if(!path){if(!nav_remove(root))status(L"Could not remove Navidrome catalog.");return;}
     LONG rc=RegDeleteKeyValueW(HKEY_CURRENT_USER,regpath,path);
     if(rc!=ERROR_SUCCESS && rc!=ERROR_FILE_NOT_FOUND){status(L"Could not remove the saved folder.");return;}
     TreeView_DeleteItem(albums,root);
@@ -611,6 +615,7 @@ static void init_ui(void){
         RegCloseKey(key);
     }
     TreeView_SelectItem(albums,TreeView_GetRoot(albums));load_tracks();choose_track();
+    nav_load(albums);
     init_window_menu();
 }
 static LRESULT CALLBACK wnd(HWND h,UINT msg,WPARAM wp,LPARAM lp){
@@ -679,12 +684,34 @@ static LRESULT CALLBACK wnd(HWND h,UINT msg,WPARAM wp,LPARAM lp){
         if(note->hwndFrom==albums){
             NMTREEVIEWW *tree=(NMTREEVIEWW*)lp;
             switch(note->code){
+            case NM_CUSTOMDRAW:{
+                NMTVCUSTOMDRAW *draw=(NMTVCUSTOMDRAW*)lp;
+                if(draw->nmcd.dwDrawStage==CDDS_PREPAINT)return CDRF_NOTIFYITEMDRAW;
+                if(draw->nmcd.dwDrawStage==CDDS_ITEMPREPAINT && is_marked((HTREEITEM)draw->nmcd.dwItemSpec)){
+                    draw->nmcd.uItemState&=~(CDIS_SELECTED|CDIS_HOT);
+                    draw->clrTextBk=RGB(170,35,54);draw->clrText=RGB(255,255,255);
+                    return CDRF_NOTIFYPOSTPAINT;
+                }
+                if(draw->nmcd.dwDrawStage==CDDS_ITEMPOSTPAINT){
+                    HTREEITEM item=(HTREEITEM)draw->nmcd.dwItemSpec;RECT r;
+                    wchar_t label[2048];TVITEMW t={0};
+                    t.mask=TVIF_TEXT;t.hItem=item;t.pszText=label;t.cchTextMax=2048;
+                    if(TreeView_GetItemRect(albums,item,&r,TRUE) && TreeView_GetItem(albums,&t)){
+                        HDC dc=draw->nmcd.hdc;int saved=SaveDC(dc);
+                        SetBkColor(dc,RGB(170,35,54));ExtTextOutW(dc,0,0,ETO_OPAQUE,&r,NULL,0,NULL);
+                        SetBkMode(dc,TRANSPARENT);SetTextColor(dc,RGB(255,255,255));r.left+=2;
+                        DrawTextW(dc,label,-1,&r,DT_SINGLELINE|DT_VCENTER|DT_NOPREFIX|DT_END_ELLIPSIS);
+                        RestoreDC(dc,saved);
+                    }
+                }
+                return CDRF_DODEFAULT;
+            }
             case TVN_BEGINDRAGW:
                 TreeView_SelectItem(albums,tree->itemNew.hItem);
                 if(SendMessageW(tracks,LB_GETCOUNT,0,0)>0){album_drag=tree->itemNew.hItem;SetCapture(win);}
                 break;
             case TVN_DELETEITEMW:forget_mark(tree->itemOld.hItem);if(playing_folder==tree->itemOld.hItem)playing_folder=NULL;free((void*)tree->itemOld.lParam);break;
-            case TVN_ITEMEXPANDINGW:if(tree->action==TVE_EXPAND)expand_folder(tree->itemNew.hItem);break;
+            case TVN_ITEMEXPANDINGW:if(tree->action==TVE_EXPAND && !nav_expand(tree->itemNew.hItem))expand_folder(tree->itemNew.hItem);break;
             case TVN_SELCHANGEDW:load_tracks();choose_track();show_album_info();break;
             }
         }
@@ -774,7 +801,7 @@ int WINAPI wWinMain(HINSTANCE instance,HINSTANCE previous,LPWSTR cmd,int show){
     c.hCursor=LoadCursorW(NULL,IDC_ARROW);c.hIcon=LoadIconW(instance,MAKEINTRESOURCEW(1));RegisterClassW(&c);
     DWORD style=WS_OVERLAPPEDWINDOW;
     RECT r={0,0,1000,660};AdjustWindowRect(&r,style,FALSE);
-    HWND h=CreateWindowW(c.lpszClassName,L"MANTRA   /   Local listening preview 0.17",style,CW_USEDEFAULT,CW_USEDEFAULT,r.right-r.left,r.bottom-r.top,NULL,NULL,instance,NULL);
+    HWND h=CreateWindowW(c.lpszClassName,L"MANTRA   /   Local listening preview 0.18",style,CW_USEDEFAULT,CW_USEDEFAULT,r.right-r.left,r.bottom-r.top,NULL,NULL,instance,NULL);
     if(!h){CoUninitialize();return 1;} ShowWindow(h,show);restore_layout();
     MSG m;while(GetMessageW(&m,NULL,0,0)>0){if(!(roulette_window && IsDialogMessageW(roulette_window,&m)) && !(floats[0] && IsDialogMessageW(floats[0],&m)) && !(floats[1] && IsDialogMessageW(floats[1],&m)) && !IsDialogMessageW(h,&m)){TranslateMessage(&m);DispatchMessageW(&m);}}
     CoUninitialize();return 0;

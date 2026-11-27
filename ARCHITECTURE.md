@@ -130,3 +130,5 @@ Owned floating tool windows share the main task-switcher entry. A 12-pixel edge 
 Visible playlist rows are inspected one at a time on a worker. Results are matched to an entry ID to tolerate edits during inspection. Source hints use media tags and then folder names. Resolution comes from the FLAC stream. Window placements, splitter values and panel links are saved together in the per-user registry before teardown.
 
 0.17 adds a native UTF-8 M3U8 reader/writer and tree selection in click order. The Navidrome preview requests getAlbumList2 (newest, up to 50) through WinHTTP on a worker thread. Authentication uses a fresh Subsonic salt and token in a POST body. Normal Windows certificate validation applies. Redirects are disabled. Credentials stay in memory until the dialog closes or request finishes. No audio files are fetched.
+
+0.18 pages through getAlbumList2, identifies editions by server album ID, and saves complete catalogs under LocalAppData/MANTRA/Navidrome per base URL and username. Snapshots use temporary files and atomic replacement. Tree branches materialize in groups of 250. Credentials and audio are excluded from snapshots.

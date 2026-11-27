@@ -28,6 +28,7 @@ BEGIN
     LTEXT "Password", -1, 8, 53, 54, 12
     EDITTEXT 2103, 64, 50, 215, 14, 0x508100a0
     DEFPUSHBUTTON "List recent albums", 2104, 64, 70, 92, 16
+    PUSHBUTTON "Add / refresh library", 2107, 162, 70, 114, 16
     LTEXT "Use the HTTPS address of your server.", 2105, 8, 94, 271, 22
     LISTBOX 2106, 8, 115, 271, 84, 0x50a10001
 END

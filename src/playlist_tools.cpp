@@ -36,7 +36,7 @@ extern "C" bool drop_albums(HWND tree,HTREEITEM item,int (*append)(const wchar_t
     auto group=is_marked(item)?marked:std::vector<HTREEITEM>{item};
     for(auto album:group){
         TVITEMW t{};t.mask=TVIF_PARAM;t.hItem=album;
-        if(!TreeView_GetItem(tree,&t))return false;
+        if(!TreeView_GetItem(tree,&t) || !t.lParam)return false;
         fs::path folder((const wchar_t*)t.lParam);
         Paths paths;std::error_code ec;
         for(fs::directory_iterator it(folder,ec),end;!ec && it!=end;it.increment(ec)){

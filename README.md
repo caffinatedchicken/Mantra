@@ -2,12 +2,13 @@
 
 ![MANTRA copper knot and record grooves](assets/mantra-logo.png)
 
-**Windows 11 x64 portable preview** · [Download MANTRA 0.17](https://github.com/caffinatedchicken/Mantra/raw/refs/heads/main/downloads/MANTRA-0.17-Windows-x64.zip)
+**Windows 11 x64 portable preview** · [Download MANTRA 0.18](https://github.com/caffinatedchicken/Mantra/raw/refs/heads/main/downloads/MANTRA-0.18-Windows-x64.zip)
 
 Extract the ZIP, run MANTRA.exe and select a FLAC file. Each release includes the corresponding source and license. These are unsigned development previews.
 
 | Version | Change |
 |---|---|
+| [0.18](https://github.com/caffinatedchicken/Mantra/raw/refs/heads/main/downloads/MANTRA-0.18-Windows-x64.zip) | Red album selection, resolution icons, saved Navidrome catalog |
 | [0.17](https://github.com/caffinatedchicken/Mantra/raw/refs/heads/main/downloads/MANTRA-0.17-Windows-x64.zip) | Ctrl-select albums, named playlists, experimental HTTPS Navidrome album listing |
 | [0.16](https://github.com/caffinatedchicken/Mantra/raw/refs/heads/main/downloads/MANTRA-0.16-Windows-x64.zip) | Remember panel layout, remove individual entries and show playlist source icons |
 | [0.15.1](https://github.com/caffinatedchicken/Mantra/raw/refs/heads/main/downloads/MANTRA-0.15.1-Windows-x64.zip) | Magnetic library and playlist windows, grouped Alt+Tab and clean timeline redraw |
@@ -36,7 +37,7 @@ Explore. Discover. Immerse.
 
 A proposed free Windows 11 music player for collectors who keep albums in more than one place. Pick an edition, see what reaches the audio driver, and listen to the whole record. Discovery and MilkDrop-style visuals are optional. Ordinary local listening requires no account.
 
-**Phase 1 · Windows x64 preview 0.17.** Extract the portable ZIP, open MANTRA.exe, select your output device, then choose Open FLAC. Use Add folder to register a music directory. Expand folders in the left tree, select an album, then press Play. Remove forgets a selected top-level entry. The player remembers folder paths under the current Windows user. A single file opens independently. Album tracks advance in filename order.
+**Phase 1 · Windows x64 preview 0.18.** Extract the portable ZIP, open MANTRA.exe, select your output device, then choose Open FLAC. Use Add folder to register a music directory. Expand folders in the left tree, select an album, then press Play. Remove forgets a selected top-level entry. The player remembers folder paths under the current Windows user. A single file opens independently. Album tracks advance in filename order.
 
 Includes a native desktop UI, a streaming integer FLAC decoder, strict WASAPI Exclusive output and driver-level Signal Path. The Windows binary was cross-built. Decoder and sample packing passed byte comparisons on Linux. Preview 0.1 launched on Windows 11 and opened the DragonFly Black at 24/96, but sounded distorted in the listening test. Preview 0.2 played several Maiden tracks cleanly at 24/96 on that device but rejected a stereo 16/44.1 file. Preview 0.3 negotiated 44.1 → 96 → 44.1 kHz on the DragonFly Black v1.5. Preview 0.4 offers an explicit per-track 96 kHz retry for an unsupported 192 kHz source. The listener subsequently confirmed 192 to 96 kHz playback on the DragonFly. No verified bit-perfect hardware claim. Preview 0.7 joins adjacent native FLAC tracks with matching rate, depth and channels in one exclusive session. PCM continuity passed a byte comparison. The listener confirmed a seamless 24/96 transition on a DragonFly Black. Click or drag the playback timeline to seek within the current track.
 
@@ -66,6 +67,8 @@ Drag a panel heading or use Windows → Float playlist / Float albums / artists.
 
 Drag a floating panel close to a player or panel edge to attach it. Move its title bar away from the edge to release it. The main window owns both floating panels for Alt+Tab.
 
-Playlist rows show the FLAC resolution. A silver disc indicates a CD source hint, a dark record indicates vinyl, and a note indicates unspecified origin. Explicit media tags take priority over folder hints. CD quality describes 16-bit/44.1 kHz regardless of origin. Delete removes the selected entry. Closing the main window saves the current panel layout.
+Playlist rows show the FLAC resolution. Silver discs indicate up to 16 bits, dark records indicate higher bit depth and a note means unknown resolution. A separate CD or Vinyl label shows source hints. Explicit media tags take priority over folder hints. CD quality describes 16-bit/44.1 kHz regardless of origin. Delete removes the selected entry. Closing the main window saves the current panel layout.
 
 Ctrl-click album names to select several, then drag one selected name to Playlist. Playlist → Save playlist as writes an ordered UTF-8 M3U8 file. Add saved playlist appends its entries. Sources → Navidrome (HTTPS) lists up to 50 recent albums. Enter credentials on your PC for each new dialog. Remote playback is planned.
+
+Select Sources → Navidrome → Add / refresh library to fetch the full album catalog. Expand the Navidrome entry in Music folders after closing the dialog. Remove on that entry forgets the local catalog. Albums persist after restart. This preview indexes album metadata only.

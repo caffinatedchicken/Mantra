@@ -52,17 +52,18 @@ static void draw_queue_entry(DRAWITEMSTRUCT *d){
         int x=r.left+4,y=(r.top+r.bottom-16)/2;
         SelectObject(dc,GetStockObject(NULL_PEN));SelectObject(dc,brush);
         SetBkMode(dc,TRANSPARENT);SetTextColor(dc,RGB(246,225,200));
-        if(e->medium){
-            fill_ellipse(dc,e->medium==SOURCE_CD?RGB(200,215,222):RGB(153,134,122),x,y,16);
-            if(e->medium==SOURCE_VINYL)fill_ellipse(dc,RGB(28,25,24),x+1,y+1,14);
-            fill_ellipse(dc,e->medium==SOURCE_CD?RGB(125,151,162):RGB(202,134,85),x+4,y+4,8);
+        if(e->bits){
+            fill_ellipse(dc,e->bits<=16?RGB(200,215,222):RGB(153,134,122),x,y,16);
+            if(e->bits>16)fill_ellipse(dc,RGB(28,25,24),x+1,y+1,14);
+            fill_ellipse(dc,e->bits<=16?RGB(125,151,162):RGB(202,134,85),x+4,y+4,8);
             fill_ellipse(dc,RGB(47,43,40),x+6,y+6,4);
         }else{RECT note={x,y-2,x+18,y+19};DrawTextW(dc,L"♪",1,&note,DT_CENTER|DT_SINGLELINE);}
         const wchar_t *name=wcsrchr(e->path,L'\\');r.left+=26;
         if(e->rate){
             wchar_t quality[72],rate[24];
             swprintf(rate,24,L"%g",(double)e->rate/1000);
-            swprintf(quality,72,L"%u/%ls%ls",e->bits,rate,
+            swprintf(quality,72,L"%u/%ls%ls%ls",e->bits,rate,
+                e->medium==SOURCE_CD?L" · CD":e->medium==SOURCE_VINYL?L" · Vinyl":L"",
                 e->bits==16 && e->rate==44100?L" · CD quality":e->bits>16 && e->rate>48000?L" · Hi-res":L"");
             SIZE size;GetTextExtentPoint32W(dc,quality,(int)wcslen(quality),&size);
             if(r.right-r.left<=size.cx+55){

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.18 · Library catalog and visible selections
+
+Red album selection, resolution-based playlist icons, and persistent Navidrome catalog import and refresh.
+
 ## 0.17 · Multi-album drag and named playlists
 
 Ctrl-select album folders, export and append UTF-8 playlists and preview recent albums from a Navidrome HTTPS server.

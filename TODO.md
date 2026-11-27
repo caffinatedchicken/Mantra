@@ -32,3 +32,5 @@ Verify 0.15.1 timeline redraw, magnetic drag, monitor transitions and Alt+Tab gr
 Verify 0.16 playlist symbols and Delete while playing, and close/reopen with magnetically attached panels on Windows.
 
 Verify 0.17 Ctrl-selection and M3U8 save/load on Windows. Test successful and failed HTTPS login on Navidrome including servers mounted under a path. Original FLAC streaming and integration into the main library remain planned.
+
+0.18 Windows check: check red markings after focus changes, add a multi-page catalog, restart, refresh, then remove the source. Verify playback in a future streaming milestone.
