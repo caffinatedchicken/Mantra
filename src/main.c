@@ -14,7 +14,7 @@
 #include "play_order.h"
 #include "track_action.h"
 
-enum { ID_OPEN_FLAC=100, ALBUM_ADD, PLAY, PAUSE, STOP, DEVICE, ALBUMS, TRACKS, REFRESH, RETRY96, ALWAYS96, REMOVE_ROOT, PLAYLIST, CLEAR_LIST, PREVIOUS, NEXT, SHUFFLE, REPEAT, TUNING, ROULETTE, FLOAT_LIBRARY, FLOAT_QUEUE, SAVE_NAMED, ADD_NAMED, NAVIDROME, NAV_SEARCH, VISUALIZER };
+enum { ID_OPEN_FLAC=100, ALBUM_ADD, PLAY, PAUSE, STOP, DEVICE, ALBUMS, TRACKS, REFRESH, RETRY96, ALWAYS96, REMOVE_ROOT, PLAYLIST, CLEAR_LIST, PREVIOUS, NEXT, SHUFFLE, REPEAT, TUNING, ROULETTE, FLOAT_LIBRARY, FLOAT_QUEUE, SAVE_NAMED, ADD_NAMED, NAVIDROME, NAV_SEARCH, VISUALIZER, CACHE_SETTINGS };
 static HWND win, devices, albums, tracks, signal, now, pause_button, retry_button, always_button;
 static HWND remove_button,playlist;
 static BOOL queue_selected,queue_playing;
@@ -38,6 +38,8 @@ extern int finish_drop(int (*)(const wchar_t*));
 extern void nav_fill_tick(void);
 extern void nav_search(const wchar_t*);
 static HWND nav_search_box;
+extern int cache_percent(void);
+extern void cache_settings(HWND);
 extern void open_visual(HWND);
 extern void nav_load(HWND);
 extern bool nav_expand(HTREEITEM);
@@ -681,6 +683,9 @@ static LRESULT CALLBACK wnd(HWND h,UINT msg,WPARAM wp,LPARAM lp){
     case WM_ERASEBKGND:{RECT r;GetClientRect(h,&r);FillRect((HDC)wp,&r,dark);return 1;}
     case WM_TIMER:{
         if(wp==3){wchar_t query[257];KillTimer(win,3);GetWindowTextW(nav_search_box,query,257);nav_search(query);return 0;}
+        static int last_cache=-1;
+        int percent=cache_percent();
+        if(percent!=last_cache){last_cache=percent;InvalidateRect(seek_bar,NULL,FALSE);}
         nav_fill_tick();
         if(nav_poll(tracks,album_info) && !queue_selected)choose_track();
         int before=(int)SendMessageW(playlist,LB_GETCOUNT,0,0);
@@ -765,6 +770,7 @@ static LRESULT CALLBACK wnd(HWND h,UINT msg,WPARAM wp,LPARAM lp){
         case RETRY96:if(HIWORD(wp)==BN_CLICKED && IsWindowVisible(retry_button) && wcscmp(job.file,selected)==0)play(1);break;
         case FLOAT_LIBRARY:if(floats[LIBRARY_PANEL] && IsIconic(floats[LIBRARY_PANEL]))ShowWindow(floats[LIBRARY_PANEL],SW_RESTORE);else toggle_float(LIBRARY_PANEL);break;
         case FLOAT_QUEUE:if(floats[QUEUE_PANEL] && IsIconic(floats[QUEUE_PANEL]))ShowWindow(floats[QUEUE_PANEL],SW_RESTORE);else toggle_float(QUEUE_PANEL);break;
+        case CACHE_SETTINGS:cache_settings(win);break;
         case VISUALIZER:open_visual(win);break;
         case ROULETTE:open_roulette();break;
         case TUNING:if(HIWORD(wp)==CBN_SELCHANGE){
@@ -836,7 +842,7 @@ int WINAPI wWinMain(HINSTANCE instance,HINSTANCE previous,LPWSTR cmd,int show){
     c.hCursor=LoadCursorW(NULL,IDC_ARROW);c.hIcon=LoadIconW(instance,MAKEINTRESOURCEW(1));RegisterClassW(&c);
     DWORD style=WS_OVERLAPPEDWINDOW;
     RECT r={0,0,1000,660};AdjustWindowRect(&r,style,FALSE);
-    HWND h=CreateWindowW(c.lpszClassName,L"MANTRA   /   Local listening preview 0.22",style,CW_USEDEFAULT,CW_USEDEFAULT,r.right-r.left,r.bottom-r.top,NULL,NULL,instance,NULL);
+    HWND h=CreateWindowW(c.lpszClassName,L"MANTRA   /   Local listening preview 0.23",style,CW_USEDEFAULT,CW_USEDEFAULT,r.right-r.left,r.bottom-r.top,NULL,NULL,instance,NULL);
     if(!h){CoUninitialize();return 1;} ShowWindow(h,show);restore_layout();
     MSG m;while(GetMessageW(&m,NULL,0,0)>0){if(!(roulette_window && IsDialogMessageW(roulette_window,&m)) && !(floats[0] && IsDialogMessageW(floats[0],&m)) && !(floats[1] && IsDialogMessageW(floats[1],&m)) && !IsDialogMessageW(h,&m)){TranslateMessage(&m);DispatchMessageW(&m);}}
     CoUninitialize();return 0;

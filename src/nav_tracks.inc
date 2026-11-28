@@ -51,7 +51,9 @@ int nav_paths(const wstring &key,const string &id,std::vector<wstring> &paths){
     paths=q->songs;return 1;
 }
 #include "stream_window.h"
+#include "cache_read.inc"
 struct Stream{
+    CachedInput cached;
     std::unique_ptr<Request> request;
     Query query;
     HANDLE stop;
@@ -71,10 +73,12 @@ struct Stream{
 };
 extern "C" size_t nav_read(void *p,void *out,size_t n){
     auto &s=*(Stream*)p;
+    if(s.cached.active())return s.cached.read(out,n);
     return s.window.read(out,n,[&](auto dst,auto size){return s.receive(dst,size);});
 }
 extern "C" bool nav_seek(void *p,int offset,int origin){
     auto &s=*(Stream*)p;
+    if(s.cached.active())return s.cached.seek(offset,origin);
     if(origin==2)return false;
     int64_t pos=(origin==0?0:(int64_t)s.window.pos)+(int64_t)offset;
     return pos>=0 && s.window.seek(pos,[&](auto dst,auto size){return s.receive(dst,size);},[&]{return s.restart();});
@@ -83,12 +87,15 @@ extern "C" void *nav_stream(const wchar_t *path,HANDLE stop){
     NavRef ref;if(!nav_ref(path,ref))return nullptr;
     auto s=std::make_unique<Stream>();s->stop=stop;s->query.key=ref.key;s->query.song_id=ref.id;
     char signature[4];
-    if(!load_login(s->query) || !s->restart() || nav_read(s.get(),signature,4)!=4 ||
+    buffered=-1;if(!load_login(s->query))return nullptr;
+    bool cached=prepare_cache(s->query,stop,s->cached,s->request);
+    if(!cached)buffered=-1;
+    if(WaitForSingleObject(stop,0)==WAIT_OBJECT_0 || (!cached && !s->request && !s->restart()) || nav_read(s.get(),signature,4)!=4 ||
        memcmp(signature,"fLaC",4) || !nav_seek(s.get(),0,0))return nullptr;
     return s.release();
 }
-extern "C" size_t nav_pos(void *p){return ((Stream*)p)->window.pos;}
-extern "C" void nav_close(void *p){delete (Stream*)p;}
+extern "C" size_t nav_pos(void *p){auto &s=*(Stream*)p;return s.cached.active()?s.cached.pos:s.window.pos;}
+extern "C" void nav_close(void *p){delete (Stream*)p;buffered=-1;}
 
 #include "roulette.h"
 extern "C" int nav_roulette_catalog(Roulette *r){

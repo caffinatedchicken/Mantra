@@ -34,3 +34,21 @@ BEGIN
 END
 
 2400 RCDATA "build/visualizer.html"
+
+2300 DIALOGEX 0, 0, 310, 146
+STYLE 0x80ca00c0
+CAPTION "Navidrome audio cache"
+FONT 9, "Segoe UI"
+BEGIN
+    LTEXT "Cache limit", -1, 8, 10, 50, 12
+    COMBOBOX 2301, 68, 7, 102, 82, 0x50210003
+    EDITTEXT 2302, 178, 7, 65, 14, 0x50812080
+    CONTROL "Use RAM cache", 2303, "Button", 0x50010003, 68, 30, 120, 14
+    LTEXT "Disk folder", -1, 8, 54, 50, 12
+    EDITTEXT 2304, 68, 51, 180, 14, 0x50810080
+    PUSHBUTTON "Browse...", 2305, 252, 50, 52, 16
+    LTEXT "Selected tracks are buffered before playback when their size is known and fits the limit.", 2307, 8, 77, 295, 32
+    PUSHBUTTON "Clear cache", 2306, 8, 120, 74, 18
+    DEFPUSHBUTTON "Save", 1, 193, 120, 52, 18
+    PUSHBUTTON "Close", 2, 251, 120, 52, 18
+END

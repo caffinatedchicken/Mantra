@@ -2,12 +2,13 @@
 
 ![MANTRA copper knot and record grooves](assets/mantra-logo.png)
 
-**Windows 11 x64 portable preview** · [Download MANTRA 0.22](https://github.com/caffinatedchicken/Mantra/raw/refs/heads/main/downloads/MANTRA-0.22-Windows-x64.zip)
+**Windows 11 x64 portable preview** · [Download MANTRA 0.23](https://github.com/caffinatedchicken/Mantra/raw/refs/heads/main/downloads/MANTRA-0.23-Windows-x64.zip)
 
 Extract the ZIP, run MANTRA.exe and select a FLAC file. Each release includes the corresponding source and license. These are unsigned development previews.
 
 | Version | Change |
 |---|---|
+| [0.23](https://github.com/caffinatedchicken/Mantra/raw/refs/heads/main/downloads/MANTRA-0.23-Windows-x64.zip) | Experimental Navidrome audio cache and visualizer sizing changes |
 | [0.22](https://github.com/caffinatedchicken/Mantra/raw/refs/heads/main/downloads/MANTRA-0.22-Windows-x64.zip) | Unified Album Roulette and audio-reactive MilkDrop presets |
 | [0.21](https://github.com/caffinatedchicken/Mantra/raw/refs/heads/main/downloads/MANTRA-0.21-Windows-x64.zip) | Flat Navidrome album lists and artist/album search |
 | [0.20](https://github.com/caffinatedchicken/Mantra/raw/refs/heads/main/downloads/MANTRA-0.20-Windows-x64.zip) | Navidrome quality labels and remembered connection settings |

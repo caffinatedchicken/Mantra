@@ -23,6 +23,7 @@ using std::wstring;
 using std::string;
 static std::mutex quality_lock;
 static std::map<std::pair<wstring,string>,NavQuality> hints,probed;
+static std::map<std::pair<wstring,string>,string> track_albums;
 struct Query{
     wstring url,user,password,status,key;
     string album_id,song_id,cover_id;
@@ -109,7 +110,7 @@ static bool parse(Query &q,const std::vector<BYTE> &bytes){
                 auto path=attribute(r,L"path");auto slash=path.find_last_of(L"/\\");
                 if(slash!=wstring::npos)meta.medium=medium_words(path.substr(0,slash).c_str());
                 q.qualities.push_back(meta);
-                {std::lock_guard<std::mutex> lock(quality_lock);hints[{q.key,id}]=meta;}
+                {std::lock_guard<std::mutex> lock(quality_lock);hints[{q.key,id}]=meta;track_albums[{q.key,id}]=q.album_id;}
                 for(auto &c:title)if(c<32 || c==L'\\' || c==L'/')c=L' ';
                 auto encoded_id=hex((BYTE*)id.data(),id.size());
                 wchar_t num[24];swprintf(num,24,L"%04u · ",(unsigned)q.songs.size()+1);
@@ -218,6 +219,7 @@ extern "C" bool nav_quality(const wchar_t *path,unsigned *bits,unsigned *rate,in
     }
     *bits=meta.bits;*rate=meta.rate;*medium=meta.medium;return meta.bits && meta.rate;
 }
+#include "cache_settings.inc"
 #include "nav_tracks.inc"
 static wstring input(HWND h,int id){
     HWND edit=GetDlgItem(h,id);wstring s(GetWindowTextLengthW(edit)+1,0);

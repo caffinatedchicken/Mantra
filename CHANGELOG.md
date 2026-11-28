@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.23 · Windows preview
+
+Adds configurable Navidrome audio caching and adjusts visualizer sizing. Windows playback through the end of streamed tracks and visualizer window coverage still need hardware testing.
+
 ## 0.22 · Unified Roulette and Psychedelic Mode
 
 Draw local and remote albums together, fetch server covers and play or queue remote FLAC. Added an independent WebGL visualization window with four bundled Geiss presets.

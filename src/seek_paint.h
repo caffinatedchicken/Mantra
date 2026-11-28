@@ -10,6 +10,9 @@ static void paint_timeline(HWND bar,HDC dc){
     HBRUSH brush=(HBRUSH)GetStockObject(DC_BRUSH);
     RECT rail={channel.left,y-1,channel.right,y+2};
     SetDCBrushColor(dc,RGB(103,89,79));FillRect(dc,&rail,brush);
+    int cache=cache_percent();
+    if(cache>=0){RECT buffer={channel.left,y-5,channel.left+MulDiv(channel.right-channel.left,cache,100),y-3};
+        SetDCBrushColor(dc,RGB(110,160,153));FillRect(dc,&buffer,brush);}
     rail.right=x;
     SetDCBrushColor(dc,RGB(202,139,96));FillRect(dc,&rail,brush);
     for(int i=0;i<=4;i++){

@@ -18,7 +18,7 @@ function audioFrame(encoded){
  for(let i=0;i<1024;i++){left[i]=samples.charCodeAt(i*2);right[i]=samples.charCodeAt(i*2+1);mix[i]=(left[i]+right[i])>>1}
  expiry=performance.now()+200;
 }
-function bounds(){const scale=Math.min(1,1920/innerWidth,1080/innerHeight);return {width:Math.max(2,Math.round(innerWidth*scale)),height:Math.max(2,Math.round(innerHeight*scale))}}
+function bounds(){const rect=canvas.getBoundingClientRect(),scale=Math.min(devicePixelRatio||1,1920/rect.width,1080/rect.height);return {width:Math.max(2,Math.round(rect.width*scale)),height:Math.max(2,Math.round(rect.height*scale)),pixelRatio:1}}
 function choose(index,blend){active=index;select.selectedIndex=index;visualizer.loadPreset(presets[names[index]],blend);start=performance.now()}
 function next(){choose((active+1+Math.floor(Math.random()*(names.length-1)))%names.length,1.5)}
 function fullscreen(){if(window.chrome?.webview)window.chrome.webview.postMessage('fullscreen');else if(document.fullscreenElement)document.exitFullscreen();else document.documentElement.requestFullscreen()}
@@ -29,7 +29,9 @@ try{
  const size=bounds();canvas.width=size.width;canvas.height=size.height;
  visualizer=(butterchurn.default||butterchurn).createVisualizer(null,canvas,size);choose(0,0);
  select.onchange=()=>choose(select.selectedIndex,1);document.querySelector('#next').onclick=next;
- onresize=()=>{const s=bounds();visualizer.setRendererSize(s.width,s.height)};
+ function resize(){const s=bounds();if(canvas.width===s.width && canvas.height===s.height)return;
+  canvas.width=s.width;canvas.height=s.height;visualizer.setRendererSize(s.width,s.height,{pixelRatio:1})}
+ onresize=resize;new ResizeObserver(resize).observe(canvas);
  window.chrome?.webview?.addEventListener('message',e=>audioFrame(e.data));
  function frame(t){
   if(t-last>=1000/31){last=t;if(expiry && t>expiry){silence();expiry=0}if(document.querySelector('#auto').checked && t-start>30000)next();

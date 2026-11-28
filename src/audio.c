@@ -197,6 +197,12 @@ DWORD WINAPI play_audio(void *argument) {
             continue;
         }
         if (WaitForSingleObject(queue.ready_slots,0)!=WAIT_OBJECT_0) {
+            if(remote && running){
+                BYTE *silent=NULL;CHECK(IAudioRenderClient_GetBuffer(render,frames,&silent));
+                CHECK(IAudioRenderClient_ReleaseBuffer(render,frames,AUDCLNT_BUFFERFLAGS_SILENT));
+                if(last_hz){report(p,L"Buffering Navidrome audio…");last_hz=0;}
+                continue;
+            }
             stage=L"PCM buffer underrun (decoder did not keep up)"; hr=E_FAIL; goto done;
         }
         unsigned got=queue.used[slot];
