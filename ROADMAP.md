@@ -1,5 +1,7 @@
 # Development roadmap
 
+0.35 introduces optional lyrics lookup in a separate listening window.
+
 0.34 adds a classic in-player menu strip and live volume.
 
 0.33 brings settings into the player and allows a compact listening height.

@@ -1,5 +1,7 @@
 # Phase 0 architecture decision
 
+Lyrics uses a separate WebView2 controller and the shared embedded-page host. While open it receives playback time and tag changes. It sends artist, title, album and duration to LRCLIB over HTTPS. Stale fetches are aborted and late responses are ignored. Pages use separate profiles.
+
 The menu headings open the existing native submenus. The render thread samples player volume once per WASAPI buffer. Unity gain bypasses scaling. Lower gain scales signed integer samples at the negotiated valid bit depth and preserves container padding.
 
 The player owns one native popup menu invoked from a client-area button. The compact layout derives Signal Path visibility from client height, detached panels and the existing saved preference.

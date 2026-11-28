@@ -1,4 +1,6 @@
-MANTRA · Første Windows-test · 0.34
+MANTRA · Første Windows-test · 0.35
+
+Åbn Windows → Lyrics under afspilning for at slå sangteksten op på LRCLIB. Luk vinduet for at stoppe opslag.
 
 Menuerne sidder over displayet. Help → About MANTRA viser buildnummeret.
 

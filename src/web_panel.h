@@ -1,0 +1,61 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Private WebView2 host shared by the visualizer and lyrics translation units.
+namespace {
+template<class Interface> struct Handler:Interface{
+    ULONG refs=1;unsigned epoch=generation;GUID iid{};
+    Handler(const wchar_t *guid){CLSIDFromString(guid,&iid);}
+    HRESULT STDMETHODCALLTYPE QueryInterface(REFIID riid,void **out) override{
+        if(!out)return E_POINTER;*out=nullptr;
+        if(!IsEqualIID(riid,IID_IUnknown) && !IsEqualIID(riid,iid))return E_NOINTERFACE;
+        *out=static_cast<Interface*>(this);AddRef();return S_OK;
+    }
+    ULONG STDMETHODCALLTYPE AddRef() override{return ++refs;}
+    ULONG STDMETHODCALLTYPE Release() override{auto n=--refs;if(!n)delete this;return n;}
+    virtual ~Handler()=default;
+    bool current()const{return window && epoch==generation;}
+};
+struct Message:Handler<ICoreWebView2WebMessageReceivedEventHandler>{
+    Message():Handler(L"{57213f19-00e6-49fa-8e07-898ea01ecbd2}"){}
+    HRESULT STDMETHODCALLTYPE Invoke(ICoreWebView2*,ICoreWebView2WebMessageReceivedEventArgs *args) override{
+        LPWSTR s=nullptr;if(current() && SUCCEEDED(args->TryGetWebMessageAsString(&s))){
+            on_message(s);
+            CoTaskMemFree(s);
+        }return S_OK;
+    }
+};
+struct Ready:Handler<ICoreWebView2CreateCoreWebView2ControllerCompletedHandler>{
+    Ready():Handler(L"{6c4819f3-c9b7-4260-8127-c9f5bde7f68c}"){}
+    HRESULT STDMETHODCALLTYPE Invoke(HRESULT hr,ICoreWebView2Controller *c) override{
+        if(!current())return S_OK;
+        if(FAILED(hr)|| !c || FAILED(c->get_CoreWebView2(&browser))){failure();return S_OK;}
+        controller=c;c->AddRef();resize();c->put_IsVisible(TRUE);
+        HRSRC res=FindResourceW(nullptr,MAKEINTRESOURCEW(page_resource),MAKEINTRESOURCEW(10));
+        if(!res){failure();return S_OK;}
+        auto src=(const char*)LockResource(LoadResource(nullptr,res));int size=SizeofResource(nullptr,res);
+        int n=MultiByteToWideChar(CP_UTF8,0,src,size,nullptr,0);std::wstring html(n,0);
+        MultiByteToWideChar(CP_UTF8,0,src,size,html.data(),n);
+        EventRegistrationToken token{};auto handler=new Message;browser->add_WebMessageReceived(handler,&token);handler->Release();
+        if(FAILED(browser->NavigateToString(html.c_str()))){failure();return S_OK;}
+        on_ready();return S_OK;
+    }
+};
+struct Env:Handler<ICoreWebView2CreateCoreWebView2EnvironmentCompletedHandler>{
+    Env():Handler(L"{4e8a3389-c9d8-4bd2-b6b5-124fee6cc14d}"){}
+    HRESULT STDMETHODCALLTYPE Invoke(HRESULT hr,ICoreWebView2Environment *env) override{
+        if(!current())return S_OK;
+        if(FAILED(hr)||!env){failure();return S_OK;}
+        auto handler=new Ready;hr=env->CreateCoreWebView2Controller(window,handler);handler->Release();
+        if(FAILED(hr))failure();return S_OK;
+    }
+};
+static void start_web_panel(){
+    wchar_t path[32768],profile[MAX_PATH];
+    DWORD len=GetModuleFileNameW(nullptr,path,32768);if(!len || len>=32768 || !wcsrchr(path,L'\\')){failure();return;}
+    std::wstring dll(path,wcsrchr(path,L'\\')-path+1);dll+=L"WebView2Loader.dll";
+    if(!loader)loader=LoadLibraryExW(dll.c_str(),nullptr,LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR|LOAD_LIBRARY_SEARCH_SYSTEM32);
+    using Create=decltype(&CreateCoreWebView2EnvironmentWithOptions);
+    auto create=loader?(Create)GetProcAddress(loader,"CreateCoreWebView2EnvironmentWithOptions"):nullptr;
+    if(!create || FAILED(SHGetFolderPathW(nullptr,CSIDL_LOCAL_APPDATA,nullptr,0,profile))){failure();return;}
+    auto handler=new Env;HRESULT hr=create(nullptr,(std::wstring(profile)+profile_folder).c_str(),nullptr,handler);handler->Release();if(FAILED(hr))failure();
+}
+}

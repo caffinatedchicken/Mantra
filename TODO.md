@@ -1,5 +1,7 @@
 # Engineering queue
 
+0.35 Windows check: open Lyrics during playback, seek backwards and switch tracks. Check the visualizer alongside it and resize the main window repeatedly.
+
 0.34 Windows listening check: adjust the player volume, check Signal Path and restore 100%. Drag the seek bar and resize the window while watching the centered title.
 
 0.33 listening-PC check: open Menu by mouse and F10, check About MANTRA, and drag the lower edge up and down with both panels detached and Signal Path enabled.

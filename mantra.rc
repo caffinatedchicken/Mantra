@@ -52,3 +52,5 @@ BEGIN
     DEFPUSHBUTTON "Save", 1, 193, 120, 52, 18
     PUSHBUTTON "Close", 2, 251, 120, 52, 18
 END
+
+2401 RCDATA "assets/lyrics.html"

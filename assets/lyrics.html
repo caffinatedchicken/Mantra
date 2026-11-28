@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src https://lrclib.net">
+<title>Lyrics</title>
+<style>
+:root{color-scheme:dark;font:17px/1.55 'Segoe UI',sans-serif;background:#1b1918;color:#f4e1ca}
+body{margin:0}header{position:sticky;top:0;padding:14px 20px;background:#211e1b;border-bottom:1px solid #675548}
+h1{font-size:19px;margin:0;overflow-wrap:anywhere}small{color:#cab8a6}main{padding:16px 20px 40vh;white-space:pre-wrap;overflow-wrap:anywhere}
+p{margin:.55em 0;color:#cbbeb1}.active{color:#ffd19f;font-weight:600}button{margin-left:12px}
+</style>
+<header><h1>Lyrics</h1><small>Lyrics from LRCLIB</small><button hidden>Retry</button></header>
+<main>Play a track to look up lyrics.</main>
+<script>
+const heading=document.querySelector('h1'),body=document.querySelector('main'),retry=document.querySelector('button');
+let request,track,lines=[],current=-1,position=0;
+function timedLines(text){
+    const result=[];
+    for(const raw of (text||'').split(/\r?\n/)){
+        const stamps=[...raw.matchAll(/\[(\d+):([0-5]\d)(?:[.:](\d{1,3}))?\]/g)];
+        const words=raw.slice(stamps.length?stamps.at(-1).index+stamps.at(-1)[0].length:0).trim();
+        for(const [,m,s,f=''] of stamps)result.push({at:60000*Number(m)+1000*Number(s)+Number(f.padEnd(3,'0')),words});
+    }
+    return result.sort((a,b)=>a.at-b.at);
+}
+function highlight(){
+    let lo=0,hi=lines.length;
+    while(lo<hi){const mid=(lo+hi)>>>1;if(lines[mid].at<=position)lo=mid+1;else hi=mid;}
+    const next=lo-1;if(next===current)return;
+    if(current>=0)body.children[current]?.classList.remove('active');
+    current=next;
+    if(next>=0){const p=body.children[next];p.classList.add('active');p.scrollIntoView({block:'center'});}
+}
+async function lookup(){
+    request?.abort();
+    const controller=new AbortController();request=controller;
+    const [artist,album,title,duration]=track;
+    retry.hidden=true;lines=[];current=-1;heading.textContent=[artist,title].filter(Boolean).join(' — ')||'Lyrics';
+    window.scrollTo(0,0);
+    if(!artist||!title){body.textContent=title?'Artist and title tags are needed for lookup.':'Play a track to look up lyrics.';return;}
+    body.textContent='Looking up lyrics…';
+    const params=new URLSearchParams({artist_name:artist,track_name:title});
+    if(album)params.set('album_name',album);
+    if(Number(duration)>0)params.set('duration',duration);
+    const timer=setTimeout(()=>controller.abort(),18000);
+    try{
+        const response=await fetch('https://lrclib.net/api/get?'+params,{headers:{'Lrclib-Client':'MANTRA 0.35 (https://github.com/caffinatedchicken/Mantra)'},signal:controller.signal,credentials:'omit',referrerPolicy:'no-referrer'});
+        if(request!==controller)return;
+        if(response.status===404){body.textContent='No matching lyrics on LRCLIB.';return;}
+        if(!response.ok)throw Error();
+        const record=await response.json();if(request!==controller)return;
+        lines=timedLines(record.syncedLyrics);
+        if(lines.length){
+            body.replaceChildren(...lines.map(({words})=>{const p=document.createElement('p');p.textContent=words||'♪';return p;}));
+            highlight();
+        }else body.textContent=record.plainLyrics||(record.instrumental?'Instrumental':'No lyrics available.');
+    }catch{
+        if(request===controller){body.textContent='Could not retrieve lyrics.';retry.hidden=false;}
+    }finally{clearTimeout(timer);}
+}
+retry.onclick=lookup;
+chrome.webview.addEventListener('message',({data})=>{
+    if(data.startsWith('track\n')){track=data.split('\n').slice(1);lookup();}
+    else{position=Number(data)||0;highlight();}
+});
+chrome.webview.postMessage('ready');
+</script></html>

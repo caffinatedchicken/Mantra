@@ -19,8 +19,8 @@
 #include "play_order.h"
 #include "track_action.h"
 
-#define MANTRA_BUILD L"0.34"
-enum { ID_OPEN_FLAC=100, ALBUM_ADD, PLAY, PAUSE, STOP, DEVICE, ALBUMS, TRACKS, REFRESH, RETRY96, ALWAYS96, REMOVE_ROOT, PLAYLIST, CLEAR_LIST, PREVIOUS, NEXT, SHUFFLE, REPEAT, TUNING, ROULETTE, FLOAT_LIBRARY, FLOAT_QUEUE, SAVE_NAMED, ADD_NAMED, NAVIDROME, NAV_SEARCH, VISUALIZER, CACHE_SETTINGS, AMPACHE, ARRANGE_WINDOWS, TUNE440,TUNE432,SHOW_SIGNAL_PATH,PLAYER_MENU,ABOUT_MANTRA };
+#define MANTRA_BUILD L"0.35"
+enum { ID_OPEN_FLAC=100, ALBUM_ADD, PLAY, PAUSE, STOP, DEVICE, ALBUMS, TRACKS, REFRESH, RETRY96, ALWAYS96, REMOVE_ROOT, PLAYLIST, CLEAR_LIST, PREVIOUS, NEXT, SHUFFLE, REPEAT, TUNING, ROULETTE, FLOAT_LIBRARY, FLOAT_QUEUE, SAVE_NAMED, ADD_NAMED, NAVIDROME, NAV_SEARCH, VISUALIZER, CACHE_SETTINGS, AMPACHE, ARRANGE_WINDOWS, TUNE440,TUNE432,SHOW_SIGNAL_PATH,PLAYER_MENU,ABOUT_MANTRA,LYRICS };
 static BOOL show_path,detail_status;
 static int status_height;
 enum { MENU_FIRST=600, MENU_LIMIT=620 };
@@ -51,6 +51,8 @@ extern void nav_search(const wchar_t*);
 static HWND nav_search_box;
 extern int cache_percent(void);
 extern void cache_settings(HWND);
+extern void open_lyrics(HWND);
+extern void lyrics_position(const wchar_t*,const wchar_t*,const wchar_t*,unsigned,unsigned);
 extern void open_visual(HWND);
 extern void nav_load(HWND);
 extern bool nav_expand(HTREEITEM);
@@ -336,6 +338,8 @@ static void refresh_position(void) {
         !InterlockedCompareExchange(&job.paused,0,0) ? L"Pause" : L"Play";
     wchar_t old[12];GetWindowTextW(pause_button,old,12);
     if(wcscmp(old,label))SetWindowTextW(pause_button,label);
+    lyrics_position(active?display_artist:L"",active?display_album:L"",active?display_title:L"",
+                    active?(unsigned)(total/rate):0,active?(unsigned)(frame*1000/rate):0);
     if(!active)return;
     if(dragging)frame=total*(unsigned)SendMessageW(seek_bar,TBM_GETPOS,0,0)/10000;
     else SendMessageW(seek_bar,TBM_SETPOS,TRUE,(LPARAM)(frame*10000/total));
@@ -714,6 +718,8 @@ static LRESULT CALLBACK wnd(HWND h,UINT msg,WPARAM wp,LPARAM lp){
         ((MINMAXINFO*)lp)->ptMinTrackSize=(POINT){min.right-min.left,min.bottom-min.top};return 0;
     }
     case WM_WINDOWPOSCHANGED:if(win==h)move_attached(MAIN_PANEL);break;
+    case WM_EXITSIZEMOVE:
+        RedrawWindow(h,NULL,NULL,RDW_INVALIDATE|RDW_ERASE|RDW_ALLCHILDREN);return 0;
     case WM_SIZE:if(wp!=SIZE_MINIMIZED)layout_panels();return 0;
     case WM_SETCURSOR:if((HWND)wp==win && LOWORD(lp)==HTCLIENT){
         POINT pt;GetCursorPos(&pt);ScreenToClient(win,&pt);
@@ -765,7 +771,8 @@ static LRESULT CALLBACK wnd(HWND h,UINT msg,WPARAM wp,LPARAM lp){
         if(d->CtlType!=ODT_BUTTON)break;
         if(wp>=MENU_FIRST && wp<MENU_LIMIT){
             wchar_t label[48];GetWindowTextW(d->hwndItem,label,48);
-            RECT r=d->rcItem;face_rect(d->hDC,r,(d->itemState&ODS_SELECTED)?SKIN_ACTIVE:SKIN_PANEL);
+            RECT r=d->rcItem;face_rect(d->hDC,r,SKIN_BG);
+            if(d->itemState&(ODS_SELECTED|ODS_FOCUS))face_rect(d->hDC,(RECT){4,r.bottom-2,r.right-4,r.bottom},faces[face_id].edge);
             face_text(d->hDC,r,font,SKIN_INK,label);
             if(d->itemState&ODS_FOCUS){InflateRect(&r,-2,-2);DrawFocusRect(d->hDC,&r);}
             return TRUE;
@@ -840,6 +847,7 @@ static LRESULT CALLBACK wnd(HWND h,UINT msg,WPARAM wp,LPARAM lp){
             return 0;
         }
         switch(LOWORD(wp)){
+        case LYRICS:open_lyrics(win);return 0;
         case ABOUT_MANTRA:
             MessageBoxW(win,L"MANTRA · Windows x64\nPreview build " MANTRA_BUILD L"\n\nExplore. Discover. Immerse.",L"About MANTRA",MB_OK|MB_ICONINFORMATION);
             return 0;

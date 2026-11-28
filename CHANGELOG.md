@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.35 · Lyrics
+
+Windows → Lyrics looks up the playing track on LRCLIB. Synchronized lines follow playback and seeking. Plain lyrics scroll manually. Menu headings blend into the front panel and the player refreshes its controls after resizing.
+
 ## 0.34 · Player controls
 
 The player has direct menu headings above its display, including Help → About MANTRA. Artist, album and title stay centered across the player width. The seek rail paints from a back buffer with three quarter marks. Player volume is saved on close. At 100% the volume stage bypasses PCM processing.
