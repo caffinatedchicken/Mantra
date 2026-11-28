@@ -1,5 +1,7 @@
 # Phase 0 architecture decision
 
+The Audio menu selects enumerated endpoint IDs and keeps the existing per-device conversion policy. Native owner-drawn transport buttons keep text for assistive technology and expose it as hover help.
+
 The front panel is drawn with Win32 GDI. Record motion follows changes in reported playback frame position, with system animation preferences respected. Skin format 2 adds a face identifier and imports format 1 palettes.
 
 The starter arrangement uses the current monitor work area and Win32 outer window sizes. Existing saved layout data has priority. The Windows menu can reapply the starter layout without changing playback.

@@ -1,5 +1,7 @@
 # Engineering queue
 
+0.30 listening-PC check: choose the DragonFly and live tuning through Audio, hover transport icons and roll a server album from the front panel.
+
 0.29 Windows check: change skins while listening, pause and resume, load an older palette, redock windows, and inspect transport spacing when the manual 96 kHz retry is shown.
 
 0.28 Windows check: use the Arrange command, drag a panel, close normally, and check the next launch at your display scale.

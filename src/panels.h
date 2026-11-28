@@ -13,9 +13,8 @@ static void layout_panels(void) {
         Anchor c=anchors[i];
         if(GetParent(c.h)!=win)continue;
         if(c.h==front_plate){
-            MoveWindow(c.h,170,2,width-340,55,TRUE);
-        }else if(GetDlgCtrlID(c.h)==ROULETTE){
-            MoveWindow(c.h,width-159,c.y,c.width,c.height,TRUE);
+            MoveWindow(c.h,14,5,width-28,85,TRUE);
+
         }else if(c.h==nav_search_box || c.h==albums || c.h==tracks || c.h==playlist || c.y==157){
             int start=c.x==20?20:c.x==355?a+5:b+5;
             int end=c.x==20?a-5:c.x==355?b-5:width-20;
@@ -24,9 +23,13 @@ static void layout_panels(void) {
             MoveWindow(c.h,start,c.y,end-start,c.height+((c.h==albums || c.h==tracks || c.h==playlist)?extra:0),TRUE);
         }else if(c.y>=328){
             int w=c.width,x=c.x;
-            if(c.y==399)x+=(width-675)/2;
+            if(c.y==399 && c.h!=retry_button){
+                int order[]={PREVIOUS,PLAY,STOP,NEXT,SHUFFLE,REPEAT,ROULETTE};
+                int slot=0;while(slot<7 && GetDlgCtrlID(c.h)!=order[slot])++slot;
+                w=54;x=(width-7*60+6)/2+slot*60;
+            }
             if(c.h==retry_button){x=width-158;w=148;}
-            else if(c.y==399 && IsWindowVisible(retry_button))x=c.x;
+
             if(c.h==time_label)x+=width-705;
             if(c.h==now || c.h==signal || c.h==album_info || c.h==seek_bar)w+=width-705;
             MoveWindow(c.h,x,c.y+extra,w,c.height,TRUE);

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.30 · Transport controls
+
+Seven centered symbol buttons include Album Roulette. Hover for the current action. Choose tuning and output device in the Audio menu. Remote track numbers display with a two-digit minimum, including older playlist entries.
+
 ## 0.29 · Built-in front panels
 
 Analog Ritual, Phosphor, Obsidian and Silver Disc share a centered nameplate, inset track display and grooved record. Transport controls are centered with raised edges. Skin files can include the selected face and palette.

@@ -115,7 +115,7 @@ static bool parse(Query &q,const std::vector<BYTE> &bytes){
                 {std::lock_guard<std::mutex> lock(quality_lock);hints[{q.key,id}]=meta;track_albums[{q.key,id}]=q.album_id;}
                 for(auto &c:title)if(c<32 || c==L'\\' || c==L'/')c=L' ';
                 auto encoded_id=hex((BYTE*)id.data(),id.size());
-                wchar_t num[24];swprintf(num,24,L"%04u · ",(unsigned)q.songs.size()+1);
+                wchar_t num[24];swprintf(num,24,L"%02u · ",(unsigned)q.songs.size()+1);
                 q.songs.push_back(L"nav://"+q.key+L"/"+wide(encoded_id)+L"\\"+num+title.substr(0,512)+(mp3?L".mp3":L".flac"));
             }
             else if(root && !wcscmp(name,L"albumList2"))list=true;

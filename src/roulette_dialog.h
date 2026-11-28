@@ -75,7 +75,7 @@ static BOOL play_remote_draw(void){
     order_rows=rows;job.following=draw_tracks;job.following_count=draw_count;
     draw_tracks=NULL;draw_count=draw_capacity=0;
     job.base_index=shown_track=job.seek_fraction=0;wcscpy(selected,job.following[0]);
-    launch_selection((int)SendMessageW(devices,CB_GETCURSEL,0,0),device,0);return TRUE;
+    launch_selection((int)output_index,device,0);return TRUE;
 }
 static void resolve_remote(HWND d){
     int first=(int)SendMessageW(playlist,LB_GETCOUNT,0,0);

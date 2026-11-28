@@ -1,4 +1,4 @@
-MANTRA · Første Windows-test · 0.29
+MANTRA · Første Windows-test · 0.30
 
 1. Højreklik på ZIP-filen og vælg “Udpak alle”.
 2. Åbn MANTRA.exe i den udpakkede mappe.
@@ -66,3 +66,5 @@ Skin Roulette → Reroll skin skifter farver. Save current skin husker én favor
 Har du et gemt layout? Windows → Arrange player, albums and playlist stiller de tre vinduer op på én gang.
 
 Skin Roulette → Built-in skins: vælg Analog Ritual, Phosphor, Obsidian eller Silver Disc.
+
+Audio → Output device vælger din DAC. Audio → Tuning (A4) vælger 440 eller 432 Hz. Hold musen over en symbolknap for at se dens funktion.

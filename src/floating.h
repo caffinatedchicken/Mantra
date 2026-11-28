@@ -184,6 +184,13 @@ static void init_window_menu(void){
     AppendMenuW(lists,MF_STRING,SAVE_NAMED,L"Save playlist as…");
     AppendMenuW(lists,MF_STRING,ADD_NAMED,L"Add saved playlist…");
     AppendMenuW(bar,MF_POPUP,(UINT_PTR)lists,L"&Playlist");
+    HMENU audio=CreatePopupMenu();output_menu=CreatePopupMenu();tuning_menu=CreatePopupMenu();
+    AppendMenuW(audio,MF_POPUP,(UINT_PTR)output_menu,L"Output device");
+    AppendMenuW(tuning_menu,MF_STRING,TUNE440,L"440 Hz (original)");
+    AppendMenuW(tuning_menu,MF_STRING,TUNE432,L"432 Hz");
+    CheckMenuRadioItem(tuning_menu,TUNE440,TUNE432,job.tuning==432?TUNE432:TUNE440,MF_BYCOMMAND);
+    AppendMenuW(audio,MF_POPUP,(UINT_PTR)tuning_menu,L"Tuning (A4)");
+    AppendMenuW(bar,MF_POPUP,(UINT_PTR)audio,L"&Audio");
     HMENU sources=CreatePopupMenu();AppendMenuW(sources,MF_STRING,NAVIDROME,L"Navidrome (HTTPS)…");
     AppendMenuW(sources,MF_STRING,AMPACHE,L"Ampache (HTTPS)…");
     AppendMenuW(sources,MF_STRING,CACHE_SETTINGS,L"Audio cache…");

@@ -1,5 +1,7 @@
 # Build and verification
 
+0.30 checks: compile and run tests/track_caption.c, tests/layout.c and tests/saved_tuning.c. On Windows verify icon tooltips, repeat and shuffle indicators, device switching and stored live tuning.
+
 0.29 checks: compile and run tests/skin_format.c, tests/skin_palette.c (link -lm), and tests/layout.c. Check front-panel drawing, scaling, reduced motion and pause/resume on Windows.
 
 0.28: compile and run tests/layout.c to check wide and narrow work areas, negative monitor origins, insufficient space, first launch and saved placements. Native Windows placement still requires manual verification.

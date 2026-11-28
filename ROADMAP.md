@@ -1,5 +1,7 @@
 # Development roadmap
 
+0.30 refines the front panel controls and moves device and tuning choices into Audio.
+
 Preview 0.29 ships four variations of a native front panel. The detailed concept artwork and full miniature spectrum display remain future design work.
 
 0.28 adds a first-run three-window arrangement for the existing player panels.

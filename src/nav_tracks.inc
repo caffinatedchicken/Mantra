@@ -33,7 +33,7 @@ extern "C" bool nav_poll(HWND list,HWND info){
         auto meta=q->qualities[i];
         if(mp3_path(visible[i].c_str()))label+=L"   ·   MP3";
         else if(meta.bits && meta.rate){wchar_t quality[64];swprintf(quality,64,L"   ·   %u-bit / %g kHz",meta.bits,meta.rate/1000.0);label+=quality;}
-        auto row=SendMessageW(list,LB_ADDSTRING,0,(LPARAM)label.c_str());
+        auto row=SendMessageW(list,LB_INSERTSTRING,(WPARAM)-1,(LPARAM)label.c_str());
         if(row>=0)SendMessageW(list,LB_SETITEMDATA,row,i+1);
     }
     SendMessageW(list,LB_SETCURSEL,0,0);SetWindowTextW(info,L"Server · original audio over HTTPS");return true;

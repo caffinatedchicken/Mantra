@@ -76,7 +76,7 @@ static void draw_queue_entry(DRAWITEMSTRUCT *d){
             fill_ellipse(dc,e->bits<=16?RGB(125,151,162):RGB(202,134,85),x+4,y+4,8);
             fill_ellipse(dc,RGB(47,43,40),x+6,y+6,4);
         }else{RECT note={x,y-2,x+18,y+19};DrawTextW(dc,L"♪",1,&note,DT_CENTER|DT_SINGLELINE);}
-        const wchar_t *name=wcsrchr(e->path,L'\\');r.left+=26;
+        const wchar_t *name=track_caption(e->path);r.left+=26;
         if(e->rate){
             wchar_t quality[72],rate[24];
             swprintf(rate,24,L"%g",(double)e->rate/1000);
@@ -94,7 +94,7 @@ static void draw_queue_entry(DRAWITEMSTRUCT *d){
                 r.right=badge.left-6;
             }
         }
-        DrawTextW(dc,name?name+1:e->path,-1,&r,DT_SINGLELINE|DT_VCENTER|DT_END_ELLIPSIS|DT_NOPREFIX);
+        DrawTextW(dc,name,-1,&r,DT_SINGLELINE|DT_VCENTER|DT_END_ELLIPSIS|DT_NOPREFIX);
     }
     if(d->itemState&ODS_FOCUS)DrawFocusRect(dc,&d->rcItem);
     RestoreDC(dc,saved);
