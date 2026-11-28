@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.28 · Three-window startup
+
+With no saved layout, arrange the albums and playlist beside the player on wide monitors or below it when space allows. Windows → Arrange player, albums and playlist applies this arrangement on demand.
+
 ## 0.27 · Skin Roulette
 
 Roll coordinated colors, lock the background, display or transport buttons, and optionally reroll at startup or when playback changes albums. Use album cover colors samples artwork in the background. One saved favorite can be recalled locally; export additional palettes as .mantraskin files and import them on another PC. Includes an Analog Ritual color preset.

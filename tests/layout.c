@@ -28,11 +28,23 @@ static void RegSetKeyValueW(int h,const wchar_t *k,const wchar_t *n,int type,con
 static int RegGetValueW(int h,const wchar_t *k,const wchar_t *n,int type,void *unused,void *p,DWORD *size){
     if(*size<saved_size)return 1;memcpy(p,saved,saved_size);*size=saved_size;return 0;
 }
+static unsigned arranged;
+static void arrange_listening_windows(void){++arranged;}
+#define min(a,b) ((a)<(b)?(a):(b))
+#define max(a,b) ((a)>(b)?(a):(b))
+#include "../src/start_layout.h"
 #include "../src/saved_layout.h"
 int main(void){
+    RECT main,panels[2];
+    assert(starter_rects((RECT){-1920,40,0,1080},876,482,&main,panels));
+    assert(main.left>=-1920 && panels[0].left==main.right && panels[1].top==panels[0].bottom && panels[1].bottom<=1080);
+    assert(starter_rects((RECT){0,0,1280,720},876,482,&main,panels));
+    assert(panels[0].top==main.bottom && panels[1].left==panels[0].right && panels[1].bottom<=720);
+    assert(!starter_rects((RECT){0,0,800,600},876,482,&main,panels));
+    restore_layout();assert(arranged==1);
     save_layout();memset(floats,0,sizeof(floats));memset(rects,0,sizeof(rects));
     attached_to[0]=attached_to[1]=FREE_PANEL;split1=100;split2=200;
-    restore_layout();assert(floats[0] && floats[1]);assert(split1==320 && split2==660);
+    restore_layout();assert(floats[0] && floats[1]);assert(arranged==1);assert(split1==320 && split2==660);
     assert(rects[1].top==420 && rects[2].left==360 && rects[3].top==20);
     assert(attached_to[0]==MAIN_PANEL && attached_to[1]==0);
 }

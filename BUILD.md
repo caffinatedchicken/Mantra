@@ -1,5 +1,7 @@
 # Build and verification
 
+0.28: compile and run tests/layout.c to check wide and narrow work areas, negative monitor origins, insufficient space, first launch and saved placements. Native Windows placement still requires manual verification.
+
 0.27 palette test: cc tests/skin_palette.c -lm -o /tmp/mantra-colors && /tmp/mantra-colors. It checks 360 hue values, all eight lock combinations and the generated text-background contrast ratios. Interactive Windows behavior still requires listening-PC testing.
 
 Preview 0.26 adds two generated MP3 cases to python3 tests/test_pcm.py (320 kbps stereo and 128 kbps mono). They exercise the render queue and compare decoded length and samples against FFmpeg. An actual Ampache stream and device output still require a Windows listening test.

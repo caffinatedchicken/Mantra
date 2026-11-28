@@ -1,5 +1,7 @@
 # Engineering queue
 
+0.28 Windows check: use the Arrange command, drag a panel, close normally, and check the next launch at your display scale.
+
 0.27 Windows checks: manual reroll and locks during playback, relaunch with startup randomization, two songs on one album then a different album, missing and remote artwork, float/redock and export/import.
 
 0.26 live check: open one existing Ampache MP3 album, start a track, inspect Signal Path and listen through the transition. Check a second play from cache. Test a track without duration metadata separately.

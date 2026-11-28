@@ -17,7 +17,7 @@ static void save_layout(void){
 static void restore_layout(void){
     SavedLayout s;DWORD bytes=sizeof(s);
     if(RegGetValueW(HKEY_CURRENT_USER,queue_key,L"Layout",RRF_RT_REG_BINARY,NULL,&s,&bytes)!=ERROR_SUCCESS ||
-       bytes!=sizeof(s) || s.version!=1 || s.detached>3)return;
+       bytes!=sizeof(s) || s.version!=1 || s.detached>3){arrange_listening_windows();return;}
     if(s.split[0]>0 && s.split[0]<s.split[1] && s.split[1]<1000){split1=s.split[0];split2=s.split[1];}
     for(int i=0;i<PANEL_COUNT;i++)if(s.detached&(1u<<i))toggle_float(i);
     for(int i=MAIN_PANEL;i>=0;i--){

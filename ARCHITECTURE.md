@@ -1,5 +1,7 @@
 # Phase 0 architecture decision
 
+The starter arrangement uses the current monitor work area and Win32 outer window sizes. Existing saved layout data has priority. The Windows menu can reapply the starter layout without changing playback.
+
 Skin Roulette applies bounded hues on the UI thread. The color format carries three hue values and a version header. Audio callbacks do no artwork or palette work. Album-color extraction samples one thumbnail on a worker; a newer album or manual skin action invalidates stale results.
 
 Remote MP3 playback uses the vendored dr_mp3 decoder from mackron/dr_libs, Git blob 9cd8fcae6cefe6fed2e59960612d199ed539aa2b (MIT-0 option, license in third_party/dr_mp3.h). Lossy source data stays in the original format in cache. PCM queue, tuning and WASAPI are shared with FLAC. MP3 frame counts are taken from available stream headers; tracks with unknown duration play to EOF without a full-file scan.

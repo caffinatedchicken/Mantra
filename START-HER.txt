@@ -1,4 +1,4 @@
-MANTRA · Første Windows-test · 0.27
+MANTRA · Første Windows-test · 0.28
 
 1. Højreklik på ZIP-filen og vælg “Udpak alle”.
 2. Åbn MANTRA.exe i den udpakkede mappe.
@@ -62,3 +62,5 @@ Valget 440/432 Hz gemmes straks og bruges ved næste start.
 Ampache: Sources → Ampache (HTTPS). Skriv serverens basisadresse, brugernavn og API-nøgle. Klik Add / refresh library og vælg et MP3- eller FLAC-album.
 
 Skin Roulette → Reroll skin skifter farver. Save current skin husker én favorit. Export skin gemmer flere som navngivne filer. Brug Randomize on album change sammen med Use album cover colors for at hente farver fra coveret.
+
+Har du et gemt layout? Windows → Arrange player, albums and playlist stiller de tre vinduer op på én gang.

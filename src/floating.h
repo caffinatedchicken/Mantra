@@ -140,6 +140,30 @@ static LRESULT CALLBACK panel_header(HWND label,UINT msg,WPARAM wp,LPARAM lp,UIN
     }
     return DefSubclassProc(label,msg,wp,lp);
 }
+#include "start_layout.h"
+static void arrange_listening_windows(void){
+    MONITORINFO monitor={sizeof(monitor)};
+    if(!GetMonitorInfoW(MonitorFromWindow(win,MONITOR_DEFAULTTONEAREST),&monitor))return;
+    RECT minimum={0,0,860,423},main,panels[2];
+    AdjustWindowRect(&minimum,WS_OVERLAPPEDWINDOW,TRUE);
+    if(!starter_rects(monitor.rcWork,minimum.right-minimum.left,minimum.bottom-minimum.top,&main,panels)){
+        status(L"Not enough screen space for three windows at their minimum size.");return;
+    }
+    for(int i=0;i<PANEL_COUNT;i++)attached_to[i]=FREE_PANEL;
+    if(IsZoomed(win) || IsIconic(win))ShowWindow(win,SW_RESTORE);
+    for(int i=0;i<PANEL_COUNT;i++){
+        if(!floats[i]){geometry[i]=panels[i];toggle_float(i);}
+        if(!floats[i])return;
+        if(IsZoomed(floats[i]) || IsIconic(floats[i]))ShowWindow(floats[i],SW_RESTORE);
+    }
+    SetWindowPos(win,NULL,main.left,main.top,main.right-main.left,main.bottom-main.top,SWP_NOACTIVATE|SWP_NOZORDER);
+    for(int i=0;i<PANEL_COUNT;i++){
+        RECT r=panels[i];
+        SetWindowPos(floats[i],NULL,r.left,r.top,r.right-r.left,r.bottom-r.top,SWP_NOACTIVATE|SWP_NOZORDER);
+        attached_to[i]=MAIN_PANEL;relative_pos[i]=(POINT){r.left-main.left,r.top-main.top};
+    }
+    SetActiveWindow(win);
+}
 static void init_window_menu(void){
     WNDCLASSW cls={0};cls.lpfnWndProc=floating_proc;cls.lpszClassName=L"MantraPanel";
     cls.hInstance=GetModuleHandleW(NULL);cls.hCursor=LoadCursorW(NULL,IDC_ARROW);
@@ -150,6 +174,7 @@ static void init_window_menu(void){
         SetWindowSubclass(label,panel_header,1,(DWORD_PTR)panel_group(anchors[i]));
     }
     HMENU bar=CreateMenu();window_menu=CreatePopupMenu();
+    AppendMenuW(window_menu,MF_STRING,ARRANGE_WINDOWS,L"Arrange player, albums and playlist");
     AppendMenuW(window_menu,MF_STRING,FLOAT_LIBRARY,L"Float albums / artists");
     AppendMenuW(window_menu,MF_STRING,FLOAT_QUEUE,L"Float playlist");
     AppendMenuW(window_menu,MF_SEPARATOR,0,NULL);
