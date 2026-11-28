@@ -1,5 +1,7 @@
 # Engineering queue
 
+0.38 Windows check: save a Last.fm API key, explore two branches, go Back, and open a local and a remote album from Rabbit Hole.
+
 0.37 Windows check: compare a new server download, a cached replay and a local track. Shrink the player with both panels detached and verify that title, lamps, seek and volume stay readable.
 
 0.36 visual check pending on Windows 11: move the window while Signal Path is visible and verify menu tracking during the drag.

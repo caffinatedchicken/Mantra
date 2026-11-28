@@ -180,6 +180,7 @@ static void init_window_menu(void){
     AppendMenuW(window_menu,MF_STRING,FLOAT_LIBRARY,L"Float albums / artists");
     AppendMenuW(window_menu,MF_STRING,FLOAT_QUEUE,L"Float playlist");
     AppendMenuW(window_menu,MF_SEPARATOR,0,NULL);
+    AppendMenuW(window_menu,MF_STRING,RABBIT,L"Rabbit Hole…");
     AppendMenuW(window_menu,MF_STRING,LYRICS,L"Lyrics…");
     AppendMenuW(window_menu,MF_STRING,VISUALIZER,L"Psychedelic Mode…");
     AppendMenuW(window_menu,MF_STRING,ROULETTE,L"Album Roulette…");

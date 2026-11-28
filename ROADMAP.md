@@ -1,5 +1,7 @@
 # Development roadmap
 
+0.38 starts Phase 3 with similar-artist lookup, library matches and in-window exploration history. Scrobbling and listening statistics remain planned.
+
 0.37 adds per-stream transport feedback and a shallower listening layout for detached panels.
 
 0.35 introduces optional lyrics lookup in a separate listening window.

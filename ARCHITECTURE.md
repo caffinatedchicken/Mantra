@@ -1,5 +1,7 @@
 # Phase 0 architecture decision
 
+Rabbit Hole uses a native modeless window, WinHTTP and XmlLite. A background library scan reuses the Roulette snapshot. Artist matching uses case-insensitive album artist labels and retains edition IDs. Last.fm requests run separately from playback. The API key is stored with Windows Credential Manager.
+
 Playback publishes one atomic connection state from the audio request and cache worker. Catalog, artwork and lyrics requests do not affect these lamps. A successful HTTPS stream response with a WinHTTP server certificate context enables the TLS light. A cache hit or completed fill clears live connection indicators.
 
 Lyrics uses a separate WebView2 controller and the shared embedded-page host. While open it receives playback time and tag changes. It sends artist, title, album and duration to LRCLIB over HTTPS. Stale fetches are aborted and late responses are ignored. Pages use separate profiles.

@@ -319,3 +319,5 @@ extern "C" void nav_describe_track(const wchar_t *path,wchar_t *artist,wchar_t *
         wcsncpy(title,q.song_name.c_str(),511);
     }
 }
+
+#include "rabbit.inc"

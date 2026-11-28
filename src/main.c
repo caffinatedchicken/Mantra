@@ -19,8 +19,8 @@
 #include "play_order.h"
 #include "track_action.h"
 
-#define MANTRA_BUILD L"0.37"
-enum { ID_OPEN_FLAC=100, ALBUM_ADD, PLAY, PAUSE, STOP, DEVICE, ALBUMS, TRACKS, REFRESH, RETRY96, ALWAYS96, REMOVE_ROOT, PLAYLIST, CLEAR_LIST, PREVIOUS, NEXT, SHUFFLE, REPEAT, TUNING, ROULETTE, FLOAT_LIBRARY, FLOAT_QUEUE, SAVE_NAMED, ADD_NAMED, NAVIDROME, NAV_SEARCH, VISUALIZER, CACHE_SETTINGS, AMPACHE, ARRANGE_WINDOWS, TUNE440,TUNE432,SHOW_SIGNAL_PATH,PLAYER_MENU,ABOUT_MANTRA,LYRICS };
+#define MANTRA_BUILD L"0.38"
+enum { ID_OPEN_FLAC=100, ALBUM_ADD, PLAY, PAUSE, STOP, DEVICE, ALBUMS, TRACKS, REFRESH, RETRY96, ALWAYS96, REMOVE_ROOT, PLAYLIST, CLEAR_LIST, PREVIOUS, NEXT, SHUFFLE, REPEAT, TUNING, ROULETTE, FLOAT_LIBRARY, FLOAT_QUEUE, SAVE_NAMED, ADD_NAMED, NAVIDROME, NAV_SEARCH, VISUALIZER, CACHE_SETTINGS, AMPACHE, ARRANGE_WINDOWS, TUNE440,TUNE432,SHOW_SIGNAL_PATH,PLAYER_MENU,ABOUT_MANTRA,LYRICS,RABBIT };
 static BOOL show_path,detail_status;
 static int status_height;
 enum { MENU_FIRST=600, MENU_LIMIT=620 };
@@ -583,6 +583,31 @@ static LRESULT CALLBACK album_mouse(HWND h,UINT msg,WPARAM wp,LPARAM lp,UINT_PTR
 }
 #include "roulette_dialog.h"
 #include "panels.h"
+extern int rabbit_dialog_key(MSG*);
+extern void open_rabbit(HWND,const wchar_t*);
+extern bool rabbit_reveal_remote(const wchar_t*,const char*);
+Roulette *rabbit_library(void){
+    Roulette *r=roulette_create();
+    if(!r)return NULL;
+    BOOL ok=nav_roulette_catalog(r);
+    for(HTREEITEM h=TreeView_GetRoot(albums);ok && h;h=TreeView_GetNextSibling(albums,h)){
+        const wchar_t *path=folder_path(h);if(path)ok=roulette_root(r,path);
+    }
+    if(!ok){roulette_free(r);return NULL;}
+    return r;
+}
+int rabbit_reveal(const Roulette *r,int i,const wchar_t *label){
+    if(*roulette_server(r,i)){
+        SetWindowTextW(nav_search_box,label);
+        if(!rabbit_reveal_remote(roulette_server(r,i),roulette_album_id(r,i)))return 0;
+    }else{
+        HTREEITEM item=album_node(roulette_path(r,i));if(!item)return 0;
+        TreeView_SelectItem(albums,item);TreeView_EnsureVisible(albums,item);
+    }
+    HWND target=GetParent(albums);if(IsIconic(target))ShowWindow(target,SW_RESTORE);
+    SetForegroundWindow(target);SetFocus(albums);return 1;
+}
+
 #include "saved_layout.h"
 #include "queue_view.h"
 static void delete_selected_row(void){
@@ -870,6 +895,7 @@ static LRESULT CALLBACK wnd(HWND h,UINT msg,WPARAM wp,LPARAM lp){
             return 0;
         }
         switch(LOWORD(wp)){
+        case RABBIT:open_rabbit(win,display_artist);return 0;
         case LYRICS:open_lyrics(win);return 0;
         case ABOUT_MANTRA:
             MessageBoxW(win,L"MANTRA · Windows x64\nPreview build " MANTRA_BUILD L"\n\nExplore. Discover. Immerse.",L"About MANTRA",MB_OK|MB_ICONINFORMATION);
@@ -977,7 +1003,7 @@ int WINAPI wWinMain(HINSTANCE instance,HINSTANCE previous,LPWSTR cmd,int show){
             SendMessageW(win,WM_COMMAND,MENU_FIRST,0);
             continue;
         }
-        if(!(roulette_window && IsDialogMessageW(roulette_window,&m)) &&
+        if(!rabbit_dialog_key(&m) && !(roulette_window && IsDialogMessageW(roulette_window,&m)) &&
            !(floats[0] && IsDialogMessageW(floats[0],&m)) &&
            !(floats[1] && IsDialogMessageW(floats[1],&m)) && !IsDialogMessageW(h,&m)){
             TranslateMessage(&m);DispatchMessageW(&m);

@@ -25,6 +25,8 @@ static bool contains_word(const wstring &label,const wstring &word){
     return FindNLSStringEx(LOCALE_NAME_USER_DEFAULT,FIND_FROMSTART|NORM_IGNORECASE,
         label.c_str(),(int)label.size(),word.c_str(),(int)word.size(),nullptr,nullptr,nullptr,0)>=0;
 }
+static wstring reveal_key;
+static string reveal_id;
 static void populate(HTREEITEM root,Source &s){
     auto started=GetTickCount64();unsigned added=0;size_t begin=s.cursor;
     auto key=s.file.stem().wstring();
@@ -34,6 +36,9 @@ static void populate(HTREEITEM root,Source &s){
         if(!matches_album(label,filter_terms,contains_word))continue;
         auto h=node(root,label,false,s.tail?s.tail:TVI_FIRST);
         if(h){leaves[h]={key,album.id};s.tail=h;++added;
+            if(reveal_key==key && reveal_id==album.id){
+                reveal_key.clear();reveal_id.clear();TreeView_SelectItem(library_tree,h);TreeView_EnsureVisible(library_tree,h);
+            }
             if(s.hint){TreeView_DeleteItem(library_tree,s.hint);s.hint=nullptr;}
         }
     }
@@ -55,7 +60,7 @@ extern "C" void nav_fill_tick(){
 }
 extern "C" void nav_search(const wchar_t *text){
     auto next=search_terms(text);if(next==filter_terms)return;
-    filter_terms=std::move(next);
+    reveal_key.clear();reveal_id.clear();filter_terms=std::move(next);
     SendMessageW(library_tree,WM_SETREDRAW,FALSE,0);
     for(auto &[root,s]:sources){
         bool expanded=TreeView_GetItemState(library_tree,root,TVIS_EXPANDED)&TVIS_EXPANDED;
@@ -113,4 +118,23 @@ static bool save_source(const Query &q){
     if(!store_login(q,file.stem().wstring()))return false;
     auto key=file.stem().wstring();RegSetKeyValueW(HKEY_CURRENT_USER,L"Software\\MANTRA\\Phase1",q.ampache?L"LastAmpacheSource":L"LastNavSource",REG_SZ,key.c_str(),(DWORD)((key.size()+1)*sizeof(wchar_t)));
     if(old)unmount(old);mount({file,std::move(c)});return true;
+}
+
+// Select an edition by its server key and album ID, including albums not yet expanded.
+extern "C" bool rabbit_reveal_remote(const wchar_t *key,const char *id){
+    reveal_key.clear();reveal_id.clear();
+    for(auto &[root,s]:sources){
+        if(s.file.stem().wstring()!=key)continue;
+        auto it=std::find_if(s.catalog.albums.begin(),s.catalog.albums.end(),[&](const auto &a){return a.id==id;});
+        if(it==s.catalog.albums.end())return false;
+        auto title=wide(it->title);
+        nav_search(title.c_str());
+        nav_expand(root);TreeView_Expand(library_tree,root,TVE_EXPAND);
+        for(auto &[h,ref]:leaves)if(ref.first==key && ref.second==id){
+            TreeView_SelectItem(library_tree,h);TreeView_EnsureVisible(library_tree,h);return true;
+        }
+        // Incremental population will select this exact edition when it reaches it.
+        reveal_key=key;reveal_id=id;return true;
+    }
+    return false;
 }

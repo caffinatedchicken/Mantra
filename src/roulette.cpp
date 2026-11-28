@@ -116,6 +116,7 @@ int roulette_scan(Roulette *r,int (*cancelled)()){
         return 1;
     }catch(...){return -1;}
 }
+int roulette_count(const Roulette *r){return int(r->albums.size());}
 int roulette_genres(const Roulette *r){return int(r->genres.size());}
 const char *roulette_genre(const Roulette *r,int i){return r->genres[i].c_str();}
 const char *roulette_title(const Roulette *r,int i){return r->albums[i].title.c_str();}

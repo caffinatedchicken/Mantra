@@ -1,5 +1,7 @@
 # Build and verification
 
+0.38 cross-builds with Zig 0.14.1. Compile and run tests/rabbit_library.cpp and tests/nav_catalog.cpp with C++17. Check live Last.fm lookup, Back and opening local or remote editions on Windows with a valid API key.
+
 0.37 builds with Zig 0.14.1. Compile and run tests/stream_lights.c, tests/compact_display.c and tests/layout.c. Live HTTPS, error and cache indicators need a Windows playback check.
 
 0.36 uses the same Windows x64 build command. On Windows 11 drag the player repeatedly with Signal Path visible and hidden, then open menus at their new position.
