@@ -160,6 +160,7 @@ static void init_window_menu(void){
     AppendMenuW(lists,MF_STRING,ADD_NAMED,L"Add saved playlist…");
     AppendMenuW(bar,MF_POPUP,(UINT_PTR)lists,L"&Playlist");
     HMENU sources=CreatePopupMenu();AppendMenuW(sources,MF_STRING,NAVIDROME,L"Navidrome (HTTPS)…");
+    AppendMenuW(sources,MF_STRING,AMPACHE,L"Ampache (HTTPS)…");
     AppendMenuW(sources,MF_STRING,CACHE_SETTINGS,L"Audio cache…");
     AppendMenuW(bar,MF_POPUP,(UINT_PTR)sources,L"&Sources");
     AppendMenuW(bar,MF_POPUP,(UINT_PTR)window_menu,L"&Windows");SetMenu(win,bar);

@@ -90,7 +90,7 @@ DWORD WINAPI play_audio(void *argument) {
     int com = SUCCEEDED(hr), running = 0;
     if (!com) goto done;
     if(!wcsncmp(p->file,L"nav://",6)){
-        stage=L"Open original Navidrome FLAC (check HTTPS login)";
+        stage=L"Open original server FLAC (check HTTPS login)";
         remote=nav_stream(p->file,p->stop);
         if(remote)f=drflac_open(nav_read,stream_seek,stream_tell,remote,NULL);
     }else f=drflac_open_file_w(p->file,NULL);
@@ -200,7 +200,7 @@ DWORD WINAPI play_audio(void *argument) {
             if(remote && running){
                 BYTE *silent=NULL;CHECK(IAudioRenderClient_GetBuffer(render,frames,&silent));
                 CHECK(IAudioRenderClient_ReleaseBuffer(render,frames,AUDCLNT_BUFFERFLAGS_SILENT));
-                if(last_hz){report(p,L"Buffering Navidrome audio…");last_hz=0;}
+                if(last_hz){report(p,L"Buffering server audio…");last_hz=0;}
                 continue;
             }
             stage=L"PCM buffer underrun (decoder did not keep up)"; hr=E_FAIL; goto done;

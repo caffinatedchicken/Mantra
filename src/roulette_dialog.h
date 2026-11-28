@@ -135,7 +135,7 @@ static INT_PTR CALLBACK roulette_dialog(HWND d,UINT msg,WPARAM wp,LPARAM lp){
         case R_PLAY:case R_ADD:{
             if(picked<0)return TRUE;
             if(*roulette_server(catalog,picked)){
-                remote_action=LOWORD(wp);SetDlgItemTextW(d,R_PATH,L"Loading Navidrome FLAC tracks…");
+                remote_action=LOWORD(wp);SetDlgItemTextW(d,R_PATH,L"Loading server FLAC tracks…");
                 for(int id=R_GENRE;id<=R_ADD;id++)EnableWindow(GetDlgItem(d,id),FALSE);
                 SetTimer(d,3,100,NULL);resolve_remote(d);return TRUE;
             }

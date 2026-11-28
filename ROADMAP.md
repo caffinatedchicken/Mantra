@@ -1,5 +1,9 @@
 # Development roadmap
 
+### Current listening preview · 0.25
+
+Windows listening feedback confirms 0.24 started a Navidrome track while buffering, reached its end, and transitioned without an audible pause on the reported setup. Fullscreen visualization sizing was also confirmed. Phase 2 now includes an experimental Ampache source. Next milestone: play one original FLAC from Ampache alongside an existing Navidrome catalog and verify the reported resolution. Discovery, DSD qualification and YOINK remain planned.
+
 Phase 0 is complete. Phase 1 is in progress: a cross-built Windows x64 preview is available; real-device qualification is pending. Each phase ends with recorded tests and known limitations before the next phase begins. Effort below is an engineering estimate for one experienced developer, excluding time waiting for hardware or service access.
 
 | Phase | Deliverable | Acceptance evidence | Estimated effort |

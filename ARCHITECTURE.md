@@ -1,5 +1,7 @@
 # Phase 0 architecture decision
 
+The 0.25 Ampache preview uses the Subsonic HTTPS endpoints for album enumeration, track discovery and original stream requests. Ampache and Navidrome keep distinct catalog identifiers, per-source saved logins and recent-source choices. Legacy Navidrome catalog formats remain readable.
+
 ## Explicit 192 kHz compatibility mode
 
 The decoder worker streams a single selected track through SpeexDSP quality 10 only after an explicit retry. The producer compensates initial latency and flushes the filter to ceil(input frames / 2). RAM is bounded. Verify the 96 kHz format through the same exclusive endpoint negotiation. Third-party source from xiph/speexdsp commit 1b28a0f61bc31162979e1f26f3981fc3637095c8; BSD notices are included.

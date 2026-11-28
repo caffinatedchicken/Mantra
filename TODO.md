@@ -1,5 +1,7 @@
 # Engineering queue
 
+**Current hardware check (0.25)** · Keep Navidrome connected, add Ampache, play one known FLAC, compare Signal Path with the file, then restart and confirm that both sources reopen. Confirm server-specific behavior before marking Ampache playback or Roulette qualified. Earlier preview entries below are historical test notes.
+
 1. Launch the portable preview on Windows 11. Test selecting the DragonFly, quiet start, pause/resume, natural track end, device refresh, busy device and removal.
 2. Compare 44.1 → 96 → 44.1 and rejection of an unsupported 192 kHz track. Record source, driver format, exact errors and DAC indications.
 3. Verify same-title folders remain distinct after restart. The minimal catalog currently indexes only files directly in explicitly added album folders; add tag-based browsing and indexing after the output test.

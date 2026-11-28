@@ -32,7 +32,7 @@ struct Query{
     std::vector<NavAlbum> albums;
     std::set<string> ids;
     unsigned offset=0,rows=0;
-    bool sync=false,ok=false;
+    bool sync=false,ok=false,ampache=false;
     std::atomic<bool> cancelled{false};
     std::atomic<bool> done{false};
     ~Query(){SecureZeroMemory(password.data(),password.size()*sizeof(wchar_t));}
@@ -144,7 +144,7 @@ static bool open_request(Query &q,Request &r){
     else if(!q.song_id.empty())body+="&format=raw&id="+encoded(q.song_id);
     else if(!q.album_id.empty())body+="&id="+encoded(q.album_id);
     else body+="&type="+string(q.sync?"alphabeticalByName&size=200":"newest&size=50")+"&offset="+std::to_string(q.offset);
-    r.session.h=WinHttpOpen(L"MANTRA/0.20",WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY,nullptr,nullptr,0);
+    r.session.h=WinHttpOpen(L"MANTRA/0.25",WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY,nullptr,nullptr,0);
     if(!r.session.h)return false;
     WinHttpSetTimeouts(r.session.h,5000,8000,8000,10000);
     r.conn.h=WinHttpConnect(r.session.h,host.c_str(),u.nPort,0);if(!r.conn.h)return false;
@@ -225,35 +225,42 @@ static wstring input(HWND h,int id){
     HWND edit=GetDlgItem(h,id);wstring s(GetWindowTextLengthW(edit)+1,0);
     s.resize(GetWindowTextW(edit,s.data(),s.size()));return s;
 }
-static INT_PTR CALLBACK dialog(HWND h,UINT m,WPARAM w,LPARAM){
+static INT_PTR CALLBACK dialog(HWND h,UINT m,WPARAM w,LPARAM parameter){
     auto state=(std::shared_ptr<Query>*)GetWindowLongPtrW(h,DWLP_USER);
     if(m==WM_INITDIALOG){SetWindowLongPtrW(h,DWLP_USER,(LONG_PTR)new std::shared_ptr<Query>());
+        bool ampache=parameter!=0;
+        if(ampache){
+            SetPropW(h,L"MantraAmpache",(HANDLE)1);
+            SetWindowTextW(h,L"Ampache - HTTPS");
+            SetDlgItemTextW(h,2110,L"API key");
+            SetDlgItemTextW(h,2105,L"Use your Ampache API key or dedicated Subsonic password. Enter the server base URL.");
+        }
         auto root=TreeView_GetSelection(library_tree);
         while(root && TreeView_GetParent(library_tree,root))root=TreeView_GetParent(library_tree,root);
         auto it=sources.find(root);
-        if(it==sources.end()){
+        if(it==sources.end() || it->second.catalog.ampache!=ampache){
             wchar_t last[40]={};DWORD bytes=sizeof(last);
-            RegGetValueW(HKEY_CURRENT_USER,L"Software\\MANTRA\\Phase1",L"LastNavSource",RRF_RT_REG_SZ,nullptr,last,&bytes);
-            it=std::find_if(sources.begin(),sources.end(),[&](auto &s){return s.second.file.stem().wstring()==last;});
-            if(it==sources.end())it=sources.begin();
+            RegGetValueW(HKEY_CURRENT_USER,L"Software\\MANTRA\\Phase1",ampache?L"LastAmpacheSource":L"LastNavSource",RRF_RT_REG_SZ,nullptr,last,&bytes);
+            it=std::find_if(sources.begin(),sources.end(),[&](auto &s){return s.second.catalog.ampache==ampache && s.second.file.stem().wstring()==last;});
+            if(it==sources.end())it=std::find_if(sources.begin(),sources.end(),[&](auto &s){return s.second.catalog.ampache==ampache;});
         }
         if(it==sources.end())SetDlgItemTextW(h,2101,L"https://");
         else{
             SetDlgItemTextW(h,2101,wide(it->second.catalog.url).c_str());SetDlgItemTextW(h,2102,wide(it->second.catalog.user).c_str());
-            SetDlgItemTextW(h,2105,L"Leave password blank to use the saved login, or enter a new password.");
+            SetDlgItemTextW(h,2105,L"Leave the secret blank to reuse the saved login.");
         }
         return TRUE;}
     if(m==WM_CLOSE || (m==WM_COMMAND && LOWORD(w)==IDCANCEL)){EndDialog(h,0);return TRUE;}
     if(m==WM_DESTROY){KillTimer(h,1);if(state && *state)(*state)->cancelled=true;delete state;return TRUE;}
     if(m==WM_COMMAND && (LOWORD(w)==2104 || LOWORD(w)==2107) && state && !*state){
-        auto q=std::make_shared<Query>();q->sync=LOWORD(w)==2107;q->url=input(h,2101);q->user=input(h,2102);q->password=input(h,2103);
+        auto q=std::make_shared<Query>();q->ampache=GetPropW(h,L"MantraAmpache")!=nullptr;q->sync=LOWORD(w)==2107;q->url=input(h,2101);q->user=input(h,2102);q->password=input(h,2103);
         if(q->password.empty())for(auto &[handle,source]:sources){
-            if(!same_login(q->url,q->user,wide(source.catalog.url),wide(source.catalog.user)))continue;
+            if(source.catalog.ampache!=q->ampache || !same_login(q->url,q->user,wide(source.catalog.url),wide(source.catalog.user)))continue;
             Query saved;saved.key=source.file.stem().wstring();
             if(load_login(saved) && same_login(q->url,q->user,saved.url,saved.user))q->password.swap(saved.password);
             break;
         }
-        if(q->user.empty() || q->password.empty()){SetDlgItemTextW(h,2105,L"Enter your username and password.");return TRUE;}
+        if(q->user.empty() || q->password.empty()){SetDlgItemTextW(h,2105,q->ampache?L"Enter your Ampache username and API key or Subsonic password.":L"Enter your username and password.");return TRUE;}
         auto arg=new std::shared_ptr<Query>(q);
         HANDLE t=CreateThread(nullptr,0,worker,arg,0,nullptr);
         if(!t){delete arg;SetDlgItemTextW(h,2105,L"Could not start the request.");return TRUE;}
@@ -270,4 +277,4 @@ static INT_PTR CALLBACK dialog(HWND h,UINT m,WPARAM w,LPARAM){
     }
     return FALSE;
 }
-extern "C" void navidrome(HWND owner){DialogBoxParamW(GetModuleHandleW(nullptr),MAKEINTRESOURCEW(2100),owner,dialog,0);}
+extern "C" void server_dialog(HWND owner,int ampache){DialogBoxParamW(GetModuleHandleW(nullptr),MAKEINTRESOURCEW(2100),owner,dialog,ampache);}

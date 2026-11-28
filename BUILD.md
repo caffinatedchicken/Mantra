@@ -1,5 +1,7 @@
 # Build and verification
 
+0.25 check: compile and run tests/nav_catalog.cpp with C++17 for Ampache round-trip, older Navidrome catalogs and malformed input. tests/nav_stream.cpp takes one FLAC fixture and checks decoded PCM and seeking with a simulated stream. Live Ampache authentication and WASAPI output require a Windows test.
+
 ## 0.4 conversion checks
 
 The Windows build compiles the vendored SpeexDSP 1.2.1 standalone float resampler. The PCM test also checks output duration across chunk boundaries, stereo isolation, passband and rejection of a 60 kHz test tone. Windows button and listening tests await hardware.

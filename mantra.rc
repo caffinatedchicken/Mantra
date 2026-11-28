@@ -25,7 +25,7 @@ BEGIN
     EDITTEXT 2101, 64, 7, 215, 14, 0x50810080
     LTEXT "Username", -1, 8, 32, 54, 12
     EDITTEXT 2102, 64, 29, 215, 14, 0x50810080
-    LTEXT "Password", -1, 8, 53, 54, 12
+    LTEXT "Password", 2110, 8, 53, 54, 12
     EDITTEXT 2103, 64, 50, 215, 14, 0x508100a0
     DEFPUSHBUTTON "List recent albums", 2104, 64, 70, 92, 16
     PUSHBUTTON "Add / refresh library", 2107, 162, 70, 114, 16
@@ -37,7 +37,7 @@ END
 
 2300 DIALOGEX 0, 0, 310, 146
 STYLE 0x80ca00c0
-CAPTION "Navidrome audio cache"
+CAPTION "Server audio cache"
 FONT 9, "Segoe UI"
 BEGIN
     LTEXT "Cache limit", -1, 8, 10, 50, 12

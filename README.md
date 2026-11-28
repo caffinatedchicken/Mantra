@@ -2,12 +2,15 @@
 
 ![MANTRA copper knot and record grooves](assets/mantra-logo.png)
 
-**Windows 11 x64 portable preview** · [Download MANTRA 0.24](https://github.com/caffinatedchicken/Mantra/raw/refs/heads/main/downloads/MANTRA-0.24-Windows-x64.zip)
+**Windows 11 x64 portable preview** · [Download MANTRA 0.25](https://github.com/caffinatedchicken/Mantra/raw/refs/heads/main/downloads/MANTRA-0.25-Windows-x64.zip)
 
 Extract the ZIP, run MANTRA.exe and select a FLAC file. Each release includes the corresponding source and license. These are unsigned development previews.
 
+For Ampache, choose **Sources → Ampache (HTTPS)**. Enter the server base URL (including its installation subfolder), username and user API key or supported dedicated Subsonic password. Choose **Add / refresh library**. The server must expose its Subsonic backend. Live Ampache playback is pending verification.
+
 | Version | Change |
 |---|---|
+| [0.25](https://github.com/caffinatedchicken/Mantra/raw/refs/heads/main/downloads/MANTRA-0.25-Windows-x64.zip) | Experimental Ampache source alongside Navidrome |
 | [0.24](https://github.com/caffinatedchicken/Mantra/raw/refs/heads/main/downloads/MANTRA-0.24-Windows-x64.zip) | Start Navidrome playback while the cache fills |
 | [0.23](https://github.com/caffinatedchicken/Mantra/raw/refs/heads/main/downloads/MANTRA-0.23-Windows-x64.zip) | Experimental Navidrome audio cache and visualizer sizing changes |
 | [0.22](https://github.com/caffinatedchicken/Mantra/raw/refs/heads/main/downloads/MANTRA-0.22-Windows-x64.zip) | Unified Album Roulette and audio-reactive MilkDrop presets |

@@ -72,7 +72,7 @@ extern "C" void nav_search(const wchar_t *text){
     RedrawWindow(library_tree,nullptr,nullptr,RDW_INVALIDATE|RDW_ERASE);
 }
 static void mount(Source source){
-    auto label=L"Navidrome · "+wide(source.catalog.url)+L" · "+wide(source.catalog.user)+L" ("+std::to_wstring(source.catalog.albums.size())+L")";
+    auto label=(source.catalog.ampache?L"Ampache · ":L"Navidrome · ")+wide(source.catalog.url)+L" · "+wide(source.catalog.user)+L" ("+std::to_wstring(source.catalog.albums.size())+L")";
     auto h=node(TVI_ROOT,label,!source.catalog.albums.empty());
     if(h){sources.emplace(h,std::move(source));if(!filter_terms.empty())TreeView_Expand(library_tree,h,TVE_EXPAND);}
 }
@@ -99,9 +99,9 @@ extern "C" bool nav_remove(HTREEITEM h){
 static bool save_source(const Query &q){
     auto dir=catalog_dir();if(dir.empty())return false;
     std::error_code ec;fs::create_directories(dir,ec);if(ec)return false;
-    HTREEITEM old=nullptr;fs::path file;NavCatalog c{utf8(q.url),utf8(q.user),q.albums};
+    HTREEITEM old=nullptr;fs::path file;NavCatalog c{utf8(q.url),utf8(q.user),q.albums,q.ampache};
     while(c.url.size()>8 && c.url.back()=='/')c.url.pop_back();
-    for(auto &[h,s]:sources)if(s.catalog.url==c.url && s.catalog.user==c.user){old=h;file=s.file;break;}
+    for(auto &[h,s]:sources)if(s.catalog.ampache==c.ampache && s.catalog.url==c.url && s.catalog.user==c.user){old=h;file=s.file;break;}
     GUID id;wchar_t guid[40];
     if(FAILED(CoCreateGuid(&id)) || !StringFromGUID2(id,guid,40))return false;
     auto temp=dir/(wstring(guid)+L".tmp");if(file.empty())file=dir/(wstring(guid)+L".catalog");
@@ -111,6 +111,6 @@ static bool save_source(const Query &q){
         DeleteFileW(temp.c_str());return false;
     }
     if(!store_login(q,file.stem().wstring()))return false;
-    auto key=file.stem().wstring();RegSetKeyValueW(HKEY_CURRENT_USER,L"Software\\MANTRA\\Phase1",L"LastNavSource",REG_SZ,key.c_str(),(DWORD)((key.size()+1)*sizeof(wchar_t)));
+    auto key=file.stem().wstring();RegSetKeyValueW(HKEY_CURRENT_USER,L"Software\\MANTRA\\Phase1",q.ampache?L"LastAmpacheSource":L"LastNavSource",REG_SZ,key.c_str(),(DWORD)((key.size()+1)*sizeof(wchar_t)));
     if(old)unmount(old);mount({file,std::move(c)});return true;
 }

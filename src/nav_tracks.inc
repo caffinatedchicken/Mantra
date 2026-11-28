@@ -6,7 +6,7 @@ static std::vector<wstring> visible;
 static std::shared_ptr<Query> lookup(const AlbumKey &key){
     auto found=lookups.find(key);if(found!=lookups.end())return found->second;
     auto q=std::make_shared<Query>();q->key=key.first;q->album_id=key.second;
-    if(!load_login(*q)){q->status=L"Sign in under Sources > Navidrome > Add / refresh library once.";q->done=true;}
+    if(!load_login(*q)){q->status=L"Sign in under Sources > your server > Add / refresh library once.";q->done=true;}
     else{
         auto arg=new std::shared_ptr<Query>(q);
         HANDLE t=CreateThread(nullptr,0,worker,arg,0,nullptr);
@@ -35,7 +35,7 @@ extern "C" bool nav_poll(HWND list,HWND info){
         auto row=SendMessageW(list,LB_ADDSTRING,0,(LPARAM)label.c_str());
         if(row>=0)SendMessageW(list,LB_SETITEMDATA,row,i+1);
     }
-    SendMessageW(list,LB_SETCURSEL,0,0);SetWindowTextW(info,L"Navidrome · original FLAC over HTTPS");return true;
+    SendMessageW(list,LB_SETCURSEL,0,0);SetWindowTextW(info,L"Server · original FLAC over HTTPS");return true;
 }
 extern "C" const wchar_t *nav_row(HWND list,int row){
     auto i=SendMessageW(list,LB_GETITEMDATA,row,0);
@@ -100,7 +100,7 @@ extern "C" void nav_close(void *p){delete (Stream*)p;buffered=-1;}
 #include "roulette.h"
 extern "C" int nav_roulette_catalog(Roulette *r){
     for(auto &[h,s]:sources){
-        auto key=s.file.stem().wstring(),label=L"Navidrome · "+wide(s.catalog.url);
+        auto key=s.file.stem().wstring(),label=(s.catalog.ampache?L"Ampache · ":L"Navidrome · ")+wide(s.catalog.url);
         for(auto &a:s.catalog.albums)
             if(!roulette_remote(r,key.c_str(),a.id.c_str(),a.title.c_str(),label.c_str(),a.genre.c_str()))return 0;
     }

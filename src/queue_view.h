@@ -26,9 +26,9 @@ static void refresh_queue_info(void){
         CloseHandle(info_thread);info_thread=NULL;
         if(info.row<0 && album_selection && !wcscmp(selected,info.path)){
             wchar_t selected_quality[100];
-            if(info.bits && info.rate)swprintf(selected_quality,100,L"Navidrome · FLAC %u-bit / %g kHz%ls",info.bits,info.rate/1000.0,
+            if(info.bits && info.rate)swprintf(selected_quality,100,L"Server · FLAC %u-bit / %g kHz%ls",info.bits,info.rate/1000.0,
                 info.medium==SOURCE_VINYL?L" · Vinyl":info.medium==SOURCE_CD?L" · CD":info.bits==16 && info.rate==44100?L" · CD quality":L"");
-            else wcscpy(selected_quality,L"Navidrome · FLAC · resolution unavailable");
+            else wcscpy(selected_quality,L"Server · FLAC · resolution unavailable");
             SetWindowTextW(album_info,selected_quality);
         }
         QueueEntry *e=info.row<0?NULL:queue_entry(info.row);

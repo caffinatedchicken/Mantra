@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.25 · Ampache listening preview
+
+Adds a separate Ampache HTTPS source using the existing Subsonic FLAC reader. Server selection and catalog labels survive restart. Existing Navidrome catalogs retain their identities.
+
 ## 0.24 · Progressive Navidrome playback
 
 On a cache miss, eligible original FLAC tracks can start playing while one HTTPS transfer fills the selected disk or RAM cache. Only complete downloads enter the reusable cache.
