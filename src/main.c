@@ -19,10 +19,12 @@
 #include "play_order.h"
 #include "track_action.h"
 
-enum { ID_OPEN_FLAC=100, ALBUM_ADD, PLAY, PAUSE, STOP, DEVICE, ALBUMS, TRACKS, REFRESH, RETRY96, ALWAYS96, REMOVE_ROOT, PLAYLIST, CLEAR_LIST, PREVIOUS, NEXT, SHUFFLE, REPEAT, TUNING, ROULETTE, FLOAT_LIBRARY, FLOAT_QUEUE, SAVE_NAMED, ADD_NAMED, NAVIDROME, NAV_SEARCH, VISUALIZER, CACHE_SETTINGS, AMPACHE, ARRANGE_WINDOWS, TUNE440,TUNE432,SHOW_SIGNAL_PATH };
+#define MANTRA_BUILD L"0.33"
+enum { ID_OPEN_FLAC=100, ALBUM_ADD, PLAY, PAUSE, STOP, DEVICE, ALBUMS, TRACKS, REFRESH, RETRY96, ALWAYS96, REMOVE_ROOT, PLAYLIST, CLEAR_LIST, PREVIOUS, NEXT, SHUFFLE, REPEAT, TUNING, ROULETTE, FLOAT_LIBRARY, FLOAT_QUEUE, SAVE_NAMED, ADD_NAMED, NAVIDROME, NAV_SEARCH, VISUALIZER, CACHE_SETTINGS, AMPACHE, ARRANGE_WINDOWS, TUNE440,TUNE432,SHOW_SIGNAL_PATH,PLAYER_MENU,ABOUT_MANTRA };
 static BOOL show_path,detail_status;
 static int status_height;
-static HWND front_plate;
+static HWND front_plate,menu_button;
+static HMENU player_menu;
 static HWND win, albums, tracks, signal, pause_button, retry_button;
 static HWND remove_button,playlist;
 static BOOL queue_selected,queue_playing;
@@ -114,7 +116,7 @@ static void status(const wchar_t *s){
     if(!*s)height=0;
     SetWindowTextW(signal,s);
     if(status_height!=height){
-        status_height=height;ShowWindow(signal,height?SW_SHOWNA:SW_HIDE);layout_panels();
+        status_height=height;layout_panels();
     }
 }
 #include "playlist.h"
@@ -656,6 +658,7 @@ static void init_ui(void){
     EnableWindow(seek_bar,FALSE);SetTimer(win,1,120,NULL);
     signal=control(L"STATIC",L"Choose a track to see its Signal Path.",SS_CENTER,0,20,505,660,110);
     album_info=control(L"STATIC",L"",SS_ENDELLIPSIS,0,20,328,660,22);
+    menu_button=control(L"BUTTON",L"&Menu",WS_TABSTOP,PLAYER_MENU,20,398,82,36);
     add_transport_tips();
     HKEY key;
     if(RegOpenKeyExW(HKEY_CURRENT_USER,regpath,0,KEY_QUERY_VALUE,&key)==ERROR_SUCCESS){
@@ -684,7 +687,7 @@ static LRESULT CALLBACK wnd(HWND h,UINT msg,WPARAM wp,LPARAM lp){
     }
     switch(msg){
     case WM_GETMINMAXINFO:{
-        RECT min={0,0,860,floats[0] && floats[1]?423:575};AdjustWindowRect(&min,WS_OVERLAPPEDWINDOW,TRUE);
+        RECT min={0,0,860,floats[0] && floats[1]?251:575};AdjustWindowRect(&min,WS_OVERLAPPEDWINDOW,FALSE);
         ((MINMAXINFO*)lp)->ptMinTrackSize=(POINT){min.right-min.left,min.bottom-min.top};return 0;
     }
     case WM_WINDOWPOSCHANGED:if(win==h)move_attached(MAIN_PANEL);break;
@@ -801,6 +804,14 @@ static LRESULT CALLBACK wnd(HWND h,UINT msg,WPARAM wp,LPARAM lp){
             return 0;
         }
         switch(LOWORD(wp)){
+        case PLAYER_MENU:{
+            RECT r;GetWindowRect(menu_button,&r);
+            TrackPopupMenuEx(player_menu,TPM_LEFTALIGN|TPM_BOTTOMALIGN|TPM_RIGHTBUTTON,r.left,r.top,win,NULL);
+            return 0;
+        }
+        case ABOUT_MANTRA:
+            MessageBoxW(win,L"MANTRA · Windows x64\nPreview build " MANTRA_BUILD L"\n\nExplore. Discover. Immerse.",L"About MANTRA",MB_OK|MB_ICONINFORMATION);
+            return 0;
         case SHOW_SIGNAL_PATH:{
             show_path=!show_path;DWORD value=show_path;
             RegSetKeyValueW(HKEY_CURRENT_USER,queue_key,L"ShowSignalPath",REG_DWORD,&value,sizeof(value));
@@ -882,7 +893,7 @@ static LRESULT CALLBACK wnd(HWND h,UINT msg,WPARAM wp,LPARAM lp){
         return 0;
     case WM_AUDIO:{Notice *n=(Notice*)lp;if(n->generation==job.generation){status(n->text);if(wcsstr(n->text,L"Driver accepted:"))skin_playing(playing_path);}free(n);return 0;}
     case WM_CLOSE:save_layout();for(int g=0;g<PANEL_COUNT;g++)if(floats[g])toggle_float(g);DestroyWindow(h);return 0;
-    case WM_DESTROY:if(roulette_window)DestroyWindow(roulette_window);halt();free_playlist();PostQuitMessage(0);return 0;
+    case WM_DESTROY:if(player_menu){DestroyMenu(player_menu);player_menu=NULL;}if(roulette_window)DestroyWindow(roulette_window);halt();free_playlist();PostQuitMessage(0);return 0;
     }
     return DefWindowProcW(h,msg,wp,lp);
 }
@@ -896,8 +907,19 @@ int WINAPI wWinMain(HINSTANCE instance,HINSTANCE previous,LPWSTR cmd,int show){
     c.hCursor=LoadCursorW(NULL,IDC_ARROW);c.hIcon=LoadIconW(instance,MAKEINTRESOURCEW(1));RegisterClassW(&c);
     DWORD style=WS_OVERLAPPEDWINDOW|WS_CLIPCHILDREN;
     RECT r={0,0,1000,660};AdjustWindowRect(&r,style,FALSE);
-    HWND h=CreateWindowW(c.lpszClassName,L"MANTRA   /   Local listening preview 0.32",style,CW_USEDEFAULT,CW_USEDEFAULT,r.right-r.left,r.bottom-r.top,NULL,NULL,instance,NULL);
+    HWND h=CreateWindowW(c.lpszClassName,L"MANTRA   /   Local listening preview " MANTRA_BUILD,style,CW_USEDEFAULT,CW_USEDEFAULT,r.right-r.left,r.bottom-r.top,NULL,NULL,instance,NULL);
     if(!h){CoUninitialize();return 1;} quiet_frame(h);ShowWindow(h,show);restore_layout();
-    MSG m;while(GetMessageW(&m,NULL,0,0)>0){if(!(roulette_window && IsDialogMessageW(roulette_window,&m)) && !(floats[0] && IsDialogMessageW(floats[0],&m)) && !(floats[1] && IsDialogMessageW(floats[1],&m)) && !IsDialogMessageW(h,&m)){TranslateMessage(&m);DispatchMessageW(&m);}}
+    MSG m;
+    while(GetMessageW(&m,NULL,0,0)>0){
+        if(m.message==WM_KEYDOWN && m.wParam==VK_F10 && (m.hwnd==win || IsChild(win,m.hwnd))){
+            SendMessageW(win,WM_COMMAND,PLAYER_MENU,0);
+            continue;
+        }
+        if(!(roulette_window && IsDialogMessageW(roulette_window,&m)) &&
+           !(floats[0] && IsDialogMessageW(floats[0],&m)) &&
+           !(floats[1] && IsDialogMessageW(floats[1],&m)) && !IsDialogMessageW(h,&m)){
+            TranslateMessage(&m);DispatchMessageW(&m);
+        }
+    }
     CoUninitialize();return 0;
 }

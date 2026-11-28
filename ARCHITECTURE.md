@@ -1,5 +1,7 @@
 # Phase 0 architecture decision
 
+The player owns one native popup menu invoked from a client-area button. The compact layout derives Signal Path visibility from client height, detached panels and the existing saved preference.
+
 The front panel owns its paint surface. Each animation tick invalidates only the vinyl area. Signal Path visibility is a per-user display preference independent of the playback engine.
 
 Now-playing metadata is read independently of playback by one background worker. Local FLAC Vorbis comments distinguish track artist and album artist. Remote tracks request Subsonic getSong over the existing authenticated HTTPS path. Outdated results are discarded; missing titles fall back to the track caption.

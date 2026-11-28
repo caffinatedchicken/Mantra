@@ -1,5 +1,7 @@
 # Engineering queue
 
+0.33 listening-PC check: open Menu by mouse and F10, check About MANTRA, and drag the lower edge up and down with both panels detached and Signal Path enabled.
+
 0.32 listening-PC check: watch the title through playback, pause and a track change. Toggle Audio → Show Signal Path, restart, and check the outline on the main and detached windows.
 
 0.31 Windows check: open a local file through Files, play remote FLAC and MP3, check artist/album/title during track changes, and verify per-device conversion settings after restart.

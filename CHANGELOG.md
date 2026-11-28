@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.33 · In-player menu
+
+Menu beside the transport controls opens all player commands. F10 opens it from the player. About MANTRA shows the build. With both library and playlist detached, reducing the player height folds away Signal Path. Increasing the height restores it when enabled.
+
 ## 0.32 · Listening display
 
 Audio → Show Signal Path enables the detailed readout and remembers the choice. Playback errors remain visible. The record animation repaints its own area in a single buffered update. The player requests a borderless outline on Windows 11.

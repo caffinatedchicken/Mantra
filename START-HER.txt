@@ -1,4 +1,6 @@
-MANTRA · Første Windows-test · 0.32
+MANTRA · Første Windows-test · 0.33
+
+Menu-knappen sidder ved afspilningsknapperne. Menu → About MANTRA viser buildnummeret.
 
 1. Højreklik på ZIP-filen og vælg “Udpak alle”.
 2. Åbn MANTRA.exe i den udpakkede mappe.

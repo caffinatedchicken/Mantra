@@ -1,13 +1,16 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 static void layout_panels(void);
 #include "floating.h"
+#include "compact_display.h"
 static int split1=320,split2=660,split_drag;
 static int clamp_panel(int x,int lo,int hi){return x<lo?lo:x>hi?hi:x;}
 static void layout_panels(void) {
     RECT r;GetClientRect(win,&r);
     int width=r.right,extra=r.bottom-625;
-    int reclaimed=99-status_height;
+    int visible_status=readout_height(floats[0] && floats[1],detail_status,status_height,r.bottom);
+    int reclaimed=99-visible_status;
     if(!playlist || width<600)return;
+    if(signal)ShowWindow(signal,visible_status?SW_SHOWNA:SW_HIDE);
     int a=clamp_panel(split1*width/1000,140,width-320);
     int b=clamp_panel(split2*width/1000,a+145,width-155);
     for(int i=0;i<anchors_count;i++){
@@ -17,7 +20,7 @@ static void layout_panels(void) {
             MoveWindow(c.h,14,5,width-28,108,TRUE);
 
         }else if(c.h==signal){
-            MoveWindow(c.h,22,116,width-44,max(1,status_height),TRUE);
+            MoveWindow(c.h,22,116,width-44,max(1,visible_status),TRUE);
         }else if(c.y==105){
             MoveWindow(c.h,c.x,220-reclaimed,c.width,c.height,TRUE);
         }else if(c.h==nav_search_box || c.h==albums || c.h==tracks || c.h==playlist || c.y==157){
@@ -38,7 +41,7 @@ static void layout_panels(void) {
             if(c.h==time_label)x+=width-705;
             if(c.h==album_info || c.h==seek_bar)w+=width-705;
             int y=c.y+extra+107;
-            if(c.y==399)y=r.bottom-59;
+            if(c.y==399 || c.h==menu_button)y=r.bottom-59;
             if(c.h==seek_bar || c.h==time_label)y=r.bottom-105+(c.y-354);
             MoveWindow(c.h,x,y,w,c.height,TRUE);
         }

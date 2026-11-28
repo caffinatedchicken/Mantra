@@ -1,5 +1,7 @@
 # Build and verification
 
+0.33 checks: compile and run tests/compact_display.c and tests/layout.c. Verify the Menu button, F10 and resize gestures on Windows.
+
 0.32 uses the Windows DWM import library. Run the layout and track caption checks before packaging. Verify animation, borders and the saved Signal Path preference on Windows 11.
 
 0.31 tag check: generate a 96 kHz FLAC tagged ALBUM=Edition B, ALBUMARTIST=Various, ARTIST=Kyuss and TITLE=El Rodeo. Compile tests/album_tags.c and pass the file path, artist and title as arguments. Run tests/output_policy.c and tests/layout.c. The Windows menu interactions, visual arrangement and live HTTPS metadata request need a listening-PC check.

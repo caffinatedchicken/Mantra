@@ -91,7 +91,7 @@ static void sync_main_size(BOOL compact){
     if(IsZoomed(win) || IsIconic(win))return;
     RECT r;GetWindowRect(win,&r);
     RECT want={0,0,0,compact?423:660};
-    AdjustWindowRect(&want,WS_OVERLAPPEDWINDOW,TRUE);
+    AdjustWindowRect(&want,WS_OVERLAPPEDWINDOW,FALSE);
     SetWindowPos(win,NULL,0,0,r.right-r.left,want.bottom-want.top,SWP_NOMOVE|SWP_NOZORDER|SWP_NOACTIVATE);
 }
 static void toggle_float(int group){
@@ -145,7 +145,7 @@ static void arrange_listening_windows(void){
     MONITORINFO monitor={sizeof(monitor)};
     if(!GetMonitorInfoW(MonitorFromWindow(win,MONITOR_DEFAULTTONEAREST),&monitor))return;
     RECT minimum={0,0,860,423},main,panels[2];
-    AdjustWindowRect(&minimum,WS_OVERLAPPEDWINDOW,TRUE);
+    AdjustWindowRect(&minimum,WS_OVERLAPPEDWINDOW,FALSE);
     if(!starter_rects(monitor.rcWork,minimum.right-minimum.left,minimum.bottom-minimum.top,&main,panels)){
         status(L"Not enough screen space for three windows at their minimum size.");return;
     }
@@ -173,7 +173,7 @@ static void init_window_menu(void){
         SetWindowLongPtrW(label,GWL_STYLE,GetWindowLongPtrW(label,GWL_STYLE)|SS_NOTIFY);
         SetWindowSubclass(label,panel_header,1,(DWORD_PTR)panel_group(anchors[i]));
     }
-    HMENU bar=CreateMenu();window_menu=CreatePopupMenu();
+    HMENU bar=player_menu=CreatePopupMenu();window_menu=CreatePopupMenu();
     HMENU files=CreatePopupMenu();AppendMenuW(files,MF_STRING,ID_OPEN_FLAC,L"Open FLAC…");
     AppendMenuW(bar,MF_POPUP,(UINT_PTR)files,L"&Files");
     AppendMenuW(window_menu,MF_STRING,ARRANGE_WINDOWS,L"Arrange player, albums and playlist");
@@ -201,5 +201,7 @@ static void init_window_menu(void){
     AppendMenuW(sources,MF_STRING,AMPACHE,L"Ampache (HTTPS)…");
     AppendMenuW(sources,MF_STRING,CACHE_SETTINGS,L"Audio cache…");
     AppendMenuW(bar,MF_POPUP,(UINT_PTR)sources,L"&Sources");
-    AppendMenuW(bar,MF_POPUP,(UINT_PTR)window_menu,L"&Windows");attach_skin_menu(bar);SetMenu(win,bar);
+    AppendMenuW(bar,MF_POPUP,(UINT_PTR)window_menu,L"&Windows");attach_skin_menu(bar);
+    AppendMenuW(bar,MF_SEPARATOR,0,NULL);
+    AppendMenuW(bar,MF_STRING,ABOUT_MANTRA,L"About MANTRA…");
 }
