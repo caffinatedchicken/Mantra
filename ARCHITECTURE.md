@@ -1,5 +1,7 @@
 # Phase 0 architecture decision
 
+The menu headings open the existing native submenus. The render thread samples player volume once per WASAPI buffer. Unity gain bypasses scaling. Lower gain scales signed integer samples at the negotiated valid bit depth and preserves container padding.
+
 The player owns one native popup menu invoked from a client-area button. The compact layout derives Signal Path visibility from client height, detached panels and the existing saved preference.
 
 The front panel owns its paint surface. Each animation tick invalidates only the vinyl area. Signal Path visibility is a per-user display preference independent of the playback engine.

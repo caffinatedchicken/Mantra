@@ -15,6 +15,8 @@ static long SendMessageW(HWND bar,int msg,int wp,LPARAM lp){
     return msg==TBM_GETPOS?pos:0;
 }
 static int MulDiv(int a,int b,int c){return (a*b+c/2)/c;}
+static int cache_percent(void){return 72;}
+#define skin_color(a,b,c,d) (d)
 static int GetStockObject(int brush){return brush;}
 static void SetDCBrushColor(int dc,int v){color=v;}
 static void FillRect(int dc,RECT *r,int brush){

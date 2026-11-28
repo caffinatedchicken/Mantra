@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.34 · Player controls
+
+The player has direct menu headings above its display, including Help → About MANTRA. Artist, album and title stay centered across the player width. The seek rail paints from a back buffer with three quarter marks. Player volume is saved on close. At 100% the volume stage bypasses PCM processing.
+
 ## 0.33 · In-player menu
 
 Menu beside the transport controls opens all player commands. F10 opens it from the player. About MANTRA shows the build. With both library and playlist detached, reducing the player height folds away Signal Path. Increasing the height restores it when enabled.

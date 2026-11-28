@@ -15,7 +15,7 @@ static void paint_timeline(HWND bar,HDC dc){
         SetDCBrushColor(dc,RGB(110,160,153));FillRect(dc,&buffer,brush);}
     rail.right=x;
     SetDCBrushColor(dc,skin_color(skin.button,150,218,RGB(202,139,96)));FillRect(dc,&rail,brush);
-    for(int i=0;i<=4;i++){
+    for(int i=1;i<4;i++){
         int mark=channel.left+MulDiv(channel.right-channel.left,i,4);
         RECT tick={mark,y+5,mark+1,y+10};
         SetDCBrushColor(dc,RGB(224,196,163));FillRect(dc,&tick,brush);

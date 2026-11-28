@@ -19,11 +19,12 @@
 #include "play_order.h"
 #include "track_action.h"
 
-#define MANTRA_BUILD L"0.33"
+#define MANTRA_BUILD L"0.34"
 enum { ID_OPEN_FLAC=100, ALBUM_ADD, PLAY, PAUSE, STOP, DEVICE, ALBUMS, TRACKS, REFRESH, RETRY96, ALWAYS96, REMOVE_ROOT, PLAYLIST, CLEAR_LIST, PREVIOUS, NEXT, SHUFFLE, REPEAT, TUNING, ROULETTE, FLOAT_LIBRARY, FLOAT_QUEUE, SAVE_NAMED, ADD_NAMED, NAVIDROME, NAV_SEARCH, VISUALIZER, CACHE_SETTINGS, AMPACHE, ARRANGE_WINDOWS, TUNE440,TUNE432,SHOW_SIGNAL_PATH,PLAYER_MENU,ABOUT_MANTRA };
 static BOOL show_path,detail_status;
 static int status_height;
-static HWND front_plate,menu_button;
+enum { MENU_FIRST=600, MENU_LIMIT=620 };
+static HWND front_plate,volume_bar,volume_label;
 static HMENU player_menu;
 static HWND win, albums, tracks, signal, pause_button, retry_button;
 static HWND remove_button,playlist;
@@ -361,7 +362,17 @@ static LRESULT CALLBACK slider_input(HWND bar,UINT msg,WPARAM wp,LPARAM lp,UINT_
     if(msg==WM_ERASEBKGND)return TRUE;
     if(msg==WM_PAINT){
         PAINTSTRUCT ps;HDC dc=BeginPaint(bar,&ps);
-        paint_timeline(bar,dc);EndPaint(bar,&ps);return 0;
+        RECT r;GetClientRect(bar,&r);
+        HDC back=CreateCompatibleDC(dc);
+        HBITMAP bitmap=back?CreateCompatibleBitmap(dc,r.right,r.bottom):NULL;
+        if(bitmap){
+            HGDIOBJ previous=SelectObject(back,bitmap);
+            paint_timeline(bar,back);
+            BitBlt(dc,0,0,r.right,r.bottom,back,0,0,SRCCOPY);
+            SelectObject(back,previous);DeleteObject(bitmap);
+        }else paint_timeline(bar,dc);
+        if(back)DeleteDC(back);
+        EndPaint(bar,&ps);return 0;
     }
     if(msg==WM_PRINTCLIENT){paint_timeline(bar,(HDC)wp);return 0;}
     if(msg==TBM_SETPOS){
@@ -612,6 +623,12 @@ static LRESULT CALLBACK queue_keys(HWND h,UINT msg,WPARAM wp,LPARAM lp,UINT_PTR 
 }
 #include "saved_tuning.h"
 #include "skin_menu.h"
+static void update_volume(void){
+    int level=(int)SendMessageW(volume_bar,TBM_GETPOS,0,0);
+    InterlockedExchange(&job.volume,level);
+    wchar_t caption[32];swprintf(caption,32,L"Volume  %d%%",level);
+    SetWindowTextW(volume_label,caption);
+}
 static void init_ui(void){
     font=CreateFontW(-16,0,0,0,FW_NORMAL,0,0,0,DEFAULT_CHARSET,0,0,CLEARTYPE_QUALITY,0,L"Segoe UI");
     heading=CreateFontW(-30,0,0,0,FW_SEMIBOLD,0,0,0,DEFAULT_CHARSET,0,0,CLEARTYPE_QUALITY,0,L"Segoe UI");
@@ -649,16 +666,22 @@ static void init_ui(void){
     repeat_button=control(L"BUTTON",L"Repeat: off",WS_TABSTOP|BS_OWNERDRAW,REPEAT,544,399,111,36);
     retry_button=control(L"BUTTON",L"Play at 96 kHz",WS_TABSTOP,RETRY96,665,399,150,36);
     ShowWindow(retry_button,SW_HIDE);layout_panels();
-    seek_bar=control(TRACKBAR_CLASSW,L"Playback position",WS_TABSTOP,0,20,354,515,39);
+    seek_bar=control(TRACKBAR_CLASSW,L"Playback position",WS_TABSTOP|TBS_NOTICKS|TBS_NOTHUMB,0,20,354,515,39);
     time_label=control(L"STATIC",L"--:-- / --:--",SS_RIGHT,0,540,359,140,24);
     SendMessageW(seek_bar,TBM_SETRANGEMAX,FALSE,10000);
-    for(int tick=2500;tick<10000;tick+=2500)SendMessageW(seek_bar,TBM_SETTIC,0,tick);
     SendMessageW(seek_bar,TBM_SETLINESIZE,0,100);
     SetWindowSubclass(seek_bar,slider_input,1,0);
     EnableWindow(seek_bar,FALSE);SetTimer(win,1,120,NULL);
     signal=control(L"STATIC",L"Choose a track to see its Signal Path.",SS_CENTER,0,20,505,660,110);
     album_info=control(L"STATIC",L"",SS_ENDELLIPSIS,0,20,328,660,22);
-    menu_button=control(L"BUTTON",L"&Menu",WS_TABSTOP,PLAYER_MENU,20,398,82,36);
+    DWORD volume=100,bytes=sizeof(volume);
+    if(RegGetValueW(HKEY_CURRENT_USER,queue_key,L"Volume",RRF_RT_REG_DWORD,NULL,&volume,&bytes)!=ERROR_SUCCESS || volume>100)volume=100;
+    job.volume=(LONG)volume;
+    volume_label=control(L"STATIC",L"",SS_CENTER,0,14,396,155,18);
+    volume_bar=control(TRACKBAR_CLASSW,L"Player volume",WS_TABSTOP|TBS_NOTICKS,0,14,397,155,23);
+    SendMessageW(volume_bar,TBM_SETRANGE,FALSE,MAKELPARAM(0,100));
+    SendMessageW(volume_bar,TBM_SETPOS,TRUE,volume);
+    update_volume();
     add_transport_tips();
     HKEY key;
     if(RegOpenKeyExW(HKEY_CURRENT_USER,regpath,0,KEY_QUERY_VALUE,&key)==ERROR_SUCCESS){
@@ -687,7 +710,7 @@ static LRESULT CALLBACK wnd(HWND h,UINT msg,WPARAM wp,LPARAM lp){
     }
     switch(msg){
     case WM_GETMINMAXINFO:{
-        RECT min={0,0,860,floats[0] && floats[1]?251:575};AdjustWindowRect(&min,WS_OVERLAPPEDWINDOW,FALSE);
+        RECT min={0,0,860,floats[0] && floats[1]?281:605};AdjustWindowRect(&min,WS_OVERLAPPEDWINDOW,FALSE);
         ((MINMAXINFO*)lp)->ptMinTrackSize=(POINT){min.right-min.left,min.bottom-min.top};return 0;
     }
     case WM_WINDOWPOSCHANGED:if(win==h)move_attached(MAIN_PANEL);break;
@@ -730,6 +753,7 @@ static LRESULT CALLBACK wnd(HWND h,UINT msg,WPARAM wp,LPARAM lp){
         poll_track_display();refresh_position();refresh_queue_info();tick_record();return 0;
     }
     case WM_HSCROLL:
+        if((HWND)lp==volume_bar){update_volume();return 0;}
         if((HWND)lp==seek_bar && LOWORD(wp)!=TB_ENDTRACK)
             seek_current((unsigned)SendMessageW(seek_bar,TBM_GETPOS,0,0));
         return 0;
@@ -739,6 +763,13 @@ static LRESULT CALLBACK wnd(HWND h,UINT msg,WPARAM wp,LPARAM lp){
         if(wp==PLAYLIST){draw_queue_entry((DRAWITEMSTRUCT*)lp);return TRUE;}
         DRAWITEMSTRUCT *d=(DRAWITEMSTRUCT*)lp;
         if(d->CtlType!=ODT_BUTTON)break;
+        if(wp>=MENU_FIRST && wp<MENU_LIMIT){
+            wchar_t label[48];GetWindowTextW(d->hwndItem,label,48);
+            RECT r=d->rcItem;face_rect(d->hDC,r,(d->itemState&ODS_SELECTED)?SKIN_ACTIVE:SKIN_PANEL);
+            face_text(d->hDC,r,font,SKIN_INK,label);
+            if(d->itemState&ODS_FOCUS){InflateRect(&r,-2,-2);DrawFocusRect(d->hDC,&r);}
+            return TRUE;
+        }
         BOOL accent=d->CtlID==PLAY || (d->CtlID==SHUFFLE && shuffle_on) || (d->CtlID==REPEAT && repeat_mode!=REPEAT_OFF);
         HDC dc=d->hDC;RECT r=d->rcItem;
         SetDCBrushColor(dc,(d->itemState&ODS_SELECTED)?skin_color(skin.button,56,95,RGB(116,76,57)):accent?skin_color(skin.button,62,104,RGB(151,87,58)):skin_color(skin.button,42,72,RGB(64,55,50)));
@@ -803,12 +834,12 @@ static LRESULT CALLBACK wnd(HWND h,UINT msg,WPARAM wp,LPARAM lp){
                 status(L"Output changed. Press Play to open a new session.");}
             return 0;
         }
-        switch(LOWORD(wp)){
-        case PLAYER_MENU:{
-            RECT r;GetWindowRect(menu_button,&r);
-            TrackPopupMenuEx(player_menu,TPM_LEFTALIGN|TPM_BOTTOMALIGN|TPM_RIGHTBUTTON,r.left,r.top,win,NULL);
+        if(cmd>=MENU_FIRST && cmd<MENU_LIMIT){
+            RECT r;GetWindowRect(GetDlgItem(win,cmd),&r);
+            TrackPopupMenuEx(GetSubMenu(player_menu,cmd-MENU_FIRST),TPM_LEFTALIGN|TPM_RIGHTBUTTON,r.left,r.bottom,win,NULL);
             return 0;
         }
+        switch(LOWORD(wp)){
         case ABOUT_MANTRA:
             MessageBoxW(win,L"MANTRA · Windows x64\nPreview build " MANTRA_BUILD L"\n\nExplore. Discover. Immerse.",L"About MANTRA",MB_OK|MB_ICONINFORMATION);
             return 0;
@@ -892,7 +923,7 @@ static LRESULT CALLBACK wnd(HWND h,UINT msg,WPARAM wp,LPARAM lp){
         if(wp==job.generation)move_track(1,TRUE);
         return 0;
     case WM_AUDIO:{Notice *n=(Notice*)lp;if(n->generation==job.generation){status(n->text);if(wcsstr(n->text,L"Driver accepted:"))skin_playing(playing_path);}free(n);return 0;}
-    case WM_CLOSE:save_layout();for(int g=0;g<PANEL_COUNT;g++)if(floats[g])toggle_float(g);DestroyWindow(h);return 0;
+    case WM_CLOSE:{DWORD level=job.volume;RegSetKeyValueW(HKEY_CURRENT_USER,queue_key,L"Volume",REG_DWORD,&level,sizeof(level));}save_layout();for(int g=0;g<PANEL_COUNT;g++)if(floats[g])toggle_float(g);DestroyWindow(h);return 0;
     case WM_DESTROY:if(player_menu){DestroyMenu(player_menu);player_menu=NULL;}if(roulette_window)DestroyWindow(roulette_window);halt();free_playlist();PostQuitMessage(0);return 0;
     }
     return DefWindowProcW(h,msg,wp,lp);
@@ -912,7 +943,7 @@ int WINAPI wWinMain(HINSTANCE instance,HINSTANCE previous,LPWSTR cmd,int show){
     MSG m;
     while(GetMessageW(&m,NULL,0,0)>0){
         if(m.message==WM_KEYDOWN && m.wParam==VK_F10 && (m.hwnd==win || IsChild(win,m.hwnd))){
-            SendMessageW(win,WM_COMMAND,PLAYER_MENU,0);
+            SendMessageW(win,WM_COMMAND,MENU_FIRST,0);
             continue;
         }
         if(!(roulette_window && IsDialogMessageW(roulette_window,&m)) &&

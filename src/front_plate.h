@@ -40,11 +40,11 @@ static void paint_face(HDC dc,RECT r){
     for(int radius=18;radius>=10;radius-=4)face_ring(dc,31,h/2,radius,RGB(28,28,29),RGB(63,61,62));
     face_ring(dc,31,h/2,7,f->edge,f->edge);
     face_ring(dc,31+(int)(5*cos(record_angle)),h/2+(int)(5*sin(record_angle)),1,RGB(29,26,24),RGB(29,26,24));
-    face_text(dc,(RECT){58,0,w-14,26},brand_font,face_id==3?RGB(25,31,35):RGB(241,226,201),L"M A N T R A");
+    face_text(dc,(RECT){58,0,w-58,26},brand_font,face_id==3?RGB(25,31,35):RGB(241,226,201),L"M A N T R A");
     RECT lcd={62,27,w-15,h-5};face_rect(dc,lcd,f->lcd);
-    face_text(dc,(RECT){65,29,w-18,52},font,f->ink,display_artist);
-    face_text(dc,(RECT){65,53,w-18,75},lcd_font,f->ink,display_album);
-    face_text(dc,(RECT){65,76,w-18,103},brand_font,f->ink,*display_title?display_title:f->name);
+    face_text(dc,(RECT){65,29,w-65,52},font,f->ink,display_artist);
+    face_text(dc,(RECT){65,53,w-65,75},lcd_font,f->ink,display_album);
+    face_text(dc,(RECT){65,76,w-65,103},brand_font,f->ink,*display_title?display_title:f->name);
     for(int y=lcd.top+1;face_id==1 && y<lcd.bottom;y+=4){
         SetPixelV(dc,lcd.left+3,y,f->edge);SetPixelV(dc,lcd.right-4,y,f->edge);
     }
@@ -70,6 +70,7 @@ static void tick_record(void){
 }
 
 static LRESULT CALLBACK face_window(HWND h,UINT msg,WPARAM wp,LPARAM lp,UINT_PTR id,DWORD_PTR data){
+    if(msg==WM_SIZE){InvalidateRect(h,NULL,FALSE);return 0;}
     if(msg==WM_ERASEBKGND)return TRUE;
     if(msg==WM_PAINT){
         PAINTSTRUCT ps;HDC dc=BeginPaint(h,&ps);RECT r;GetClientRect(h,&r);

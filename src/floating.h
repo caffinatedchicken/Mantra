@@ -202,6 +202,14 @@ static void init_window_menu(void){
     AppendMenuW(sources,MF_STRING,CACHE_SETTINGS,L"Audio cache…");
     AppendMenuW(bar,MF_POPUP,(UINT_PTR)sources,L"&Sources");
     AppendMenuW(bar,MF_POPUP,(UINT_PTR)window_menu,L"&Windows");attach_skin_menu(bar);
-    AppendMenuW(bar,MF_SEPARATOR,0,NULL);
-    AppendMenuW(bar,MF_STRING,ABOUT_MANTRA,L"About MANTRA…");
+    HMENU help=CreatePopupMenu();AppendMenuW(help,MF_STRING,ABOUT_MANTRA,L"About MANTRA…");
+    AppendMenuW(bar,MF_POPUP,(UINT_PTR)help,L"Help");
+    int x=14;
+    for(int i=0;i<GetMenuItemCount(bar);i++){
+        wchar_t label[48];GetMenuStringW(bar,i,label,48,MF_BYPOSITION);
+        const wchar_t *name=label[0]==L'&'?label+1:label;
+        int width=24+(int)wcslen(name)*8;
+        control(L"BUTTON",name,BS_OWNERDRAW|WS_TABSTOP,MENU_FIRST+i,x,3,width,26);
+        x+=width+2;
+    }
 }

@@ -1,13 +1,13 @@
-MANTRA · Første Windows-test · 0.33
+MANTRA · Første Windows-test · 0.34
 
-Menu-knappen sidder ved afspilningsknapperne. Menu → About MANTRA viser buildnummeret.
+Menuerne sidder over displayet. Help → About MANTRA viser buildnummeret.
 
 1. Højreklik på ZIP-filen og vælg “Udpak alle”.
 2. Åbn MANTRA.exe i den udpakkede mappe.
 3. Vælg din DragonFly i Audio-menuen. Stop evt. afspilningen i Noctis,
    hvis den allerede bruger DragonFly eksklusivt.
 4. Vælg “Files → Open FLAC...” og en lokal FLAC-fil. Afspilningen starter med det samme.
-   Der er ingen lydstyrkeknap i denne udgave. Start med lav lyttevolumen.
+   Brug Volume ved afspilningsknapperne. Ved 100 % går signalet uændret gennem volumenkontrollen.
 5. Slå “Audio → Show Signal Path” til for at se detaljer. Panelet viser filens opløsning og formatet, som Windows-driveren
    accepterede. Hvis du får en fejl, kan du sende teksten eller et skærmbillede.
 

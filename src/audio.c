@@ -10,6 +10,7 @@
 #include "audio.h"
 #include "mp3_path.h"
 #include "pcm.h"
+#include "volume.h"
 #include "output_policy.h"
 #include "formats.h"
 #define DR_FLAC_NO_PICTURE_METADATA_MALLOC
@@ -189,6 +190,7 @@ DWORD WINAPI play_audio(void *argument) {
     stage=L"Stream interrupted";
     HANDLE handles[]={p->stop,event};
     unsigned announced=0,last_hz=0;
+    int last_volume=-1;
     for (;;) {
         if (WaitForSingleObject(p->stop,0)==WAIT_OBJECT_0) goto done;
         if (running) {
@@ -224,6 +226,8 @@ DWORD WINAPI play_audio(void *argument) {
         BYTE *dst=NULL;
         CHECK(IAudioRenderClient_GetBuffer(render,frames,&dst));
         memcpy(dst,queue.blocks+slot*queue.block_size,queue.block_size);
+        int volume=InterlockedCompareExchange(&p->volume,0,0);
+        attenuate_pcm(dst,(size_t)got*f->channels,queue.width,w.Samples.wValidBitsPerSample,volume);
         CHECK(IAudioRenderClient_ReleaseBuffer(render,frames,0));
         visual_pcm(queue.blocks+slot*queue.block_size,got,f->channels,queue.width,rate);
         if(queue.block_track[slot]!=announced){
@@ -237,11 +241,17 @@ DWORD WINAPI play_audio(void *argument) {
         if (!running) {
             CHECK(IAudioClient_Start(client));running=1;
         }
-        if(active_hz!=last_hz){
+        if(active_hz!=last_hz || volume!=last_volume){
+            last_volume=volume;
             last_hz=active_hz;
             wchar_t dsp[190];
             if(active_hz==440)wcscpy(dsp,convert ? L"DSP: sample-rate conversion | 192000 -> 96000 Hz" : L"DSP: off | Resampling: off");
             else swprintf(dsp,190,L"DSP: pitch A4 440 -> %u Hz | %ls",active_hz,convert?L"192000 -> 96000 Hz":L"Original sample rate");
+            if(volume<100){
+                if(!convert && active_hz==440)dsp[0]=0;
+                size_t prefix=wcslen(dsp);
+                swprintf(dsp+prefix,190-prefix,L"%lsDSP: volume %d%%",prefix?L" | ":L"",volume);
+            }
             swprintf(message,1400,L"Signal Path · %ls\r\nDecoder: integer PCM | %ls\r\nDriver accepted: %u valid bits in %u-bit PCM / %u Hz / WASAPI Exclusive\r\n%ls | DAC internals: unverified",source,dsp,w.Samples.wValidBitsPerSample,w.Format.wBitsPerSample,rate,p->label);
             report(p,message);
         }

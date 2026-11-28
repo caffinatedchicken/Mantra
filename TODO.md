@@ -1,5 +1,7 @@
 # Engineering queue
 
+0.34 Windows listening check: adjust the player volume, check Signal Path and restore 100%. Drag the seek bar and resize the window while watching the centered title.
+
 0.33 listening-PC check: open Menu by mouse and F10, check About MANTRA, and drag the lower edge up and down with both panels detached and Signal Path enabled.
 
 0.32 listening-PC check: watch the title through playback, pause and a track change. Toggle Audio → Show Signal Path, restart, and check the outline on the main and detached windows.
