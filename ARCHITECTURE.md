@@ -1,5 +1,7 @@
 # Phase 0 architecture decision
 
+The front panel is drawn with Win32 GDI. Record motion follows changes in reported playback frame position, with system animation preferences respected. Skin format 2 adds a face identifier and imports format 1 palettes.
+
 The starter arrangement uses the current monitor work area and Win32 outer window sizes. Existing saved layout data has priority. The Windows menu can reapply the starter layout without changing playback.
 
 Skin Roulette applies bounded hues on the UI thread. The color format carries three hue values and a version header. Audio callbacks do no artwork or palette work. Album-color extraction samples one thumbnail on a worker; a newer album or manual skin action invalidates stale results.

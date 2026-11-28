@@ -1,5 +1,7 @@
 # Development roadmap
 
+Preview 0.29 ships four variations of a native front panel. The detailed concept artwork and full miniature spectrum display remain future design work.
+
 0.28 adds a first-run three-window arrangement for the existing player panels.
 
 0.27 introduces palette-only skins in the existing desktop layout. Choice of startup and album triggers, locks, cover colors and palette sharing are available for Windows testing. Textures, new control shapes and spinning artwork from the Analog Ritual concept remain planned.

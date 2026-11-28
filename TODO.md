@@ -1,5 +1,7 @@
 # Engineering queue
 
+0.29 Windows check: change skins while listening, pause and resume, load an older palette, redock windows, and inspect transport spacing when the manual 96 kHz retry is shown.
+
 0.28 Windows check: use the Arrange command, drag a panel, close normally, and check the next launch at your display scale.
 
 0.27 Windows checks: manual reroll and locks during playback, relaunch with startup randomization, two songs on one album then a different album, missing and remote artwork, float/redock and export/import.

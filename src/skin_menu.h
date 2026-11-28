@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+#include "skin_format.h"
 static const wchar_t skin_key[]=L"Software\\MANTRA\\Appearance";
 static unsigned skin_flags;
 static HMENU skin_menu;
@@ -7,6 +8,7 @@ static HANDLE skin_worker;
 static wchar_t pending_cover[32768];
 static const SkinPalette original_skin={360,360,360};
 static void persist_skin(void){
+    RegSetKeyValueW(HKEY_CURRENT_USER,skin_key,L"Face",REG_DWORD,&face_id,sizeof(face_id));
     RegSetKeyValueW(HKEY_CURRENT_USER,skin_key,L"Current",REG_BINARY,&skin,sizeof(skin));
     RegSetKeyValueW(HKEY_CURRENT_USER,skin_key,L"Options",REG_DWORD,&skin_flags,sizeof(skin_flags));
 }
@@ -27,13 +29,18 @@ static int load_palette(const wchar_t *name,SkinPalette *p){
 }
 static void skin_init(void){
     DWORD bytes=sizeof(skin_flags);
-    load_palette(L"Current",&skin);
+    RegGetValueW(HKEY_CURRENT_USER,skin_key,L"Face",RRF_RT_REG_DWORD,NULL,&face_id,&bytes);
+    if(face_id>=4)face_id=0;
+    bytes=sizeof(skin_flags);
+    if(!load_palette(L"Current",&skin))skin=faces[face_id].palette;
     RegGetValueW(HKEY_CURRENT_USER,skin_key,L"Options",RRF_RT_REG_DWORD,NULL,&skin_flags,&bytes);
     if(skin_flags&ROLL_START){random_skin();persist_skin();}
 }
 static void attach_skin_menu(HMENU bar){
     skin_menu=CreatePopupMenu();
-    AppendMenuW(skin_menu,MF_STRING,SKIN_ANALOG,L"Analog Ritual palette");
+    HMENU builtins=CreatePopupMenu();
+    for(unsigned i=0;i<4;i++)AppendMenuW(builtins,MF_STRING,SKIN_ANALOG+i,faces[i].name);
+    AppendMenuW(skin_menu,MF_POPUP,(UINT_PTR)builtins,L"Built-in skins");
     AppendMenuW(skin_menu,MF_STRING,SKIN_ROLL,L"Reroll skin");
     const wchar_t *labels[]={L"Lock background",L"Lock display",L"Lock transport buttons",L"Randomize on startup",L"Randomize on album change",L"Use album cover colors"};
     for(int i=0;i<6;i++)AppendMenuW(skin_menu,MF_STRING|((skin_flags&(1u<<i))?MF_CHECKED:0),SKIN_LOCK+i,labels[i]);
@@ -62,13 +69,13 @@ static int skin_file(int writing){
     if(!(writing?GetSaveFileNameW(&dialog):GetOpenFileNameW(&dialog)))return 0;
     FILE *file=_wfopen(path,writing?L"wb":L"rb");int ok=0;
     if(file){
-        if(writing)ok=fprintf(file,"MANTRA-SKIN-1 %u %u %u\n",skin.bg,skin.display,skin.button)>0;
+        if(writing)ok=fprintf(file,"MANTRA-SKIN-2 %u %u %u %u\n",face_id,skin.bg,skin.display,skin.button)>0;
         else{
-            char buf[96],extra;SkinPalette next;
+            char buf[96];SavedFace next={face_id,skin};
             size_t n=fread(buf,1,sizeof(buf)-1,file);buf[n]=0;
             if(feof(file) && !memchr(buf,0,n) &&
-               sscanf(buf,"MANTRA-SKIN-1 %3u %3u %3u %c",&next.bg,&next.display,&next.button,&extra)==3 && skin_valid(next)){
-                skin=next;ok=1;
+               read_face(buf,&next)){
+                skin=next.colors;face_id=next.face;ok=1;
             }
         }
         if(fclose(file))ok=0;
@@ -85,13 +92,19 @@ static void skin_command(int cmd){
     }
     switch(cmd){
     case SKIN_ROLL:random_skin();break;
-    case SKIN_SAVE:
-        status(RegSetKeyValueW(HKEY_CURRENT_USER,skin_key,L"Favorite",REG_BINARY,&skin,sizeof(skin))?
-            L"Could not save skin.":L"Skin saved. Choose Load saved skin to recall it.");return;
-    case SKIN_RESTORE:if(!load_palette(L"Favorite",&skin)){status(L"No saved skin yet.");return;}break;
+    case SKIN_SAVE:{
+        SavedFace fav={face_id,skin};
+        status(RegSetKeyValueW(HKEY_CURRENT_USER,skin_key,L"FavoriteFace",REG_BINARY,&fav,sizeof(fav))?
+            L"Could not save skin.":L"Skin saved. Choose Load saved skin to recall it.");return;}
+    case SKIN_RESTORE:{
+        SavedFace fav;DWORD bytes=sizeof(fav);
+        if(!RegGetValueW(HKEY_CURRENT_USER,skin_key,L"FavoriteFace",RRF_RT_REG_BINARY,NULL,&fav,&bytes) &&
+           bytes==sizeof(fav) && fav.face<4 && skin_valid(fav.colors)){face_id=fav.face;skin=fav.colors;break;}
+        if(!load_palette(L"Favorite",&skin)){status(L"No saved skin yet.");return;}break;}
     case SKIN_EXPORT:skin_file(1);return;
     case SKIN_IMPORT:if(!skin_file(0))return;break;
-    case SKIN_ANALOG:skin=(SkinPalette){215,96,28};break;
+    case SKIN_ANALOG:case SKIN_PHOSPHOR:case SKIN_OBSIDIAN:case SKIN_SILVER:
+        face_id=cmd-SKIN_ANALOG;skin=faces[face_id].palette;break;
     case SKIN_DEFAULT:skin=original_skin;break;
     }
     apply_skin();

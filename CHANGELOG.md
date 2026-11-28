@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.29 · Built-in front panels
+
+Analog Ritual, Phosphor, Obsidian and Silver Disc share a centered nameplate, inset track display and grooved record. Transport controls are centered with raised edges. Skin files can include the selected face and palette.
+
 ## 0.28 · Three-window startup
 
 With no saved layout, arrange the albums and playlist beside the player on wide monitors or below it when space allows. Windows → Arrange player, albums and playlist applies this arrangement on demand.

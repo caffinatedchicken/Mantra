@@ -1,5 +1,7 @@
 # Build and verification
 
+0.29 checks: compile and run tests/skin_format.c, tests/skin_palette.c (link -lm), and tests/layout.c. Check front-panel drawing, scaling, reduced motion and pause/resume on Windows.
+
 0.28: compile and run tests/layout.c to check wide and narrow work areas, negative monitor origins, insufficient space, first launch and saved placements. Native Windows placement still requires manual verification.
 
 0.27 palette test: cc tests/skin_palette.c -lm -o /tmp/mantra-colors && /tmp/mantra-colors. It checks 360 hue values, all eight lock combinations and the generated text-background contrast ratios. Interactive Windows behavior still requires listening-PC testing.

@@ -1,4 +1,4 @@
-MANTRA · Første Windows-test · 0.28
+MANTRA · Første Windows-test · 0.29
 
 1. Højreklik på ZIP-filen og vælg “Udpak alle”.
 2. Åbn MANTRA.exe i den udpakkede mappe.
@@ -64,3 +64,5 @@ Ampache: Sources → Ampache (HTTPS). Skriv serverens basisadresse, brugernavn o
 Skin Roulette → Reroll skin skifter farver. Save current skin husker én favorit. Export skin gemmer flere som navngivne filer. Brug Randomize on album change sammen med Use album cover colors for at hente farver fra coveret.
 
 Har du et gemt layout? Windows → Arrange player, albums and playlist stiller de tre vinduer op på én gang.
+
+Skin Roulette → Built-in skins: vælg Analog Ritual, Phosphor, Obsidian eller Silver Disc.

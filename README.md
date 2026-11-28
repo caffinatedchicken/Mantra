@@ -2,7 +2,7 @@
 
 ![MANTRA copper knot and record grooves](assets/mantra-logo.png)
 
-**Windows 11 x64 portable preview** · [Download MANTRA 0.28](https://github.com/caffinatedchicken/Mantra/raw/refs/heads/main/downloads/MANTRA-0.28-Windows-x64.zip)
+**Windows 11 x64 portable preview** · [Download MANTRA 0.29](https://github.com/caffinatedchicken/Mantra/raw/refs/heads/main/downloads/MANTRA-0.29-Windows-x64.zip)
 
 Extract the ZIP, run MANTRA.exe and select a FLAC file. Each release includes the corresponding source and license. These are unsigned development previews.
 
@@ -10,6 +10,7 @@ For Ampache, choose **Sources → Ampache (HTTPS)**. Enter the server base URL (
 
 | Version | Change |
 |---|---|
+| [0.29](https://github.com/caffinatedchicken/Mantra/raw/refs/heads/main/downloads/MANTRA-0.29-Windows-x64.zip) | Four native player front panels with a playback-driven vinyl indicator |
 | [0.28](https://github.com/caffinatedchicken/Mantra/raw/refs/heads/main/downloads/MANTRA-0.28-Windows-x64.zip) | Ready-arranged player, library and playlist windows |
 | [0.27](https://github.com/caffinatedchicken/Mantra/raw/refs/heads/main/downloads/MANTRA-0.27-Windows-x64.zip) | Skin Roulette with color locks, optional album artwork colors and shareable palettes |
 | [0.26](https://github.com/caffinatedchicken/Mantra/raw/refs/heads/main/downloads/MANTRA-0.26-Windows-x64.zip) | Original MP3 streams from Ampache and Navidrome |

@@ -53,13 +53,14 @@ static Anchor anchors[64];
 static int anchors_count;
 static HFONT font, heading;
 static HBRUSH dark, panel;
-enum {SKIN_ROLL=900,SKIN_LOCK,SKIN_SAVE=SKIN_LOCK+6,SKIN_RESTORE,SKIN_EXPORT,SKIN_IMPORT,SKIN_ANALOG,SKIN_DEFAULT};
+enum {SKIN_ROLL=900,SKIN_LOCK,SKIN_SAVE=SKIN_LOCK+6,SKIN_RESTORE,SKIN_EXPORT,SKIN_IMPORT,SKIN_ANALOG,SKIN_PHOSPHOR,SKIN_OBSIDIAN,SKIN_SILVER,SKIN_DEFAULT};
 static SkinPalette skin={360,360,360};
 #define SKIN_BG skin_color(skin.bg,20,37,RGB(27,25,24))
 #define SKIN_PANEL skin_color(skin.display,34,60,RGB(47,43,40))
 #define SKIN_ACTIVE skin_color(skin.display,54,94,RGB(103,65,48))
 #define SKIN_INK RGB(244,225,202)
 static void attach_skin_menu(HMENU);
+static void layout_panels(void);
 
 static HANDLE thread;
 static Playback job;
@@ -74,6 +75,7 @@ static HWND previous_button,next_button,repeat_button,shuffle_button;
 static HWND seek_bar, time_label;
 static unsigned shown_track;
 static BOOL dragging;
+#include "front_plate.h"
 static void stop_worker(void) {
     if(thread){
         SetEvent(job.stop);WaitForSingleObject(thread,INFINITE);
@@ -101,7 +103,7 @@ static void status(const wchar_t *s){SetWindowTextW(signal,s);}
 #include "playlist.h"
 static void halt(void) {
     stop_worker();queue_playing=FALSE;
-    ShowWindow(retry_button,SW_HIDE);
+    ShowWindow(retry_button,SW_HIDE);layout_panels();
     for(unsigned i=0;i<job.following_count;i++)free(job.following[i]);
     free(job.following);job.following=NULL;job.following_count=0;
     free(order_rows);order_rows=NULL;playing_folder=NULL;
@@ -252,7 +254,7 @@ static void load_tracks(void) {
 }
 static void choose_track(void) {
     queue_selected=FALSE;
-    ShowWindow(retry_button,SW_HIDE);
+    ShowWindow(retry_button,SW_HIDE);layout_panels();
     const wchar_t *folder=folder_path(TreeView_GetSelection(albums));
     int t=(int)SendMessageW(tracks,LB_GETCURSEL,0,0);
     if(!folder){const wchar_t *song=t>=0?nav_row(tracks,t):NULL;if(song){wcscpy(selected,song);album_selection=TRUE;}return;}
@@ -585,15 +587,15 @@ static void init_ui(void){
     heading=CreateFontW(-30,0,0,0,FW_SEMIBOLD,0,0,0,DEFAULT_CHARSET,0,0,CLEARTYPE_QUALITY,0,L"Segoe UI");
     skin_init();dark=CreateSolidBrush(SKIN_BG);panel=CreateSolidBrush(SKIN_PANEL);
     job.tuning=read_tuning_preference();
-    control(L"STATIC",L"Tuning (A4)",0,0,280,26,100,24);
-    HWND tuning=control(L"COMBOBOX",L"",CBS_DROPDOWNLIST|WS_TABSTOP,TUNING,383,21,170,135);
+    control(L"STATIC",L"Tuning (A4)",0,0,14,4,134,19);
+    HWND tuning=control(L"COMBOBOX",L"",CBS_DROPDOWNLIST|WS_TABSTOP,TUNING,14,24,145,135);
     const wchar_t *tunings[]={L"440 Hz (original)",L"432 Hz"};
     for(int i=0;i<2;i++)SendMessageW(tuning,CB_ADDSTRING,0,(LPARAM)tunings[i]);
     SendMessageW(tuning,CB_SETCURSEL,job.tuning==432?1:0,0);
-    control(L"BUTTON",L"Album Roulette",WS_TABSTOP,ROULETTE,580,19,150,32);
-    HWND emblem=control(L"STATIC",L"",SS_ICON,0,20,17,32,32);
-    SendMessageW(emblem,STM_SETICON,(WPARAM)LoadIconW(GetModuleHandleW(NULL),MAKEINTRESOURCEW(1)),0);
-    HWND title=control(L"STATIC",L"MANTRA",0,0,65,13,200,42);SendMessageW(title,WM_SETFONT,(WPARAM)heading,TRUE);
+    control(L"BUTTON",L"Album Roulette",WS_TABSTOP,ROULETTE,680,14,145,32);
+    front_plate=control(L"STATIC",L"MANTRA",SS_OWNERDRAW,0,185,2,460,55);
+    brand_font=CreateFontW(-21,0,0,0,FW_SEMIBOLD,0,0,0,DEFAULT_CHARSET,0,0,CLEARTYPE_QUALITY,0,L"Georgia");
+    lcd_font=CreateFontW(-15,0,0,0,FW_NORMAL,0,0,0,DEFAULT_CHARSET,0,0,CLEARTYPE_QUALITY,0,L"Consolas");
     control(L"STATIC",L"Output device",0,0,20,66,130,22);
     devices=control(L"COMBOBOX",L"",CBS_DROPDOWNLIST|WS_VSCROLL|WS_TABSTOP,DEVICE,150,62,415,240);
     control(L"BUTTON",L"Refresh",WS_TABSTOP,REFRESH,580,61,100,30);
@@ -625,7 +627,7 @@ static void init_ui(void){
     shuffle_button=control(L"BUTTON",L"Shuffle: off",WS_TABSTOP|BS_OWNERDRAW,SHUFFLE,430,399,108,36);
     repeat_button=control(L"BUTTON",L"Repeat: off",WS_TABSTOP|BS_OWNERDRAW,REPEAT,544,399,111,36);
     retry_button=control(L"BUTTON",L"Play at 96 kHz",WS_TABSTOP,RETRY96,665,399,150,36);
-    ShowWindow(retry_button,SW_HIDE);
+    ShowWindow(retry_button,SW_HIDE);layout_panels();
     seek_bar=control(TRACKBAR_CLASSW,L"Playback position",WS_TABSTOP,0,20,354,515,39);
     time_label=control(L"STATIC",L"--:-- / --:--",SS_RIGHT,0,540,359,140,24);
     SendMessageW(seek_bar,TBM_SETRANGEMAX,FALSE,10000);
@@ -705,7 +707,7 @@ static LRESULT CALLBACK wnd(HWND h,UINT msg,WPARAM wp,LPARAM lp){
         int result=finish_drop(append_path);
         if(result>0)save_playlist();
         if(result<0){while(SendMessageW(playlist,LB_GETCOUNT,0,0)>before)delete_queue_entry(before);status(L"Album drop failed. Check server login and FLAC availability.");}
-        refresh_position();refresh_queue_info();return 0;
+        refresh_position();refresh_queue_info();if(front_plate && thread && !IsIconic(win))InvalidateRect(front_plate,NULL,FALSE);return 0;
     }
     case WM_HSCROLL:
         if((HWND)lp==seek_bar && LOWORD(wp)!=TB_ENDTRACK)
@@ -716,11 +718,15 @@ static LRESULT CALLBACK wnd(HWND h,UINT msg,WPARAM wp,LPARAM lp){
     case WM_DRAWITEM:{
         if(wp==PLAYLIST){draw_queue_entry((DRAWITEMSTRUCT*)lp);return TRUE;}
         DRAWITEMSTRUCT *d=(DRAWITEMSTRUCT*)lp;
+        if(d->CtlType==ODT_STATIC && d->hwndItem==front_plate){paint_face(d);return TRUE;}
         if(d->CtlType!=ODT_BUTTON)break;
         BOOL accent=d->CtlID==PLAY || (d->CtlID==SHUFFLE && shuffle_on) || (d->CtlID==REPEAT && repeat_mode!=REPEAT_OFF);
         HDC dc=d->hDC;RECT r=d->rcItem;
         SetDCBrushColor(dc,(d->itemState&ODS_SELECTED)?skin_color(skin.button,56,95,RGB(116,76,57)):accent?skin_color(skin.button,62,104,RGB(151,87,58)):skin_color(skin.button,42,72,RGB(64,55,50)));
         FillRect(dc,&r,(HBRUSH)GetStockObject(DC_BRUSH));
+        UINT edge=(d->itemState&ODS_SELECTED)?EDGE_SUNKEN:EDGE_RAISED;
+        DrawEdge(dc,&r,edge,BF_RECT|BF_SOFT);
+        if(accent)face_rect(dc,(RECT){r.left+6,r.bottom-5,r.right-6,r.bottom-3},faces[face_id].edge);
         SetBkMode(dc,TRANSPARENT);SetTextColor(dc,RGB(255,242,224));
         wchar_t label[32];GetWindowTextW(d->hwndItem,label,32);
         DrawTextW(dc,label,-1,&r,DT_SINGLELINE|DT_VCENTER|DT_CENTER);
@@ -828,7 +834,7 @@ static LRESULT CALLBACK wnd(HWND h,UINT msg,WPARAM wp,LPARAM lp){
         }
         }return 0;
     case WM_OFFER_96:
-        if(wp==job.generation && wcscmp(selected,job.file)==0) ShowWindow(retry_button,SW_SHOW);
+        if(wp==job.generation && wcscmp(selected,job.file)==0){ShowWindow(retry_button,SW_SHOW);layout_panels();}
         return 0;
     case WM_ALBUM_POSITION:
         if(wp==job.generation && (unsigned)lp<job.following_count){
@@ -857,7 +863,7 @@ int WINAPI wWinMain(HINSTANCE instance,HINSTANCE previous,LPWSTR cmd,int show){
     c.hCursor=LoadCursorW(NULL,IDC_ARROW);c.hIcon=LoadIconW(instance,MAKEINTRESOURCEW(1));RegisterClassW(&c);
     DWORD style=WS_OVERLAPPEDWINDOW;
     RECT r={0,0,1000,660};AdjustWindowRect(&r,style,FALSE);
-    HWND h=CreateWindowW(c.lpszClassName,L"MANTRA   /   Local listening preview 0.28",style,CW_USEDEFAULT,CW_USEDEFAULT,r.right-r.left,r.bottom-r.top,NULL,NULL,instance,NULL);
+    HWND h=CreateWindowW(c.lpszClassName,L"MANTRA   /   Local listening preview 0.29",style,CW_USEDEFAULT,CW_USEDEFAULT,r.right-r.left,r.bottom-r.top,NULL,NULL,instance,NULL);
     if(!h){CoUninitialize();return 1;} ShowWindow(h,show);restore_layout();
     MSG m;while(GetMessageW(&m,NULL,0,0)>0){if(!(roulette_window && IsDialogMessageW(roulette_window,&m)) && !(floats[0] && IsDialogMessageW(floats[0],&m)) && !(floats[1] && IsDialogMessageW(floats[1],&m)) && !IsDialogMessageW(h,&m)){TranslateMessage(&m);DispatchMessageW(&m);}}
     CoUninitialize();return 0;
