@@ -1,5 +1,7 @@
 # Build and verification
 
+0.31 tag check: generate a 96 kHz FLAC tagged ALBUM=Edition B, ALBUMARTIST=Various, ARTIST=Kyuss and TITLE=El Rodeo. Compile tests/album_tags.c and pass the file path, artist and title as arguments. Run tests/output_policy.c and tests/layout.c. The Windows menu interactions, visual arrangement and live HTTPS metadata request need a listening-PC check.
+
 0.30 checks: compile and run tests/track_caption.c, tests/layout.c and tests/saved_tuning.c. On Windows verify icon tooltips, repeat and shuffle indicators, device switching and stored live tuning.
 
 0.29 checks: compile and run tests/skin_format.c, tests/skin_palette.c (link -lm), and tests/layout.c. Check front-panel drawing, scaling, reduced motion and pause/resume on Windows.

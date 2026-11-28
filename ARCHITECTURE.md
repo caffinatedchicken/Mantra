@@ -1,5 +1,7 @@
 # Phase 0 architecture decision
 
+Now-playing metadata is read independently of playback by one background worker. Local FLAC Vorbis comments distinguish track artist and album artist. Remote tracks request Subsonic getSong over the existing authenticated HTTPS path. Outdated results are discarded; missing titles fall back to the track caption.
+
 The Audio menu selects enumerated endpoint IDs and keeps the existing per-device conversion policy. Native owner-drawn transport buttons keep text for assistive technology and expose it as hover help.
 
 The front panel is drawn with Win32 GDI. Record motion follows changes in reported playback frame position, with system animation preferences respected. Skin format 2 adds a face identifier and imports format 1 palettes.

@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 #include "../third_party/dr_flac.h"
 #include <string.h>
-typedef struct { char artist[512], album[512], genre[512], medium[512]; int album_artist; } AlbumTags;
+typedef struct { char artist[512], album[512], genre[512], medium[512],title[512],track_artist[512]; int album_artist; } AlbumTags;
 static void album_tags(void *context,drflac_metadata *m) {
     if(m->type!=DRFLAC_METADATA_BLOCK_TYPE_VORBIS_COMMENT)return;
     AlbumTags *tags=(AlbumTags*)context;
@@ -14,13 +14,14 @@ static void album_tags(void *context,drflac_metadata *m) {
         if(!eq)continue;
         size_t key=eq-comment, value=len-key-1;
         if(!value || value>=512)continue;
-        const char *keys[]={"ALBUM","ARTIST","ALBUMARTIST","GENRE","MEDIA","MEDIATYPE","SOURCEMEDIA","SOURCE"};
-        char *fields[]={tags->album,tags->artist,tags->artist,tags->genre,tags->medium,tags->medium,tags->medium,tags->medium};
+        const char *keys[]={"ALBUM","ARTIST","ALBUMARTIST","GENRE","MEDIA","MEDIATYPE","SOURCEMEDIA","SOURCE","TITLE"};
+        char *fields[]={tags->album,tags->artist,tags->artist,tags->genre,tags->medium,tags->medium,tags->medium,tags->medium,tags->title};
         for(unsigned i=0;i<sizeof(keys)/sizeof(keys[0]);i++){
-            if(strlen(keys[i])!=key || (i==1 && tags->album_artist))continue;
+            if(strlen(keys[i])!=key)continue;
             size_t j=0;
             while(j<key && (comment[j]==keys[i][j] || comment[j]==keys[i][j]+32))j++;
             if(j!=key)continue;
+            if(i==1){memcpy(tags->track_artist,eq+1,value);tags->track_artist[value]=0;if(tags->album_artist)continue;}
             if(i==3 && *tags->genre){
                 size_t used=strlen(tags->genre);
                 if(used+1+value>=sizeof(tags->genre))continue;

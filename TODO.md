@@ -1,5 +1,7 @@
 # Engineering queue
 
+0.31 Windows check: open a local file through Files, play remote FLAC and MP3, check artist/album/title during track changes, and verify per-device conversion settings after restart.
+
 0.30 listening-PC check: choose the DragonFly and live tuning through Audio, hover transport icons and roll a server album from the front panel.
 
 0.29 Windows check: change skins while listening, pause and resume, load an older palette, redock windows, and inspect transport spacing when the manual 96 kHz retry is shown.

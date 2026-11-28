@@ -33,6 +33,7 @@ struct Query{
     std::vector<NavAlbum> albums;
     std::set<string> ids;
     unsigned offset=0,rows=0;
+    bool describe=false;wstring artist_name,album_name,song_name;
     bool sync=false,ok=false,ampache=false;
     std::atomic<bool> cancelled{false};
     std::atomic<bool> done{false};
@@ -97,6 +98,9 @@ static bool parse(Query &q,const std::vector<BYTE> &bytes){
             const wchar_t *name=nullptr;r->GetLocalName(&name,nullptr);
             if(!name)continue;
             if(!wcscmp(name,L"subsonic-response"))root=attribute(r,L"status")==L"ok";
+            else if(root && q.describe && !wcscmp(name,L"song") && utf8(attribute(r,L"id"))==q.song_id){
+                list=true;q.artist_name=attribute(r,L"artist");q.album_name=attribute(r,L"album");q.song_name=attribute(r,L"title");
+            }
             else if(root && !q.album_id.empty() && !wcscmp(name,L"album") && utf8(attribute(r,L"id"))==q.album_id){list=true;q.cover_id=utf8(attribute(r,L"coverArt"));}
             else if(list && !q.album_id.empty() && !wcscmp(name,L"song")){
                 auto suffix=attribute(r,L"suffix"),mime=attribute(r,L"contentType"),title=attribute(r,L"title");
@@ -139,10 +143,11 @@ static bool open_request(Query &q,Request &r){
     wstring host(u.lpszHostName,u.dwHostNameLength),path;
     if(u.dwUrlPathLength)path.assign(u.lpszUrlPath,u.dwUrlPathLength);
     while(!path.empty() && path.back()==L'/')path.pop_back();
-    path+=!q.cover_id.empty()?L"/rest/getCoverArt.view":q.song_id.empty()?(q.album_id.empty()?L"/rest/getAlbumList2.view":L"/rest/getAlbum.view"):L"/rest/stream.view";
+    path+=q.describe?L"/rest/getSong.view":!q.cover_id.empty()?L"/rest/getCoverArt.view":q.song_id.empty()?(q.album_id.empty()?L"/rest/getAlbumList2.view":L"/rest/getAlbum.view"):L"/rest/stream.view";
     string body;q.status=L"Could not prepare the secure request.";
     if(!auth(q,body))return false;
-    if(!q.cover_id.empty())body+="&size=256&id="+encoded(q.cover_id);
+    if(q.describe)body+="&id="+encoded(q.song_id);
+    else if(!q.cover_id.empty())body+="&size=256&id="+encoded(q.cover_id);
     else if(!q.song_id.empty())body+="&format=raw&id="+encoded(q.song_id);
     else if(!q.album_id.empty())body+="&id="+encoded(q.album_id);
     else body+="&type="+string(q.sync?"alphabeticalByName&size=200":"newest&size=50")+"&offset="+std::to_string(q.offset);
@@ -300,4 +305,15 @@ extern "C" HBITMAP nav_track_cover(const wchar_t *track){
         album=it->second;
     }
     return nav_cover(ref.key.c_str(),album.c_str());
+}
+
+extern "C" void nav_describe_track(const wchar_t *path,wchar_t *artist,wchar_t *album,wchar_t *title){
+    NavRef ref;if(!nav_ref(path,ref))return;
+    Query q;q.key=ref.key;q.song_id=ref.id;q.describe=true;
+    if(load_login(q))fetch(q);
+    if(q.ok){
+        wcsncpy(artist,q.artist_name.c_str(),511);
+        wcsncpy(album,q.album_name.c_str(),511);
+        wcsncpy(title,q.song_name.c_str(),511);
+    }
 }

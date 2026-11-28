@@ -46,9 +46,9 @@ static void paint_face(DRAWITEMSTRUCT *d){
     face_ring(dc,31+(int)(5*cos(angle)),h/2+(int)(5*sin(angle)),1,RGB(29,26,24),RGB(29,26,24));
     face_text(dc,(RECT){58,0,w-14,26},brand_font,face_id==3?RGB(25,31,35):RGB(241,226,201),L"M A N T R A");
     RECT lcd={62,27,w-15,h-5};face_rect(dc,lcd,f->lcd);
-    wchar_t track[32768];GetWindowTextW(now,track,32768);
-    const wchar_t *name=wcsrchr(track,L'\\');name=name?name+1:track;
-    face_text(dc,lcd,lcd_font,f->ink,*name?name:f->name);
+    face_text(dc,(RECT){65,29,w-18,52},font,f->ink,display_artist);
+    face_text(dc,(RECT){65,53,w-18,75},lcd_font,f->ink,display_album);
+    face_text(dc,(RECT){65,76,w-18,103},brand_font,f->ink,*display_title?display_title:f->name);
     for(int y=lcd.top+1;face_id==1 && y<lcd.bottom;y+=4){
         SetPixelV(dc,lcd.left+3,y,f->edge);SetPixelV(dc,lcd.right-4,y,f->edge);
     }

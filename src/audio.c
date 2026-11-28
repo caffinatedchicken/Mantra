@@ -242,7 +242,7 @@ DWORD WINAPI play_audio(void *argument) {
             wchar_t dsp[190];
             if(active_hz==440)wcscpy(dsp,convert ? L"DSP: sample-rate conversion | 192000 -> 96000 Hz" : L"DSP: off | Resampling: off");
             else swprintf(dsp,190,L"DSP: pitch A4 440 -> %u Hz | %ls",active_hz,convert?L"192000 -> 96000 Hz":L"Original sample rate");
-            swprintf(message,1400,L"%ls\r\nDecoder: integer PCM | %ls\r\nDriver accepted: %u valid bits in %u-bit PCM / %u Hz / WASAPI Exclusive\r\n%ls | DAC internals: unverified",source,dsp,w.Samples.wValidBitsPerSample,w.Format.wBitsPerSample,rate,p->label);
+            swprintf(message,1400,L"Signal Path · %ls\r\nDecoder: integer PCM | %ls\r\nDriver accepted: %u valid bits in %u-bit PCM / %u Hz / WASAPI Exclusive\r\n%ls | DAC internals: unverified",source,dsp,w.Samples.wValidBitsPerSample,w.Format.wBitsPerSample,rate,p->label);
             report(p,message);
         }
     }

@@ -1,4 +1,4 @@
-MANTRA · Første Windows-test · 0.30
+MANTRA · Første Windows-test · 0.31
 
 1. Højreklik på ZIP-filen og vælg “Udpak alle”.
 2. Åbn MANTRA.exe i den udpakkede mappe.
@@ -68,3 +68,5 @@ Har du et gemt layout? Windows → Arrange player, albums and playlist stiller d
 Skin Roulette → Built-in skins: vælg Analog Ritual, Phosphor, Obsidian eller Silver Disc.
 
 Audio → Output device vælger din DAC. Audio → Tuning (A4) vælger 440 eller 432 Hz. Hold musen over en symbolknap for at se dens funktion.
+
+Files → Open FLAC… åbner en lokal fil. Audio → Always play 192 kHz at 96 kHz følger den valgte DAC.

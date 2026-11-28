@@ -13,14 +13,18 @@ static void layout_panels(void) {
         Anchor c=anchors[i];
         if(GetParent(c.h)!=win)continue;
         if(c.h==front_plate){
-            MoveWindow(c.h,14,5,width-28,85,TRUE);
+            MoveWindow(c.h,14,5,width-28,108,TRUE);
 
+        }else if(c.h==signal){
+            MoveWindow(c.h,22,116,width-44,99,TRUE);
+        }else if(c.y==105){
+            MoveWindow(c.h,c.x,220,c.width,c.height,TRUE);
         }else if(c.h==nav_search_box || c.h==albums || c.h==tracks || c.h==playlist || c.y==157){
             int start=c.x==20?20:c.x==355?a+5:b+5;
             int end=c.x==20?a-5:c.x==355?b-5:width-20;
             if(floats[LIBRARY_PANEL]){start=20;end=width-20;}
             if(floats[QUEUE_PANEL] && c.x==355)end=width-20;
-            MoveWindow(c.h,start,c.y,end-start,c.height+((c.h==albums || c.h==tracks || c.h==playlist)?extra:0),TRUE);
+            MoveWindow(c.h,start,c.y+107,end-start,c.height+((c.h==albums || c.h==tracks || c.h==playlist)?extra:0),TRUE);
         }else if(c.y>=328){
             int w=c.width,x=c.x;
             if(c.y==399 && c.h!=retry_button){
@@ -31,8 +35,11 @@ static void layout_panels(void) {
             if(c.h==retry_button){x=width-158;w=148;}
 
             if(c.h==time_label)x+=width-705;
-            if(c.h==now || c.h==signal || c.h==album_info || c.h==seek_bar)w+=width-705;
-            MoveWindow(c.h,x,c.y+extra,w,c.height,TRUE);
+            if(c.h==album_info || c.h==seek_bar)w+=width-705;
+            int y=c.y+extra+107;
+            if(c.y==399)y=r.bottom-59;
+            if(c.h==seek_bar || c.h==time_label)y=r.bottom-105+(c.y-354);
+            MoveWindow(c.h,x,y,w,c.height,TRUE);
         }
     }
 }

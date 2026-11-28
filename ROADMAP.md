@@ -1,5 +1,7 @@
 # Development roadmap
 
+0.31 reorganizes local file opening and output-rate preferences into menus and adds a stacked now-playing display.
+
 0.30 refines the front panel controls and moves device and tuning choices into Audio.
 
 Preview 0.29 ships four variations of a native front panel. The detailed concept artwork and full miniature spectrum display remain future design work.

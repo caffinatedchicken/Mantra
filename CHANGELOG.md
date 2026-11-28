@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.31 · Now playing
+
+The main display shows track artist, album and title, followed by the live Signal Path. Local FLAC tags and server song metadata load on a background thread. Files → Open FLAC opens a file. Audio now contains the saved per-device 192 to 96 kHz option.
+
 ## 0.30 · Transport controls
 
 Seven centered symbol buttons include Album Roulette. Hover for the current action. Choose tuning and output device in the Audio menu. Remote track numbers display with a two-digit minimum, including older playlist entries.
