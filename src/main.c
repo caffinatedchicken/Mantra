@@ -11,6 +11,7 @@
 #include <stdlib.h>
 #include <wchar.h>
 #include "audio.h"
+#include "mp3_path.h"
 #include "play_order.h"
 #include "track_action.h"
 
@@ -175,7 +176,7 @@ static int snapshot_album(void) {
 static void start_worker(void) {
     job.stop=CreateEventW(NULL,TRUE,FALSE,NULL);
     if(!job.stop){status(L"Cannot create playback session.");return;}
-    status(job.convert ? L"Starting 96 kHz playback..." : L"Opening FLAC and checking the selected device...");
+    status(job.convert ? L"Starting 96 kHz playback..." : L"Opening track and checking the selected device...");
     SetWindowTextW(now,job.file);
     thread=CreateThread(NULL,0,play_audio,&job,0,NULL);
     if(!thread){CloseHandle(job.stop);status(L"Cannot start playback worker.");}
@@ -190,7 +191,7 @@ static void launch_selection(int i,const wchar_t *id,int convert){
 static void play(int convert) {
     halt();
     int i=(int)SendMessageW(devices,CB_GETCURSEL,0,0);
-    if(i<0 || !selected[0]) {status(L"Choose an output device and a FLAC file first.");return;}
+    if(i<0 || !selected[0]) {status(L"Choose an output device and a track first.");return;}
     const wchar_t *id=(const wchar_t*)SendMessageW(devices,CB_GETITEMDATA,i,0);
     if(!id || wcslen(id)>=1024){status(L"Cannot identify this device.");return;}
     job.base_index=shown_track=job.seek_fraction=0;
@@ -208,9 +209,9 @@ static void open_file(void) {
 #include "album_tags.h"
 static HWND album_info;
 static void show_album_info(void) {
-    if(!wcsncmp(selected,L"nav://",6)){SetWindowTextW(album_info,L"Server · original FLAC");return;}
+    if(!wcsncmp(selected,L"nav://",6)){SetWindowTextW(album_info,mp3_path(selected)?L"Server · MP3":L"Server · original FLAC");return;}
     SetWindowTextW(album_info,L"");
-    if(!selected[0]){if(TreeView_GetSelection(albums) && !folder_path(TreeView_GetSelection(albums)))SetWindowTextW(album_info,L"Server · select an album to see its FLAC tracks");return;}
+    if(!selected[0]){if(TreeView_GetSelection(albums) && !folder_path(TreeView_GetSelection(albums)))SetWindowTextW(album_info,L"Server · select an album to see its tracks");return;}
     AlbumTags tags={0};
     drflac *f=drflac_open_file_with_metadata_w(selected,album_tags,&tags,NULL);
     if(!f)return;
@@ -842,7 +843,7 @@ int WINAPI wWinMain(HINSTANCE instance,HINSTANCE previous,LPWSTR cmd,int show){
     c.hCursor=LoadCursorW(NULL,IDC_ARROW);c.hIcon=LoadIconW(instance,MAKEINTRESOURCEW(1));RegisterClassW(&c);
     DWORD style=WS_OVERLAPPEDWINDOW;
     RECT r={0,0,1000,660};AdjustWindowRect(&r,style,FALSE);
-    HWND h=CreateWindowW(c.lpszClassName,L"MANTRA   /   Local listening preview 0.25",style,CW_USEDEFAULT,CW_USEDEFAULT,r.right-r.left,r.bottom-r.top,NULL,NULL,instance,NULL);
+    HWND h=CreateWindowW(c.lpszClassName,L"MANTRA   /   Local listening preview 0.26",style,CW_USEDEFAULT,CW_USEDEFAULT,r.right-r.left,r.bottom-r.top,NULL,NULL,instance,NULL);
     if(!h){CoUninitialize();return 1;} ShowWindow(h,show);restore_layout();
     MSG m;while(GetMessageW(&m,NULL,0,0)>0){if(!(roulette_window && IsDialogMessageW(roulette_window,&m)) && !(floats[0] && IsDialogMessageW(floats[0],&m)) && !(floats[1] && IsDialogMessageW(floats[1],&m)) && !IsDialogMessageW(h,&m)){TranslateMessage(&m);DispatchMessageW(&m);}}
     CoUninitialize();return 0;

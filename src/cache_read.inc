@@ -1,6 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "cache_progress.h"
 #include <thread>
+static bool audio_prefix(const unsigned char *data,bool mp3){
+    if(!mp3)return memcmp(data,"fLaC",4)==0;
+    return memcmp(data,"ID3",3)==0 ||
+        (data[0]==0xff && (data[1]&0xe0)==0xe0 && (data[1]&6)==2 &&
+         (data[1]&0x18)!=8 && (data[2]&0xf0)!=0xf0 && (data[2]&0x0c)!=0x0c);
+}
 struct CachedInput{
     HANDLE file=INVALID_HANDLE_VALUE;
     std::shared_ptr<Bytes> ram;
@@ -45,13 +51,13 @@ struct DiskFill{
         filling_disk.clear();
     }
 };
-static bool prepare_cache(Query &q,HANDLE stop,CachedInput &in,std::unique_ptr<Request> &request){
+static bool prepare_cache(Query &q,HANDLE stop,CachedInput &in,std::unique_ptr<Request> &request,bool mp3){
     init_cache();Options o;uint64_t generation;
-    auto id=cache_hash(q.key,q.song_id);if(!digest(id))return false;
+    auto id=cache_hash(q.key,mp3?"mp3:"+q.song_id:q.song_id);if(!digest(id))return false;
     std::string album;
     {std::lock_guard<std::mutex> g(quality_lock);auto it=track_albums.find({q.key,q.song_id});
      if(it!=track_albums.end())album=it->second;}
-    Entry entry{album.empty()?id:cache_hash(q.key,album),id,0,0};
+    Entry entry{album.empty()?id:cache_hash(q.key,album),id,0,0,mp3};
     if(!digest(entry.album))return false;
     auto disk=std::make_shared<DiskFill>();
     {
@@ -93,12 +99,15 @@ static bool prepare_cache(Query &q,HANDLE stop,CachedInput &in,std::unique_ptr<R
     try{
         in.worker=std::thread([&in,disk,bytes,entry,size,generation,source=std::move(request)]() mutable {
             uint64_t total=0;
-            BYTE block[65536];
+            BYTE block[65536],prefix[4]={};
             while(total<size && !in.stopped()){
                 DWORD got=0;
                 DWORD want=(DWORD)std::min<uint64_t>(sizeof(block),size-total);
                 if(!WinHttpReadData(source->req.h,block,want,&got) || !got)break;
-                if(total<4 && memcmp(block,&"fLaC"[total],std::min<uint64_t>(4-total,got)))break;
+                if(total<4){
+                    memcpy(prefix+total,block,std::min<uint64_t>(4-total,got));
+                    if(total+got>=4 && !audio_prefix(prefix,entry.mp3))break;
+                }
                 if(bytes)memcpy(bytes->data()+total,block,got);
                 else{
                     DWORD written=0;

@@ -14,6 +14,18 @@ with tempfile.TemporaryDirectory() as temp:
     subprocess.run(["c++","-std=c++17","-O2","-c",str(root/"src/pitch.cpp"),"-o",str(pitch)],check=True)
     queue = tmp / "queue"
     subprocess.run(["cc", "-O2", str(root/"tests/queue.c"), "-DOUTSIDE_SPEEX","-DRANDOM_PREFIX=mantra","-DFLOATING_POINT",str(root/"third_party/speex/resample.c"),str(pitch),"-lstdc++","-lm", "-o", str(queue)],check=True)
+    import array
+    import math
+    for bitrate, rate, channels in [(320,44100,2),(128,48000,1)]:
+        mp3 = tmp/"sample.mp3"
+        subprocess.run(["ffmpeg","-v","error","-y","-f","lavfi","-i",f"sine=frequency=701:duration=2:sample_rate={rate}",
+                        "-ac",str(channels),"-codec:a","libmp3lame","-b:a",f"{bitrate}k",str(mp3)],check=True)
+        reference = array.array("h",subprocess.check_output(["ffmpeg","-v","error","-i",str(mp3),"-f","s16le","-"]))
+        actual = array.array("h",subprocess.check_output([queue,mp3,"2","mp3"]))
+        assert len(actual)==len(reference)==2*rate*channels
+        rms = math.sqrt(sum((a-b)**2 for a,b in zip(actual,reference))/len(actual))
+        assert rms < 3, rms
+        print(f"PASS {bitrate} kbps MP3, {rate} Hz, {channels} channels vs FFmpeg")
     for bits, rate, channels in [(16,44100,1), (16,44100,2), (16,48000,2), (24,96000,2), (24,192000,2)]:
         rng = random.Random(1979)
         limit = 1 << (bits-1)

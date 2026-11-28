@@ -23,7 +23,7 @@ static void draw_album(HWND d){
     show_cover(d);
     wchar_t title[1600]=L"";
     if(picked>=0)utf8_label(roulette_title(catalog,picked),title,1600);
-    SetDlgItemTextW(d,R_TITLE,picked>=0?title:L"No FLAC albums found. Add a music folder to MANTRA.");
+    SetDlgItemTextW(d,R_TITLE,picked>=0?title:L"No albums found. Add a music folder to MANTRA.");
     SetDlgItemTextW(d,R_PATH,picked>=0?roulette_path(catalog,picked):L"");
     EnableWindow(GetDlgItem(d,R_PLAY),picked>=0);EnableWindow(GetDlgItem(d,R_ADD),picked>=0);
 }
@@ -86,7 +86,7 @@ static void resolve_remote(HWND d){
     if(result<0){
         clear_draw_tracks();
         while(SendMessageW(playlist,LB_GETCOUNT,0,0)>first)delete_queue_entry(first);
-        SetDlgItemTextW(d,R_PATH,L"No playable FLAC tracks, or server unavailable. Draw again or check login.");
+        SetDlgItemTextW(d,R_PATH,L"No playable tracks, or server unavailable. Draw again or check login.");
         for(int id=R_GENRE;id<=R_ADD;id++)EnableWindow(GetDlgItem(d,id),TRUE);
         return;
     }
@@ -135,7 +135,7 @@ static INT_PTR CALLBACK roulette_dialog(HWND d,UINT msg,WPARAM wp,LPARAM lp){
         case R_PLAY:case R_ADD:{
             if(picked<0)return TRUE;
             if(*roulette_server(catalog,picked)){
-                remote_action=LOWORD(wp);SetDlgItemTextW(d,R_PATH,L"Loading server FLAC tracks…");
+                remote_action=LOWORD(wp);SetDlgItemTextW(d,R_PATH,L"Loading server tracks…");
                 for(int id=R_GENRE;id<=R_ADD;id++)EnableWindow(GetDlgItem(d,id),FALSE);
                 SetTimer(d,3,100,NULL);resolve_remote(d);return TRUE;
             }

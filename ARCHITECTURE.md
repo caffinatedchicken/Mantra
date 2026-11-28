@@ -1,5 +1,7 @@
 # Phase 0 architecture decision
 
+Remote MP3 playback uses the vendored dr_mp3 decoder from mackron/dr_libs, Git blob 9cd8fcae6cefe6fed2e59960612d199ed539aa2b (MIT-0 option, license in third_party/dr_mp3.h). Lossy source data stays in the original format in cache. PCM queue, tuning and WASAPI are shared with FLAC. MP3 frame counts are taken from available stream headers; tracks with unknown duration play to EOF without a full-file scan.
+
 The 0.25 Ampache preview uses the Subsonic HTTPS endpoints for album enumeration, track discovery and original stream requests. Ampache and Navidrome keep distinct catalog identifiers, per-source saved logins and recent-source choices. Legacy Navidrome catalog formats remain readable.
 
 ## Explicit 192 kHz compatibility mode

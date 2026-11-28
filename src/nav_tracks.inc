@@ -26,16 +26,17 @@ extern "C" bool nav_poll(HWND list,HWND info){
     auto q=lookup(it->second);
     if(!q->done){SetWindowTextW(info,L"Loading FLAC tracks over HTTPS…");return false;}
     viewing=nullptr;
-    if(!q->ok || q->songs.empty()){SetWindowTextW(info,q->ok?L"No original FLAC tracks in this album.":q->status.c_str());return false;}
+    if(!q->ok || q->songs.empty()){SetWindowTextW(info,q->ok?L"No original FLAC or MP3 tracks in this album.":q->status.c_str());return false;}
     visible=q->songs;
     for(size_t i=0;i<visible.size();i++){
         wstring label=wcsrchr(visible[i].c_str(),L'\\')+1;
         auto meta=q->qualities[i];
-        if(meta.bits && meta.rate){wchar_t quality[64];swprintf(quality,64,L"   ·   %u-bit / %g kHz",meta.bits,meta.rate/1000.0);label+=quality;}
+        if(mp3_path(visible[i].c_str()))label+=L"   ·   MP3";
+        else if(meta.bits && meta.rate){wchar_t quality[64];swprintf(quality,64,L"   ·   %u-bit / %g kHz",meta.bits,meta.rate/1000.0);label+=quality;}
         auto row=SendMessageW(list,LB_ADDSTRING,0,(LPARAM)label.c_str());
         if(row>=0)SendMessageW(list,LB_SETITEMDATA,row,i+1);
     }
-    SendMessageW(list,LB_SETCURSEL,0,0);SetWindowTextW(info,L"Server · original FLAC over HTTPS");return true;
+    SendMessageW(list,LB_SETCURSEL,0,0);SetWindowTextW(info,L"Server · original audio over HTTPS");return true;
 }
 extern "C" const wchar_t *nav_row(HWND list,int row){
     auto i=SendMessageW(list,LB_GETITEMDATA,row,0);
@@ -86,12 +87,12 @@ extern "C" bool nav_seek(void *p,int offset,int origin){
 extern "C" void *nav_stream(const wchar_t *path,HANDLE stop){
     NavRef ref;if(!nav_ref(path,ref))return nullptr;
     auto s=std::make_unique<Stream>();s->stop=stop;s->query.key=ref.key;s->query.song_id=ref.id;
-    char signature[4];
+    unsigned char signature[4];
     buffered=-1;if(!load_login(s->query))return nullptr;
-    bool cached=prepare_cache(s->query,stop,s->cached,s->request);
+    bool cached=prepare_cache(s->query,stop,s->cached,s->request,mp3_path(path));
     if(!cached)buffered=-1;
     if(WaitForSingleObject(stop,0)==WAIT_OBJECT_0 || (!cached && !s->request && !s->restart()) || nav_read(s.get(),signature,4)!=4 ||
-       memcmp(signature,"fLaC",4) || !nav_seek(s.get(),0,0))return nullptr;
+       !audio_prefix(signature,mp3_path(path)) || !nav_seek(s.get(),0,0))return nullptr;
     return s.release();
 }
 extern "C" size_t nav_pos(void *p){auto &s=*(Stream*)p;return s.cached.active()?s.cached.pos:s.window.pos;}

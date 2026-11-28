@@ -1,4 +1,4 @@
-MANTRA · Første Windows-test · 0.25
+MANTRA · Første Windows-test · 0.26
 
 1. Højreklik på ZIP-filen og vælg “Udpak alle”.
 2. Åbn MANTRA.exe i den udpakkede mappe.
@@ -59,4 +59,4 @@ Valget 440/432 Hz gemmes straks og bruges ved næste start.
 
 0.22: Udpak hele ZIP-filen. Start et nummer og vælg Windows > Psychedelic Mode. Next skifter preset, Rotate skifter automatisk, og et dobbeltklik på billedet skifter fuldskærm. Album Roulette bruger både lokale og gemte Navidrome-albummer. All genres virker straks. Brug Add / refresh library én gang for at hente serverens genrer.
 
-Ampache: Sources → Ampache (HTTPS). Skriv serverens basisadresse, brugernavn og API-nøgle. Klik Add / refresh library og vælg et FLAC-album.
+Ampache: Sources → Ampache (HTTPS). Skriv serverens basisadresse, brugernavn og API-nøgle. Klik Add / refresh library og vælg et MP3- eller FLAC-album.

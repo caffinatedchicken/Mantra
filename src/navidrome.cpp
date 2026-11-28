@@ -13,6 +13,7 @@
 #include <atomic>
 #include <wincred.h>
 #include "nav_ref.h"
+#include "mp3_path.h"
 #include "nav_quality.h"
 #include "source_hint.h"
 #include <mutex>
@@ -99,7 +100,8 @@ static bool parse(Query &q,const std::vector<BYTE> &bytes){
             else if(root && !q.album_id.empty() && !wcscmp(name,L"album") && utf8(attribute(r,L"id"))==q.album_id){list=true;q.cover_id=utf8(attribute(r,L"coverArt"));}
             else if(list && !q.album_id.empty() && !wcscmp(name,L"song")){
                 auto suffix=attribute(r,L"suffix"),mime=attribute(r,L"contentType"),title=attribute(r,L"title");
-                if(_wcsicmp(suffix.c_str(),L"flac") && _wcsicmp(mime.c_str(),L"audio/flac") && _wcsicmp(mime.c_str(),L"audio/x-flac"))continue;
+                bool mp3=!_wcsicmp(suffix.c_str(),L"mp3") || !_wcsicmp(mime.c_str(),L"audio/mpeg");
+                if(!mp3 && _wcsicmp(suffix.c_str(),L"flac") && _wcsicmp(mime.c_str(),L"audio/flac") && _wcsicmp(mime.c_str(),L"audio/x-flac"))continue;
                 auto id=utf8(attribute(r,L"id"));if(id.empty() || id.size()>2048)continue;
                 NavQuality meta{};
                 auto numeric=[&](const wchar_t *name,unsigned limit){
@@ -114,7 +116,7 @@ static bool parse(Query &q,const std::vector<BYTE> &bytes){
                 for(auto &c:title)if(c<32 || c==L'\\' || c==L'/')c=L' ';
                 auto encoded_id=hex((BYTE*)id.data(),id.size());
                 wchar_t num[24];swprintf(num,24,L"%04u · ",(unsigned)q.songs.size()+1);
-                q.songs.push_back(L"nav://"+q.key+L"/"+wide(encoded_id)+L"\\"+num+title.substr(0,512)+L".flac");
+                q.songs.push_back(L"nav://"+q.key+L"/"+wide(encoded_id)+L"\\"+num+title.substr(0,512)+(mp3?L".mp3":L".flac"));
             }
             else if(root && !wcscmp(name,L"albumList2"))list=true;
             else if(list && !wcscmp(name,L"album")){
@@ -198,7 +200,7 @@ static DWORD WINAPI worker(void *arg){
     if(SUCCEEDED(hr))CoUninitialize();return 0;
 }
 extern "C" bool nav_quality(const wchar_t *path,unsigned *bits,unsigned *rate,int *medium){
-    NavRef ref;if(!nav_ref(path,ref))return false;
+    NavRef ref;if(mp3_path(path) || !nav_ref(path,ref))return false;
     auto key=std::make_pair(ref.key,ref.id);NavQuality meta;
     {std::lock_guard<std::mutex> lock(quality_lock);
      auto it=hints.find(key);if(it!=hints.end())meta=it->second;

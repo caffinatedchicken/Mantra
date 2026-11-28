@@ -1,5 +1,7 @@
 # Development roadmap
 
+0.26 adds experimental MP3 playback for remote libraries while hi-res FLAC remains the primary listening path. Analog Ritual is a skin concept for the later layout/skins milestone.
+
 ### Current listening preview · 0.25
 
 Windows listening feedback confirms 0.24 started a Navidrome track while buffering, reached its end, and transitioned without an audible pause on the reported setup. Fullscreen visualization sizing was also confirmed. Phase 2 now includes an experimental Ampache source. Next milestone: play one original FLAC from Ampache alongside an existing Navidrome catalog and verify the reported resolution. Discovery, DSD qualification and YOINK remain planned.

@@ -8,6 +8,7 @@
 #include <stdlib.h>
 #include <wchar.h>
 #include "audio.h"
+#include "mp3_path.h"
 #include "pcm.h"
 #include "output_policy.h"
 #include "formats.h"
@@ -15,6 +16,9 @@
 #define DR_FLAC_IMPLEMENTATION
 #define DR_FLAC_NO_SIMD
 #include "../third_party/dr_flac.h"
+
+#define DR_MP3_IMPLEMENTATION
+#include "music_decoder.h"
 
 void visual_pcm(const BYTE*,unsigned,unsigned,unsigned,unsigned);
 static void report(Playback *p, const wchar_t *message) {
@@ -25,7 +29,7 @@ static void report(Playback *p, const wchar_t *message) {
     if (!PostMessageW(p->window,WM_AUDIO,0,(LPARAM)n)) free(n);
 }
 
-static WAVEFORMATEXTENSIBLE format_for(drflac *f, PcmLayout layout, unsigned rate) {
+static WAVEFORMATEXTENSIBLE format_for(MusicDecoder *f, PcmLayout layout, unsigned rate) {
     WAVEFORMATEXTENSIBLE w = {0};
     w.Format.wFormatTag = layout.plain ? WAVE_FORMAT_PCM : WAVE_FORMAT_EXTENSIBLE;
     w.Format.nChannels = f->channels;
@@ -48,6 +52,9 @@ extern size_t nav_pos(void*);
 extern void nav_close(void*);
 static drflac_bool32 stream_seek(void *p,int off,drflac_seek_origin origin){return nav_seek(p,off,origin);}
 static drflac_bool32 stream_tell(void *p,drflac_int64 *pos){*pos=nav_pos(p);return DRFLAC_TRUE;}
+static drmp3_bool32 mp3_seek_bytes(void *p,int off,drmp3_seek_origin origin){
+    return origin!=DRMP3_SEEK_END && nav_seek(p,off,origin);
+}
 #include "decode_queue.h"
 
 static int read_tuning(void *context){
@@ -55,12 +62,12 @@ static int read_tuning(void *context){
     return (int)InterlockedCompareExchange(&p->tuning,0,0);
 }
 
-static drflac *open_following(void *context,unsigned index) {
+static MusicDecoder *open_following(void *context,unsigned index) {
     Playback *p=context;
     index+=p->base_index+1;
     if(index>=p->following_count || WaitForSingleObject(p->stop,0)==WAIT_OBJECT_0)return NULL;
     if(!wcsncmp(p->following[index],L"nav://",6))return NULL;
-    return drflac_open_file_w(p->following[index],NULL);
+    return wrap_flac(drflac_open_file_w(p->following[index],NULL));
 }
 
 static void progress(Playback *p,unsigned track,unsigned rate,ULONGLONG frame,ULONGLONG total) {
@@ -74,7 +81,7 @@ static void progress(Playback *p,unsigned track,unsigned rate,ULONGLONG frame,UL
 
 DWORD WINAPI play_audio(void *argument) {
     Playback *p = argument;
-    drflac *f = NULL;void *remote=NULL;
+    MusicDecoder *f = NULL;void *remote=NULL;
     IMMDeviceEnumerator *devices = NULL;
     IMMDevice *device = NULL;
     IAudioClient *client = NULL;
@@ -90,12 +97,13 @@ DWORD WINAPI play_audio(void *argument) {
     int com = SUCCEEDED(hr), running = 0;
     if (!com) goto done;
     if(!wcsncmp(p->file,L"nav://",6)){
-        stage=L"Open original server FLAC (check HTTPS login)";
+        stage=L"Open original server audio (check HTTPS login)";
         remote=nav_stream(p->file,p->stop);
-        if(remote)f=drflac_open(nav_read,stream_seek,stream_tell,remote,NULL);
-    }else f=drflac_open_file_w(p->file,NULL);
+        if(remote)f=mp3_path(p->file)?open_mp3(nav_read,mp3_seek_bytes,remote):wrap_flac(drflac_open(nav_read,stream_seek,stream_tell,remote,NULL));
+    }else f=wrap_flac(drflac_open_file_w(p->file,NULL));
     if (!f) { hr=E_FAIL; goto done; }
-    swprintf(source,128,L"FLAC %u-bit / %u Hz / %u ch",f->bitsPerSample,f->sampleRate,f->channels);
+    if(f->mp3)swprintf(source,128,L"MP3 (lossy) / %u Hz / %u ch / decoded to 16-bit PCM",f->sampleRate,f->channels);
+    else swprintf(source,128,L"FLAC %u-bit / %u Hz / %u ch",f->bitsPerSample,f->sampleRate,f->channels);
     if (f->channels > 2 || (f->bitsPerSample != 16 && f->bitsPerSample != 24 && f->bitsPerSample != 32)) {
         stage=L"This build supports mono/stereo 16-, 24- and 32-bit FLAC"; hr=E_INVALIDARG; goto done;
     }
@@ -142,7 +150,7 @@ DWORD WINAPI play_audio(void *argument) {
     if (!event) {hr=HRESULT_FROM_WIN32(GetLastError());goto done;}
     CHECK(IAudioClient_SetEventHandle(client,event));
     CHECK(IAudioClient_GetService(client,&IID_IAudioRenderClient,(void**)&render));
-    queue.playlist=p; queue.open_next=p->repeat_one ? NULL : open_following;
+    queue.playlist=p; queue.open_next=(f->mp3 || p->repeat_one) ? NULL : open_following;
     queue.decoder=f; queue.frames=frames; queue.width=w.Format.wBitsPerSample/8;
     queue.stop=p->stop; queue.block_size=(size_t)frames*w.Format.nBlockAlign;
     queue.blocks=calloc(QUEUE_BLOCKS,queue.block_size);
@@ -169,7 +177,7 @@ DWORD WINAPI play_audio(void *argument) {
     queue.pitch=pitch_open(rate,f->channels,frames,w.Samples.wValidBitsPerSample);
     if(!queue.pitch){stage=L"Prepare tuning processor";hr=E_OUTOFMEMORY;goto done;}
     queue.read_tuning=read_tuning;
-    if (!seek_source(&queue,p->seek_fraction)) {stage=L"Seek in FLAC";hr=E_FAIL;goto done;}
+    if (!seek_source(&queue,p->seek_fraction)) {stage=L"Seek in track";hr=E_FAIL;goto done;}
     progress(p,p->base_index,f->sampleRate,queue.track_frames,f->totalPCMFrameCount);
     producer=CreateThread(NULL,0,decode_ahead,&queue,0,NULL);
     if (!producer) {hr=HRESULT_FROM_WIN32(GetLastError());goto done;}
@@ -207,7 +215,7 @@ DWORD WINAPI play_audio(void *argument) {
         }
         unsigned got=queue.used[slot];
         if (!got) {
-            if (queue.rate.failed || queue.incomplete) {stage=L"Incomplete FLAC";hr=E_FAIL;goto done;}
+            if (queue.rate.failed || queue.incomplete) {stage=L"Incomplete audio stream";hr=E_FAIL;goto done;}
             /* Let the last endpoint buffer drain before stopping. */
             WaitForSingleObject(p->stop,(DWORD)((1000ULL*frames+rate-1)/rate)+2);
             report(p,L"Finished. Exclusive output released.");
@@ -252,8 +260,8 @@ done:
     pitch_close(queue.pitch);
     free(queue.lengths); free(queue.blocks); free(queue.scratch);
     if (event) CloseHandle(event);
-    if (queue.owned) drflac_close(queue.owned);
-    if (f) drflac_close(f);
+    if (queue.owned) music_close(queue.owned);
+    if (f) music_close(f);
     nav_close(remote);
     if (com) CoUninitialize();
     if (FAILED(hr)) {

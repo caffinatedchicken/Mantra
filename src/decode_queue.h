@@ -4,9 +4,9 @@
 #include "pitch.h"
 enum { QUEUE_BLOCKS = 8 };
 typedef struct {
-    drflac *decoder;
-    drflac *owned;
-    drflac *(*open_next)(void *, unsigned);
+    MusicDecoder *decoder;
+    MusicDecoder *owned;
+    MusicDecoder *(*open_next)(void *, unsigned);
     void *playlist;
     unsigned track, block_track[QUEUE_BLOCKS];
     drflac_uint64 track_frames, end_frame[QUEUE_BLOCKS], total[QUEUE_BLOCKS];
@@ -33,7 +33,7 @@ static int seek_source(DecodeQueue *q, unsigned fraction) {
     if (!fraction) return 1;
     if (!total || fraction>10000) return 0;
     drflac_uint64 start=(total-1)*fraction/10000;
-    if (!drflac_seek_to_pcm_frame(q->decoder,start)) return 0;
+    if (!music_seek(q->decoder,start)) return 0;
     q->rate.start_frame=q->track_frames=start;
     return 1;
 }
@@ -41,11 +41,9 @@ static int seek_source(DecodeQueue *q, unsigned fraction) {
 static unsigned read_album_frames(DecodeQueue *q, unsigned frames, void *dst, int floating) {
     unsigned count=0;
     while (count<frames && !q->finished) {
-        drflac *current=q->owned ? q->owned : q->decoder;
+        MusicDecoder *current=q->owned ? q->owned : q->decoder;
         size_t offset=(size_t)count*current->channels;
-        unsigned got=floating
-            ? (unsigned)drflac_read_pcm_frames_f32(current,frames-count,(float*)dst+offset)
-            : (unsigned)drflac_read_pcm_frames_s32(current,frames-count,(int32_t*)dst+offset);
+        unsigned got=music_read(current,frames-count,(unsigned char*)dst+offset*sizeof(int32_t),floating);
         if (got) {
             count+=got;
             q->track_frames+=got;
@@ -56,15 +54,15 @@ static unsigned read_album_frames(DecodeQueue *q, unsigned frames, void *dst, in
             q->finished=1;
             break;
         }
-        drflac *next=q->open_next ? q->open_next(q->playlist,q->track) : NULL;
+        MusicDecoder *next=q->open_next ? q->open_next(q->playlist,q->track) : NULL;
         if (!next || next->sampleRate!=current->sampleRate ||
             next->bitsPerSample!=current->bitsPerSample || next->channels!=current->channels) {
-            if (next) drflac_close(next);
+            if (next) music_close(next);
             q->finished=1;
             break;
         }
         if (q->lengths) q->lengths[q->track]=q->track_frames;
-        if (q->owned) drflac_close(q->owned);
+        if (q->owned) music_close(q->owned);
         q->owned=next;
         q->track++;
         q->track_frames=0;
@@ -81,7 +79,7 @@ static unsigned decode_block(void *context,int32_t *destination,PitchPosition *p
     unsigned count=q->rate.filter
         ? read_half_rate(&q->rate,q->decoder->channels,read_float_album,q,q->frames,destination)
         : read_album_frames(q,q->frames,destination,0);
-    drflac *last=q->owned ? q->owned : q->decoder;
+    MusicDecoder *last=q->owned ? q->owned : q->decoder;
     position->track=q->track;
     position->total=last->totalPCMFrameCount;
     position->end=q->track_frames;

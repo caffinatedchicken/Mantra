@@ -1,5 +1,7 @@
 # Engineering queue
 
+0.26 live check: open one existing Ampache MP3 album, start a track, inspect Signal Path and listen through the transition. Check a second play from cache. Test a track without duration metadata separately.
+
 **Current hardware check (0.25)** · Keep Navidrome connected, add Ampache, play one known FLAC, compare Signal Path with the file, then restart and confirm that both sources reopen. Confirm server-specific behavior before marking Ampache playback or Roulette qualified. Earlier preview entries below are historical test notes.
 
 1. Launch the portable preview on Windows 11. Test selecting the DragonFly, quiet start, pause/resume, natural track end, device refresh, busy device and removal.

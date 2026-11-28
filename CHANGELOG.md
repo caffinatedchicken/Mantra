@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.26 · MP3 for server albums
+
+Remote MP3 tracks appear alongside FLAC tracks. The player requests the original stream, buffers eligible files and decodes MP3 to 16-bit PCM for the exclusive output engine. Signal Path labels the lossy source. Local browsing remains FLAC-focused.
+
 ## 0.25 · Ampache listening preview
 
 Adds a separate Ampache HTTPS source using the existing Subsonic FLAC reader. Server selection and catalog labels survive restart. Existing Navidrome catalogs retain their identities.

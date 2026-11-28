@@ -18,6 +18,8 @@ typedef void *HANDLE;
 static unsigned WaitForMultipleObjects(unsigned n,HANDLE *h,unsigned all,unsigned timeout){return 1;}
 static int ReleaseSemaphore(HANDLE,int,void *);
 static int SetEvent(HANDLE);
+#define DR_MP3_IMPLEMENTATION
+#include "../src/music_decoder.h"
 #include "../src/decode_queue.h"
 static DecodeQueue q;
 static unsigned slot, notifications, primed;
@@ -40,17 +42,26 @@ static int ReleaseSemaphore(HANDLE h,int n,void *old) {
 }
 static char **following;
 static uint64_t total_frames;
-static drflac *next_file(void *ctx,unsigned index) {
+static MusicDecoder *next_file(void *ctx,unsigned index) {
     if (!following[index]) return NULL;
-    drflac *next=drflac_open_file(following[index],NULL);
+    MusicDecoder *next=wrap_flac(drflac_open_file(following[index],NULL));
     if (!next) exit(4);
     if(next->sampleRate==q.decoder->sampleRate && next->bitsPerSample==q.decoder->bitsPerSample && next->channels==q.decoder->channels)
         total_frames+=next->totalPCMFrameCount;
     return next;
 }
+static size_t mp3_file_read(void *p,void *dst,size_t n){return fread(dst,1,n,p);}
+static drmp3_bool32 mp3_file_seek(void *p,int offset,drmp3_seek_origin origin){
+    return origin!=DRMP3_SEEK_END && fseek(p,offset,origin==DRMP3_SEEK_SET?SEEK_SET:SEEK_CUR)==0;
+}
 int main(int argc,char **argv){
     if(argc<3)return 1;
-    q.decoder=drflac_open_file(argv[1],NULL); if(!q.decoder)return 1;
+    FILE *mp3_file=NULL;
+    if(argc>=4 && !strcmp(argv[3],"mp3")){
+        mp3_file=fopen(argv[1],"rb");
+        if(mp3_file)q.decoder=open_mp3(mp3_file_read,mp3_file_seek,mp3_file);
+    }else q.decoder=wrap_flac(drflac_open_file(argv[1],NULL));
+    if(!q.decoder)return 1;
     q.frames=73; q.width=atoi(argv[2]);
     if(argc>=4 && !strcmp(argv[3],"album")) {following=argv+4;q.open_next=next_file;}
     if(argc>=4 && !strcmp(argv[3],"convert")) {
@@ -80,7 +91,8 @@ int main(int argc,char **argv){
     uint64_t frames=total_frames+q.decoder->totalPCMFrameCount-start;
     if(q.rate.filter){frames=(frames+1)/2;speex_resampler_destroy(q.rate.filter);}
     unsigned expected=(unsigned)((frames+q.frames-1)/q.frames)+1;
-    if(q.owned) drflac_close(q.owned);
-    drflac_close(q.decoder);free(q.lengths);free(q.blocks);free(q.scratch);
+    if(q.owned) music_close(q.owned);
+    music_close(q.decoder);free(q.lengths);free(q.blocks);free(q.scratch);
+    if(mp3_file)fclose(mp3_file);
     return notifications!=expected || !primed || q.rate.failed || q.incomplete;
 }
