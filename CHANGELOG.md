@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.24 · Progressive Navidrome playback
+
+On a cache miss, eligible original FLAC tracks can start playing while one HTTPS transfer fills the selected disk or RAM cache. Only complete downloads enter the reusable cache.
+
 ## 0.23 · Windows preview
 
 Adds configurable Navidrome audio caching and adjusts visualizer sizing. Windows playback through the end of streamed tracks and visualizer window coverage still need hardware testing.

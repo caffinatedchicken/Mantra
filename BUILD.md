@@ -100,3 +100,15 @@ Compile and run tests/saved_tuning.c for simulated registry restart and default-
 0.21: compile and run tests/nav_search.cpp with a C++17 compiler for whitespace, multiple terms, empty queries and matches across the former group boundaries. Verify the native tree in docked and floating layouts on Windows.
 
 0.22 builds from the vendored Butterchurn assets and SDK header using Python 3 and the existing Zig toolchain. Distribute build/WebView2Loader.dll beside MANTRA.exe. Test tests/visual_feed.c and tests/roulette_remote.cpp (link roulette.cpp and the dr_flac object; pass the three-folder album fixture). Run tests/visual_smoke.py with Playwright, Pillow and CHROMIUM pointing to a WebGL-capable Chromium. On Windows check the optional WebView2 window, fullscreen, monitors and audio continuity.
+
+### 0.24 progressive cache check
+
+Generate a local fixture and run the decoder with the first 128 KiB available and the remainder withheld. The test must decode audio before releasing the remainder, then match every PCM frame of the complete file.
+
+```sh
+ffmpeg -v error -y -f lavfi -i anoisesrc=d=5:r=96000:seed=9 -c:a flac /tmp/mantra-progress.flac
+c++ -std=c++17 -pthread -O2 tests/cache_progress.cpp -o /tmp/mantra-progress-test
+/tmp/mantra-progress-test /tmp/mantra-progress.flac
+```
+
+Windows verification remains open for both disk and RAM caches on a throttled Navidrome connection.

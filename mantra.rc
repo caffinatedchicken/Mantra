@@ -47,7 +47,7 @@ BEGIN
     LTEXT "Disk folder", -1, 8, 54, 50, 12
     EDITTEXT 2304, 68, 51, 180, 14, 0x50810080
     PUSHBUTTON "Browse...", 2305, 252, 50, 52, 16
-    LTEXT "Selected tracks are buffered before playback when their size is known and fits the limit.", 2307, 8, 77, 295, 32
+    LTEXT "Playback starts while the track downloads into the cache.", 2307, 8, 77, 295, 32
     PUSHBUTTON "Clear cache", 2306, 8, 120, 74, 18
     DEFPUSHBUTTON "Save", 1, 193, 120, 52, 18
     PUSHBUTTON "Close", 2, 251, 120, 52, 18
