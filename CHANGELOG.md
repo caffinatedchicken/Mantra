@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.36 · Menu movement
+
+The player repaints the menu strip after a move or resize, including during a drag with Signal Path visible. Each menu heading restores its drawing context after painting.
+
 ## 0.35 · Lyrics
 
 Windows → Lyrics looks up the playing track on LRCLIB. Synchronized lines follow playback and seeking. Plain lyrics scroll manually. Menu headings blend into the front panel and the player refreshes its controls after resizing.

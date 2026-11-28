@@ -1,4 +1,4 @@
-MANTRA · Første Windows-test · 0.35
+MANTRA · Første Windows-test · 0.36
 
 Åbn Windows → Lyrics under afspilning for at slå sangteksten op på LRCLIB. Luk vinduet for at stoppe opslag.
 

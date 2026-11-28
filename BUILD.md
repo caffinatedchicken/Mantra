@@ -1,5 +1,7 @@
 # Build and verification
 
+0.36 uses the same Windows x64 build command. On Windows 11 drag the player repeatedly with Signal Path visible and hidden, then open menus at their new position.
+
 0.35 checks: run node tests/lyrics.js for simulated responses and clock changes. The existing WebView2 runtime renders the lyrics page. Verify live HTTPS lookup, scrolling, resizing and the visualizer on Windows.
 
 0.34 checks: compile and run tests/volume.c, tests/seek_paint.c, tests/layout.c and tests/compact_display.c. Run python3 tests/test_pcm.py. Check dragging, keyboard volume, live playback and resizing on Windows.

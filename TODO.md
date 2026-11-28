@@ -1,5 +1,7 @@
 # Engineering queue
 
+0.36 visual check pending on Windows 11: move the window while Signal Path is visible and verify menu tracking during the drag.
+
 0.35 Windows check: open Lyrics during playback, seek backwards and switch tracks. Check the visualizer alongside it and resize the main window repeatedly.
 
 0.34 Windows listening check: adjust the player volume, check Signal Path and restore 100%. Drag the seek bar and resize the window while watching the centered title.

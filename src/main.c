@@ -19,13 +19,14 @@
 #include "play_order.h"
 #include "track_action.h"
 
-#define MANTRA_BUILD L"0.35"
+#define MANTRA_BUILD L"0.36"
 enum { ID_OPEN_FLAC=100, ALBUM_ADD, PLAY, PAUSE, STOP, DEVICE, ALBUMS, TRACKS, REFRESH, RETRY96, ALWAYS96, REMOVE_ROOT, PLAYLIST, CLEAR_LIST, PREVIOUS, NEXT, SHUFFLE, REPEAT, TUNING, ROULETTE, FLOAT_LIBRARY, FLOAT_QUEUE, SAVE_NAMED, ADD_NAMED, NAVIDROME, NAV_SEARCH, VISUALIZER, CACHE_SETTINGS, AMPACHE, ARRANGE_WINDOWS, TUNE440,TUNE432,SHOW_SIGNAL_PATH,PLAYER_MENU,ABOUT_MANTRA,LYRICS };
 static BOOL show_path,detail_status;
 static int status_height;
 enum { MENU_FIRST=600, MENU_LIMIT=620 };
 static HWND front_plate,volume_bar,volume_label;
 static HMENU player_menu;
+static BOOL heading_menu_open;
 static HWND win, albums, tracks, signal, pause_button, retry_button;
 static HWND remove_button,playlist;
 static BOOL queue_selected,queue_playing;
@@ -702,6 +703,18 @@ static void init_ui(void){
     nav_load(albums);
     init_window_menu();list_devices();ShowWindow(signal,SW_HIDE);layout_panels();
 }
+/* Redraw the client strip after Windows commits the new position. Limit
+   synchronous painting to its headings while the user is dragging. */
+static void refresh_menu_strip(HWND h){
+    HWND first=GetDlgItem(h,MENU_FIRST);
+    if(!first || IsIconic(h))return;
+    RECT row,client;
+    GetWindowRect(first,&row);
+    MapWindowPoints(NULL,h,(POINT*)&row,2);
+    GetClientRect(h,&client);
+    row.left=0;row.right=client.right;
+    RedrawWindow(h,&row,NULL,RDW_INVALIDATE|RDW_ERASE|RDW_ALLCHILDREN|RDW_UPDATENOW);
+}
 static LRESULT CALLBACK wnd(HWND h,UINT msg,WPARAM wp,LPARAM lp){
     if(track_drag_msg && msg==track_drag_msg){
         DRAGLISTINFO *d=(DRAGLISTINFO*)lp;
@@ -718,9 +731,12 @@ static LRESULT CALLBACK wnd(HWND h,UINT msg,WPARAM wp,LPARAM lp){
         ((MINMAXINFO*)lp)->ptMinTrackSize=(POINT){min.right-min.left,min.bottom-min.top};return 0;
     }
     case WM_WINDOWPOSCHANGED:if(win==h)move_attached(MAIN_PANEL);break;
+    case WM_MOVE:
+        if(heading_menu_open)EndMenu();
+        refresh_menu_strip(h);break;
     case WM_EXITSIZEMOVE:
         RedrawWindow(h,NULL,NULL,RDW_INVALIDATE|RDW_ERASE|RDW_ALLCHILDREN);return 0;
-    case WM_SIZE:if(wp!=SIZE_MINIMIZED)layout_panels();return 0;
+    case WM_SIZE:if(wp!=SIZE_MINIMIZED){layout_panels();refresh_menu_strip(h);}return 0;
     case WM_SETCURSOR:if((HWND)wp==win && LOWORD(lp)==HTCLIENT){
         POINT pt;GetCursorPos(&pt);ScreenToClient(win,&pt);
         if(divider_at(pt.x,pt.y)){SetCursor(LoadCursorW(NULL,IDC_SIZEWE));return TRUE;}
@@ -770,11 +786,13 @@ static LRESULT CALLBACK wnd(HWND h,UINT msg,WPARAM wp,LPARAM lp){
         DRAWITEMSTRUCT *d=(DRAWITEMSTRUCT*)lp;
         if(d->CtlType!=ODT_BUTTON)break;
         if(wp>=MENU_FIRST && wp<MENU_LIMIT){
+            int saved=SaveDC(d->hDC);
             wchar_t label[48];GetWindowTextW(d->hwndItem,label,48);
             RECT r=d->rcItem;face_rect(d->hDC,r,SKIN_BG);
             if(d->itemState&(ODS_SELECTED|ODS_FOCUS))face_rect(d->hDC,(RECT){4,r.bottom-2,r.right-4,r.bottom},faces[face_id].edge);
             face_text(d->hDC,r,font,SKIN_INK,label);
             if(d->itemState&ODS_FOCUS){InflateRect(&r,-2,-2);DrawFocusRect(d->hDC,&r);}
+            RestoreDC(d->hDC,saved);
             return TRUE;
         }
         BOOL accent=d->CtlID==PLAY || (d->CtlID==SHUFFLE && shuffle_on) || (d->CtlID==REPEAT && repeat_mode!=REPEAT_OFF);
@@ -843,7 +861,9 @@ static LRESULT CALLBACK wnd(HWND h,UINT msg,WPARAM wp,LPARAM lp){
         }
         if(cmd>=MENU_FIRST && cmd<MENU_LIMIT){
             RECT r;GetWindowRect(GetDlgItem(win,cmd),&r);
+            heading_menu_open=TRUE;
             TrackPopupMenuEx(GetSubMenu(player_menu,cmd-MENU_FIRST),TPM_LEFTALIGN|TPM_RIGHTBUTTON,r.left,r.bottom,win,NULL);
+            heading_menu_open=FALSE;
             return 0;
         }
         switch(LOWORD(wp)){
