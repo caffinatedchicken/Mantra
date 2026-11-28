@@ -1,5 +1,7 @@
 # Build and verification
 
+0.32 uses the Windows DWM import library. Run the layout and track caption checks before packaging. Verify animation, borders and the saved Signal Path preference on Windows 11.
+
 0.31 tag check: generate a 96 kHz FLAC tagged ALBUM=Edition B, ALBUMARTIST=Various, ARTIST=Kyuss and TITLE=El Rodeo. Compile tests/album_tags.c and pass the file path, artist and title as arguments. Run tests/output_policy.c and tests/layout.c. The Windows menu interactions, visual arrangement and live HTTPS metadata request need a listening-PC check.
 
 0.30 checks: compile and run tests/track_caption.c, tests/layout.c and tests/saved_tuning.c. On Windows verify icon tooltips, repeat and shuffle indicators, device switching and stored live tuning.

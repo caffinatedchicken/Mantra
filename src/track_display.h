@@ -30,7 +30,7 @@ static void poll_track_display(void){
         if(!wcscmp(display_path,lookup_job.path)){
             wcscpy(display_artist,lookup_job.artist);wcscpy(display_album,lookup_job.album);
             if(*lookup_job.title)wcscpy(display_title,lookup_job.title);
-            InvalidateRect(win,NULL,FALSE);
+            InvalidateRect(front_plate,NULL,FALSE);
         }
     }
     if(display_pending){
@@ -41,5 +41,5 @@ static void poll_track_display(void){
 static void display_track(const wchar_t *path){
     if(!wcscmp(path,display_path))return;
     wcscpy(display_path,path);display_artist[0]=display_album[0]=0;
-    wcscpy(display_title,track_caption(path));display_pending=TRUE;poll_track_display();
+    wcscpy(display_title,track_caption(path));display_pending=TRUE;InvalidateRect(front_plate,NULL,FALSE);poll_track_display();
 }

@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 #define COBJMACROS
 #include <windows.h>
+#include <dwmapi.h>
 #include <mmdeviceapi.h>
 #include <functiondiscoverykeys_devpkey.h>
 #include <shlobj.h>
@@ -18,7 +19,10 @@
 #include "play_order.h"
 #include "track_action.h"
 
-enum { ID_OPEN_FLAC=100, ALBUM_ADD, PLAY, PAUSE, STOP, DEVICE, ALBUMS, TRACKS, REFRESH, RETRY96, ALWAYS96, REMOVE_ROOT, PLAYLIST, CLEAR_LIST, PREVIOUS, NEXT, SHUFFLE, REPEAT, TUNING, ROULETTE, FLOAT_LIBRARY, FLOAT_QUEUE, SAVE_NAMED, ADD_NAMED, NAVIDROME, NAV_SEARCH, VISUALIZER, CACHE_SETTINGS, AMPACHE, ARRANGE_WINDOWS, TUNE440,TUNE432 };
+enum { ID_OPEN_FLAC=100, ALBUM_ADD, PLAY, PAUSE, STOP, DEVICE, ALBUMS, TRACKS, REFRESH, RETRY96, ALWAYS96, REMOVE_ROOT, PLAYLIST, CLEAR_LIST, PREVIOUS, NEXT, SHUFFLE, REPEAT, TUNING, ROULETTE, FLOAT_LIBRARY, FLOAT_QUEUE, SAVE_NAMED, ADD_NAMED, NAVIDROME, NAV_SEARCH, VISUALIZER, CACHE_SETTINGS, AMPACHE, ARRANGE_WINDOWS, TUNE440,TUNE432,SHOW_SIGNAL_PATH };
+static BOOL show_path,detail_status;
+static int status_height;
+static HWND front_plate;
 static HWND win, albums, tracks, signal, pause_button, retry_button;
 static HWND remove_button,playlist;
 static BOOL queue_selected,queue_playing;
@@ -103,7 +107,16 @@ static HWND control(const wchar_t *cls,const wchar_t *text,DWORD style,int id,in
     if(c && anchors_count<64)anchors[anchors_count++]=(Anchor){c,x,y,w,h};
     return c;
 }
-static void status(const wchar_t *s){SetWindowTextW(signal,s);}
+static void status(const wchar_t *s){
+    detail_status=!wcsncmp(s,L"Signal Path · ",14);
+    int lines=1;for(const wchar_t *p=s;*p;p++)if(*p==L'\n')++lines;
+    int height=detail_status?(show_path?99:0):min(99,lines*21+4);
+    if(!*s)height=0;
+    SetWindowTextW(signal,s);
+    if(status_height!=height){
+        status_height=height;ShowWindow(signal,height?SW_SHOWNA:SW_HIDE);layout_panels();
+    }
+}
 #include "playlist.h"
 static void halt(void) {
     stop_worker();queue_playing=FALSE;
@@ -602,7 +615,8 @@ static void init_ui(void){
     heading=CreateFontW(-30,0,0,0,FW_SEMIBOLD,0,0,0,DEFAULT_CHARSET,0,0,CLEARTYPE_QUALITY,0,L"Segoe UI");
     skin_init();dark=CreateSolidBrush(SKIN_BG);panel=CreateSolidBrush(SKIN_PANEL);
     job.tuning=read_tuning_preference();
-    front_plate=control(L"STATIC",L"MANTRA",SS_OWNERDRAW,0,185,2,460,55);
+    front_plate=control(L"STATIC",L"MANTRA",0,0,185,2,460,55);
+    SetWindowSubclass(front_plate,face_window,1,0);
     brand_font=CreateFontW(-21,0,0,0,FW_SEMIBOLD,0,0,0,DEFAULT_CHARSET,0,0,CLEARTYPE_QUALITY,0,L"Georgia");
     lcd_font=CreateFontW(-15,0,0,0,FW_NORMAL,0,0,0,DEFAULT_CHARSET,0,0,CLEARTYPE_QUALITY,0,L"Consolas");
     control(L"BUTTON",L"Add folder...",WS_TABSTOP,ALBUM_ADD,165,105,95,34);
@@ -656,7 +670,7 @@ static void init_ui(void){
     }
     TreeView_SelectItem(albums,TreeView_GetRoot(albums));load_tracks();choose_track();
     nav_load(albums);
-    init_window_menu();list_devices();
+    init_window_menu();list_devices();ShowWindow(signal,SW_HIDE);layout_panels();
 }
 static LRESULT CALLBACK wnd(HWND h,UINT msg,WPARAM wp,LPARAM lp){
     if(track_drag_msg && msg==track_drag_msg){
@@ -710,7 +724,7 @@ static LRESULT CALLBACK wnd(HWND h,UINT msg,WPARAM wp,LPARAM lp){
         int result=finish_drop(append_path);
         if(result>0)save_playlist();
         if(result<0){while(SendMessageW(playlist,LB_GETCOUNT,0,0)>before)delete_queue_entry(before);status(L"Album drop failed. Check server login and FLAC availability.");}
-        poll_track_display();refresh_position();refresh_queue_info();if(front_plate && thread && !IsIconic(win))InvalidateRect(front_plate,NULL,FALSE);return 0;
+        poll_track_display();refresh_position();refresh_queue_info();tick_record();return 0;
     }
     case WM_HSCROLL:
         if((HWND)lp==seek_bar && LOWORD(wp)!=TB_ENDTRACK)
@@ -721,7 +735,6 @@ static LRESULT CALLBACK wnd(HWND h,UINT msg,WPARAM wp,LPARAM lp){
     case WM_DRAWITEM:{
         if(wp==PLAYLIST){draw_queue_entry((DRAWITEMSTRUCT*)lp);return TRUE;}
         DRAWITEMSTRUCT *d=(DRAWITEMSTRUCT*)lp;
-        if(d->CtlType==ODT_STATIC && d->hwndItem==front_plate){paint_face(d);return TRUE;}
         if(d->CtlType!=ODT_BUTTON)break;
         BOOL accent=d->CtlID==PLAY || (d->CtlID==SHUFFLE && shuffle_on) || (d->CtlID==REPEAT && repeat_mode!=REPEAT_OFF);
         HDC dc=d->hDC;RECT r=d->rcItem;
@@ -788,6 +801,13 @@ static LRESULT CALLBACK wnd(HWND h,UINT msg,WPARAM wp,LPARAM lp){
             return 0;
         }
         switch(LOWORD(wp)){
+        case SHOW_SIGNAL_PATH:{
+            show_path=!show_path;DWORD value=show_path;
+            RegSetKeyValueW(HKEY_CURRENT_USER,queue_key,L"ShowSignalPath",REG_DWORD,&value,sizeof(value));
+            CheckMenuItem(audio_menu,SHOW_SIGNAL_PATH,MF_BYCOMMAND|(show_path?MF_CHECKED:0));
+            if(detail_status){wchar_t text[1400];GetWindowTextW(signal,text,1400);status(text);}
+            break;
+        }
         case ID_OPEN_FLAC:open_file();break;
         case ALBUM_ADD:add_album();break;
         case SAVE_NAMED:case ADD_NAMED:named_playlist(LOWORD(wp)==SAVE_NAMED);break;
@@ -874,10 +894,10 @@ int WINAPI wWinMain(HINSTANCE instance,HINSTANCE previous,LPWSTR cmd,int show){
     if(!InitCommonControlsEx(&controls))return 1;
     WNDCLASSW c={0};c.lpfnWndProc=wnd;c.hInstance=instance;c.lpszClassName=L"MantraPhaseOne";
     c.hCursor=LoadCursorW(NULL,IDC_ARROW);c.hIcon=LoadIconW(instance,MAKEINTRESOURCEW(1));RegisterClassW(&c);
-    DWORD style=WS_OVERLAPPEDWINDOW;
+    DWORD style=WS_OVERLAPPEDWINDOW|WS_CLIPCHILDREN;
     RECT r={0,0,1000,660};AdjustWindowRect(&r,style,FALSE);
-    HWND h=CreateWindowW(c.lpszClassName,L"MANTRA   /   Local listening preview 0.31",style,CW_USEDEFAULT,CW_USEDEFAULT,r.right-r.left,r.bottom-r.top,NULL,NULL,instance,NULL);
-    if(!h){CoUninitialize();return 1;} ShowWindow(h,show);restore_layout();
+    HWND h=CreateWindowW(c.lpszClassName,L"MANTRA   /   Local listening preview 0.32",style,CW_USEDEFAULT,CW_USEDEFAULT,r.right-r.left,r.bottom-r.top,NULL,NULL,instance,NULL);
+    if(!h){CoUninitialize();return 1;} quiet_frame(h);ShowWindow(h,show);restore_layout();
     MSG m;while(GetMessageW(&m,NULL,0,0)>0){if(!(roulette_window && IsDialogMessageW(roulette_window,&m)) && !(floats[0] && IsDialogMessageW(floats[0],&m)) && !(floats[1] && IsDialogMessageW(floats[1],&m)) && !IsDialogMessageW(h,&m)){TranslateMessage(&m);DispatchMessageW(&m);}}
     CoUninitialize();return 0;
 }

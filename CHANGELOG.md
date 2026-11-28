@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.32 · Listening display
+
+Audio → Show Signal Path enables the detailed readout and remembers the choice. Playback errors remain visible. The record animation repaints its own area in a single buffered update. The player requests a borderless outline on Windows 11.
+
 ## 0.31 · Now playing
 
 The main display shows track artist, album and title, followed by the live Signal Path. Local FLAC tags and server song metadata load on a background thread. Files → Open FLAC opens a file. Audio now contains the saved per-device 192 to 96 kHz option.

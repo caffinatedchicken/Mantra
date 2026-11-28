@@ -106,7 +106,7 @@ static void toggle_float(int group){
         target=CreateWindowExW(WS_EX_TOOLWINDOW,L"MantraPanel",group==LIBRARY_PANEL?L"MANTRA · Albums / artists":L"MANTRA · Playlist",
             WS_OVERLAPPEDWINDOW,r.left,r.top,r.right-r.left,r.bottom-r.top,win,NULL,GetModuleHandleW(NULL),(void*)(INT_PTR)group);
         if(!target)return;
-        floats[group]=target;
+        quiet_frame(target);floats[group]=target;
     }else{
         WINDOWPLACEMENT p={sizeof(p)};if(GetWindowPlacement(old,&p))geometry[group]=p.rcNormalPosition;
         attached_to[group]=FREE_PANEL;
@@ -192,6 +192,9 @@ static void init_window_menu(void){
     AppendMenuW(tuning_menu,MF_STRING,TUNE432,L"432 Hz");
     CheckMenuRadioItem(tuning_menu,TUNE440,TUNE432,job.tuning==432?TUNE432:TUNE440,MF_BYCOMMAND);
     AppendMenuW(audio,MF_POPUP,(UINT_PTR)tuning_menu,L"Tuning (A4)");
+    DWORD show=0,bytes=sizeof(show);
+    RegGetValueW(HKEY_CURRENT_USER,queue_key,L"ShowSignalPath",RRF_RT_REG_DWORD,NULL,&show,&bytes);show_path=show==1;
+    AppendMenuW(audio,MF_STRING|(show_path?MF_CHECKED:0),SHOW_SIGNAL_PATH,L"Show Signal Path");
     AppendMenuW(audio,MF_STRING,ALWAYS96,L"Always play 192 kHz at 96 kHz");
     AppendMenuW(bar,MF_POPUP,(UINT_PTR)audio,L"&Audio");
     HMENU sources=CreatePopupMenu();AppendMenuW(sources,MF_STRING,NAVIDROME,L"Navidrome (HTTPS)…");

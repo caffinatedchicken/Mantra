@@ -8,7 +8,13 @@ static const Face faces[]={
     {L"Silver Disc",RGB(184,188,187),RGB(85,95,102),RGB(22,42,49),RGB(211,235,236),{204,194,211}}
 };
 static unsigned face_id;
-static HWND front_plate;
+static void quiet_frame(HWND h){
+    HIGHCONTRASTW hc={sizeof(hc)};
+    if(SystemParametersInfoW(SPI_GETHIGHCONTRAST,sizeof(hc),&hc,0) && (hc.dwFlags&HCF_HIGHCONTRASTON))return;
+    COLORREF color=DWMWA_COLOR_NONE;
+    DwmSetWindowAttribute(h,DWMWA_BORDER_COLOR,&color,sizeof(color));
+}
+static double record_angle;
 static HFONT brand_font,lcd_font;
 static void face_rect(HDC dc,RECT r,COLORREF color){
     SetDCBrushColor(dc,color);FillRect(dc,&r,(HBRUSH)GetStockObject(DC_BRUSH));
@@ -21,9 +27,9 @@ static void face_text(HDC dc,RECT r,HFONT type,COLORREF ink,const wchar_t *text)
     SelectObject(dc,type);SetBkMode(dc,TRANSPARENT);SetTextColor(dc,ink);
     DrawTextW(dc,text,-1,&r,DT_SINGLELINE|DT_VCENTER|DT_CENTER|DT_END_ELLIPSIS|DT_NOPREFIX);
 }
-static void paint_face(DRAWITEMSTRUCT *d){
-    const Face *f=&faces[face_id];RECT r=d->rcItem;int w=r.right,h=r.bottom;
-    HDC dc=d->hDC;int saved=SaveDC(dc);
+static void paint_face(HDC dc,RECT r){
+    const Face *f=&faces[face_id];int w=r.right,h=r.bottom;
+    int saved=SaveDC(dc);
     face_rect(dc,r,f->metal);
     for(int y=2;y<h;y+=4){
         COLORREF c=f->metal;
@@ -33,17 +39,7 @@ static void paint_face(DRAWITEMSTRUCT *d){
     face_ring(dc,31,h/2,22,RGB(24,23,24),f->edge);
     for(int radius=18;radius>=10;radius-=4)face_ring(dc,31,h/2,radius,RGB(28,28,29),RGB(63,61,62));
     face_ring(dc,31,h/2,7,f->edge,f->edge);
-    static double angle;
-    static ULONGLONG previous_frame;
-    static unsigned generation;
-    AcquireSRWLockShared(&job.progress_lock);
-    ULONGLONG frame=job.progress_frame;unsigned rate=job.progress_rate;
-    ReleaseSRWLockShared(&job.progress_lock);
-    BOOL motion=TRUE;SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION,0,&motion,0);
-    if(motion && thread && rate && generation==job.generation && frame>previous_frame && !job.paused)
-        angle=fmod(angle+3.49*(frame-previous_frame)/rate,6.2831853);
-    generation=job.generation;previous_frame=frame;
-    face_ring(dc,31+(int)(5*cos(angle)),h/2+(int)(5*sin(angle)),1,RGB(29,26,24),RGB(29,26,24));
+    face_ring(dc,31+(int)(5*cos(record_angle)),h/2+(int)(5*sin(record_angle)),1,RGB(29,26,24),RGB(29,26,24));
     face_text(dc,(RECT){58,0,w-14,26},brand_font,face_id==3?RGB(25,31,35):RGB(241,226,201),L"M A N T R A");
     RECT lcd={62,27,w-15,h-5};face_rect(dc,lcd,f->lcd);
     face_text(dc,(RECT){65,29,w-18,52},font,f->ink,display_artist);
@@ -53,4 +49,44 @@ static void paint_face(DRAWITEMSTRUCT *d){
         SetPixelV(dc,lcd.left+3,y,f->edge);SetPixelV(dc,lcd.right-4,y,f->edge);
     }
     RestoreDC(dc,saved);
+}
+
+static void tick_record(void){
+    if(!front_plate || !thread || IsIconic(win))return;
+
+    static ULONGLONG previous_frame;
+    static unsigned generation;
+    AcquireSRWLockShared(&job.progress_lock);
+    ULONGLONG frame=job.progress_frame;unsigned rate=job.progress_rate;
+    ReleaseSRWLockShared(&job.progress_lock);
+    BOOL motion=TRUE;SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION,0,&motion,0);
+    if(motion && thread && rate && generation==job.generation && frame>previous_frame && !job.paused){
+        record_angle=fmod(record_angle+3.49*(frame-previous_frame)/rate,6.2831853);
+        RECT r;GetClientRect(front_plate,&r);
+        RECT disc={6,r.bottom/2-25,57,r.bottom/2+26};
+        InvalidateRect(front_plate,&disc,FALSE);
+    }
+    generation=job.generation;previous_frame=frame;
+}
+
+static LRESULT CALLBACK face_window(HWND h,UINT msg,WPARAM wp,LPARAM lp,UINT_PTR id,DWORD_PTR data){
+    if(msg==WM_ERASEBKGND)return TRUE;
+    if(msg==WM_PAINT){
+        PAINTSTRUCT ps;HDC dc=BeginPaint(h,&ps);RECT r;GetClientRect(h,&r);
+        int x=ps.rcPaint.left,y=ps.rcPaint.top,w=ps.rcPaint.right-x,height=ps.rcPaint.bottom-y;
+        if(w>0 && height>0){
+            HDC mem=CreateCompatibleDC(dc);
+            HBITMAP image=mem?CreateCompatibleBitmap(dc,w,height):NULL;
+            if(image){
+                HGDIOBJ old=SelectObject(mem,image);SetViewportOrgEx(mem,-x,-y,NULL);
+                paint_face(mem,r);
+                BitBlt(dc,x,y,w,height,mem,x,y,SRCCOPY);
+                SelectObject(mem,old);DeleteObject(image);
+            }else paint_face(dc,r);
+            if(mem)DeleteDC(mem);
+        }
+        EndPaint(h,&ps);return 0;
+    }
+    if(msg==WM_PRINTCLIENT){RECT r;GetClientRect(h,&r);paint_face((HDC)wp,r);return 0;}
+    return DefSubclassProc(h,msg,wp,lp);
 }

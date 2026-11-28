@@ -6,6 +6,7 @@ static int clamp_panel(int x,int lo,int hi){return x<lo?lo:x>hi?hi:x;}
 static void layout_panels(void) {
     RECT r;GetClientRect(win,&r);
     int width=r.right,extra=r.bottom-625;
+    int reclaimed=99-status_height;
     if(!playlist || width<600)return;
     int a=clamp_panel(split1*width/1000,140,width-320);
     int b=clamp_panel(split2*width/1000,a+145,width-155);
@@ -16,15 +17,15 @@ static void layout_panels(void) {
             MoveWindow(c.h,14,5,width-28,108,TRUE);
 
         }else if(c.h==signal){
-            MoveWindow(c.h,22,116,width-44,99,TRUE);
+            MoveWindow(c.h,22,116,width-44,max(1,status_height),TRUE);
         }else if(c.y==105){
-            MoveWindow(c.h,c.x,220,c.width,c.height,TRUE);
+            MoveWindow(c.h,c.x,220-reclaimed,c.width,c.height,TRUE);
         }else if(c.h==nav_search_box || c.h==albums || c.h==tracks || c.h==playlist || c.y==157){
             int start=c.x==20?20:c.x==355?a+5:b+5;
             int end=c.x==20?a-5:c.x==355?b-5:width-20;
             if(floats[LIBRARY_PANEL]){start=20;end=width-20;}
             if(floats[QUEUE_PANEL] && c.x==355)end=width-20;
-            MoveWindow(c.h,start,c.y+107,end-start,c.height+((c.h==albums || c.h==tracks || c.h==playlist)?extra:0),TRUE);
+            MoveWindow(c.h,start,c.y+107-reclaimed,end-start,c.height+((c.h==albums || c.h==tracks || c.h==playlist)?extra+reclaimed:0),TRUE);
         }else if(c.y>=328){
             int w=c.width,x=c.x;
             if(c.y==399 && c.h!=retry_button){

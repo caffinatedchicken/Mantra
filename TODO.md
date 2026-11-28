@@ -1,5 +1,7 @@
 # Engineering queue
 
+0.32 listening-PC check: watch the title through playback, pause and a track change. Toggle Audio → Show Signal Path, restart, and check the outline on the main and detached windows.
+
 0.31 Windows check: open a local file through Files, play remote FLAC and MP3, check artist/album/title during track changes, and verify per-device conversion settings after restart.
 
 0.30 listening-PC check: choose the DragonFly and live tuning through Audio, hover transport icons and roll a server album from the front panel.

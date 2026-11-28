@@ -2,7 +2,7 @@
 
 ![MANTRA copper knot and record grooves](assets/mantra-logo.png)
 
-**Windows 11 x64 portable preview** · [Download MANTRA 0.31](https://github.com/caffinatedchicken/Mantra/raw/refs/heads/main/downloads/MANTRA-0.31-Windows-x64.zip)
+**Windows 11 x64 portable preview** · [Download MANTRA 0.32](https://github.com/caffinatedchicken/Mantra/raw/refs/heads/main/downloads/MANTRA-0.32-Windows-x64.zip)
 
 Extract the ZIP, run MANTRA.exe and select a FLAC file. Each release includes the corresponding source and license. These are unsigned development previews.
 
@@ -10,6 +10,7 @@ For Ampache, choose **Sources → Ampache (HTTPS)**. Enter the server base URL (
 
 | Version | Change |
 |---|---|
+| [0.32](https://github.com/caffinatedchicken/Mantra/raw/refs/heads/main/downloads/MANTRA-0.32-Windows-x64.zip) | Optional Signal Path and a smaller repaint area for the spinning record |
 | [0.31](https://github.com/caffinatedchicken/Mantra/raw/refs/heads/main/downloads/MANTRA-0.31-Windows-x64.zip) | Artist, album, title and Signal Path; File and Audio menu cleanup |
 | [0.30](https://github.com/caffinatedchicken/Mantra/raw/refs/heads/main/downloads/MANTRA-0.30-Windows-x64.zip) | Symbol transport buttons, Audio menu and compact server track numbers |
 | [0.29](https://github.com/caffinatedchicken/Mantra/raw/refs/heads/main/downloads/MANTRA-0.29-Windows-x64.zip) | Four native player front panels with a playback-driven vinyl indicator |

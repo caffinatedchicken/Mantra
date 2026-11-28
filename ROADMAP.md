@@ -1,5 +1,7 @@
 # Development roadmap
 
+0.32 focuses on visual stability during playback and optional playback details.
+
 0.31 reorganizes local file opening and output-rate preferences into menus and adds a stacked now-playing display.
 
 0.30 refines the front panel controls and moves device and tuning choices into Audio.
