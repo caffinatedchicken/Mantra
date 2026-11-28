@@ -1,4 +1,6 @@
-MANTRA · Første Windows-test · 0.36
+MANTRA · Første Windows-test · 0.37
+
+Ved streaming viser Link og TLS forbindelsen. Cache betyder, at nummeret læses fra cache. Med bibliotek og playlist i egne vinduer kan du trække afspilleren lav for kompaktvisning.
 
 Åbn Windows → Lyrics under afspilning for at slå sangteksten op på LRCLIB. Luk vinduet for at stoppe opslag.
 

@@ -52,6 +52,24 @@ int nav_paths(const wstring &key,const string &id,std::vector<wstring> &paths){
     paths=q->songs;return 1;
 }
 #include "stream_window.h"
+#include "stream_lights.h"
+static std::atomic<int> playback_link{LINK_IDLE};
+extern "C" int stream_light_state(){return playback_link.load();}
+extern "C" void clear_stream_lights(){playback_link=LINK_IDLE;}
+static bool open_audio_request(Query &q,Request &r){
+    playback_link=LINK_OPENING;
+    if(!open_request(q,r)){
+        playback_link=!_wcsnicmp(q.url.c_str(),L"http://",7)?LINK_HTTP_BLOCKED:
+            r.tls_error?LINK_TLS_ERROR:LINK_FAILED;
+        return false;
+    }
+    PCCERT_CONTEXT cert=nullptr;
+    DWORD size=sizeof(cert);
+    bool has_cert=WinHttpQueryOption(r.req.h,WINHTTP_OPTION_SERVER_CERT_CONTEXT,&cert,&size) && cert;
+    playback_link=has_cert?LINK_HTTPS:LINK_UNKNOWN_TLS;
+    if(cert)CertFreeCertificateContext(cert);
+    return true;
+}
 #include "cache_read.inc"
 struct Stream{
     CachedInput cached;
@@ -62,13 +80,14 @@ struct Stream{
     bool restart(){
         if(WaitForSingleObject(stop,0)==WAIT_OBJECT_0)return false;
         auto next=std::make_unique<Request>();
-        if(!open_request(query,*next))return false;
+        if(!open_audio_request(query,*next))return false;
         request=std::move(next);return true;
     }
     size_t receive(unsigned char *dst,size_t size){
         DWORD got=0;
-        if(WaitForSingleObject(stop,0)==WAIT_OBJECT_0 ||
-           !WinHttpReadData(request->req.h,dst,(DWORD)size,&got))return 0;
+        if(WaitForSingleObject(stop,0)==WAIT_OBJECT_0)return 0;
+        if(!WinHttpReadData(request->req.h,dst,(DWORD)size,&got)){playback_link=LINK_FAILED;return 0;}
+        if(size && !got)playback_link=LINK_DONE;
         return got;
     }
 };
@@ -88,7 +107,8 @@ extern "C" void *nav_stream(const wchar_t *path,HANDLE stop){
     NavRef ref;if(!nav_ref(path,ref))return nullptr;
     auto s=std::make_unique<Stream>();s->stop=stop;s->query.key=ref.key;s->query.song_id=ref.id;
     unsigned char signature[4];
-    buffered=-1;if(!load_login(s->query))return nullptr;
+    playback_link=LINK_OPENING;buffered=-1;
+    if(!load_login(s->query)){playback_link=LINK_FAILED;return nullptr;}
     bool cached=prepare_cache(s->query,stop,s->cached,s->request,mp3_path(path));
     if(!cached)buffered=-1;
     if(WaitForSingleObject(stop,0)==WAIT_OBJECT_0 || (!cached && !s->request && !s->restart()) || nav_read(s.get(),signature,4)!=4 ||
@@ -96,7 +116,8 @@ extern "C" void *nav_stream(const wchar_t *path,HANDLE stop){
     return s.release();
 }
 extern "C" size_t nav_pos(void *p){auto &s=*(Stream*)p;return s.cached.active()?s.cached.pos:s.window.pos;}
-extern "C" void nav_close(void *p){delete (Stream*)p;buffered=-1;}
+extern "C" void nav_close(void *p){delete (Stream*)p;buffered=-1;
+    int state=playback_link.load();if(state==LINK_HTTPS || state==LINK_UNKNOWN_TLS)playback_link=LINK_DONE;}
 
 #include "roulette.h"
 extern "C" int nav_roulette_catalog(Roulette *r){

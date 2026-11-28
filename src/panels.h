@@ -8,6 +8,8 @@ static void layout_panels(void) {
     RECT r;GetClientRect(win,&r);
     int width=r.right,extra=r.bottom-625;
     int visible_status=readout_height(floats[0] && floats[1],detail_status,status_height,r.bottom-30);
+    int face_height=floats[0] && floats[1] && r.bottom<270?46:108;
+    if(face_height==46)visible_status=detail_status?0:min(status_height,r.bottom-190);
     int reclaimed=99-visible_status;
     if(!playlist || width<600)return;
     if(signal)ShowWindow(signal,visible_status?SW_SHOWNA:SW_HIDE);
@@ -17,10 +19,10 @@ static void layout_panels(void) {
         Anchor c=anchors[i];
         if(GetParent(c.h)!=win)continue;
         if(c.h==front_plate){
-            MoveWindow(c.h,14,35,width-28,108,TRUE);
+            MoveWindow(c.h,14,35,width-28,face_height,TRUE);
 
         }else if(c.h==signal){
-            MoveWindow(c.h,22,146,width-44,max(1,visible_status),TRUE);
+            MoveWindow(c.h,22,38+face_height,width-44,max(1,visible_status),TRUE);
         }else if(c.y==105){
             MoveWindow(c.h,c.x,250-reclaimed,c.width,c.height,TRUE);
         }else if(c.h==nav_search_box || c.h==albums || c.h==tracks || c.h==playlist || c.y==157){

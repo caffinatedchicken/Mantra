@@ -19,11 +19,13 @@
 #include "play_order.h"
 #include "track_action.h"
 
-#define MANTRA_BUILD L"0.36"
+#define MANTRA_BUILD L"0.37"
 enum { ID_OPEN_FLAC=100, ALBUM_ADD, PLAY, PAUSE, STOP, DEVICE, ALBUMS, TRACKS, REFRESH, RETRY96, ALWAYS96, REMOVE_ROOT, PLAYLIST, CLEAR_LIST, PREVIOUS, NEXT, SHUFFLE, REPEAT, TUNING, ROULETTE, FLOAT_LIBRARY, FLOAT_QUEUE, SAVE_NAMED, ADD_NAMED, NAVIDROME, NAV_SEARCH, VISUALIZER, CACHE_SETTINGS, AMPACHE, ARRANGE_WINDOWS, TUNE440,TUNE432,SHOW_SIGNAL_PATH,PLAYER_MENU,ABOUT_MANTRA,LYRICS };
 static BOOL show_path,detail_status;
 static int status_height;
 enum { MENU_FIRST=600, MENU_LIMIT=620 };
+extern int stream_light_state(void);
+extern void clear_stream_lights(void);
 static HWND front_plate,volume_bar,volume_label;
 static HMENU player_menu;
 static BOOL heading_menu_open;
@@ -95,6 +97,7 @@ static void stop_worker(void) {
         SetEvent(job.stop);WaitForSingleObject(thread,INFINITE);
         CloseHandle(thread);CloseHandle(job.stop);thread=NULL;
     }
+    clear_stream_lights();
     ++job.generation;
     dragging=FALSE;
     if(GetCapture()==seek_bar)ReleaseCapture();
@@ -727,7 +730,7 @@ static LRESULT CALLBACK wnd(HWND h,UINT msg,WPARAM wp,LPARAM lp){
     }
     switch(msg){
     case WM_GETMINMAXINFO:{
-        RECT min={0,0,860,floats[0] && floats[1]?281:605};AdjustWindowRect(&min,WS_OVERLAPPEDWINDOW,FALSE);
+        RECT min={0,0,860,floats[0] && floats[1]?210:605};AdjustWindowRect(&min,WS_OVERLAPPEDWINDOW,FALSE);
         ((MINMAXINFO*)lp)->ptMinTrackSize=(POINT){min.right-min.left,min.bottom-min.top};return 0;
     }
     case WM_WINDOWPOSCHANGED:if(win==h)move_attached(MAIN_PANEL);break;
@@ -772,7 +775,7 @@ static LRESULT CALLBACK wnd(HWND h,UINT msg,WPARAM wp,LPARAM lp){
         int result=finish_drop(append_path);
         if(result>0)save_playlist();
         if(result<0){while(SendMessageW(playlist,LB_GETCOUNT,0,0)>before)delete_queue_entry(before);status(L"Album drop failed. Check server login and FLAC availability.");}
-        poll_track_display();refresh_position();refresh_queue_info();tick_record();return 0;
+        poll_track_display();refresh_position();refresh_queue_info();tick_lights();tick_record();return 0;
     }
     case WM_HSCROLL:
         if((HWND)lp==volume_bar){update_volume();return 0;}

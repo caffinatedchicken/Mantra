@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.37 · Stream lights and compact listening
+
+Two labeled lights beside the title reflect the audio request and its TLS status. Cached tracks have neutral lights. With both panels detached, drag the player below 270 client pixels tall for a single-line track display.
+
 ## 0.36 · Menu movement
 
 The player repaints the menu strip after a move or resize, including during a drag with Signal Path visible. Each menu heading restores its drawing context after painting.

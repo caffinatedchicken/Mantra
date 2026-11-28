@@ -64,17 +64,17 @@ static bool prepare_cache(Query &q,HANDLE stop,CachedInput &in,std::unique_ptr<R
         std::lock_guard<std::mutex> g(cache_guard);o=options;generation=epoch;
         if(o.ram){
             auto it=memory_tracks.find(id);if(it!=memory_tracks.end()){
-                in.ram=it->second.second;in.length=in.ram->size();buffered=100;return true;
+                in.ram=it->second.second;in.length=in.ram->size();buffered=100;playback_link=LINK_CACHE;return true;
             }
         }else{
             disk->dir=cache_dir(o);disk->lock=std::make_unique<DiskLock>(disk->dir);
             if(!*disk->lock)return false;
             filling_disk=disk->dir;
             std::error_code ec;
-            for(auto &e:disk_rows(disk->dir,ec))if(e.id==id && in.open(filename(disk->dir,e))){buffered=100;return true;}
+            for(auto &e:disk_rows(disk->dir,ec))if(e.id==id && in.open(filename(disk->dir,e))){buffered=100;playback_link=LINK_CACHE;return true;}
         }
     }
-    request=std::make_unique<Request>();if(!open_request(q,*request)){request.reset();return false;}
+    request=std::make_unique<Request>();if(!open_audio_request(q,*request)){request.reset();return false;}
     wchar_t len[32]={};DWORD cb=sizeof(len);
     if(!WinHttpQueryHeaders(request->req.h,WINHTTP_QUERY_CONTENT_LENGTH,nullptr,len,&cb,nullptr))return false;
     wchar_t *end;uint64_t size=wcstoull(len,&end,10);
@@ -118,6 +118,7 @@ static bool prepare_cache(Query &q,HANDLE stop,CachedInput &in,std::unique_ptr<R
                 buffered=(int)(100*total/size);
             }
             if(total==size){
+                playback_link=LINK_CACHE;
                 std::lock_guard<std::mutex> g(cache_guard);
                 if(generation==epoch){
                     if(bytes){
@@ -129,7 +130,7 @@ static bool prepare_cache(Query &q,HANDLE stop,CachedInput &in,std::unique_ptr<R
                             disk->partial.clear();
                     }
                 }
-            }else buffered=-1;
+            }else{buffered=-1;if(!in.stopped())playback_link=LINK_FAILED;}
             in.progress.publish(total,true);
         });
     }catch(const std::system_error&){

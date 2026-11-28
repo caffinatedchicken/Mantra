@@ -1,5 +1,7 @@
 # Development roadmap
 
+0.37 adds per-stream transport feedback and a shallower listening layout for detached panels.
+
 0.35 introduces optional lyrics lookup in a separate listening window.
 
 0.34 adds a classic in-player menu strip and live volume.

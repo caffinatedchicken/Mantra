@@ -134,7 +134,7 @@ static bool parse(Query &q,const std::vector<BYTE> &bytes){
     }
     stream->Release();return hr==S_FALSE && root && list;
 }
-struct Request{Internet session,conn,req;};
+struct Request{Internet session,conn,req;bool tls_error=false;};
 static bool open_request(Query &q,Request &r){
     URL_COMPONENTS u{};u.dwStructSize=sizeof(u);u.dwHostNameLength=u.dwUrlPathLength=u.dwExtraInfoLength=u.dwUserNameLength=u.dwPasswordLength=(DWORD)-1;
     if(!WinHttpCrackUrl(q.url.c_str(),0,0,&u) || u.nScheme!=INTERNET_SCHEME_HTTPS || !u.dwHostNameLength || u.dwExtraInfoLength || u.dwUserNameLength || u.dwPasswordLength){
@@ -159,7 +159,9 @@ static bool open_request(Query &q,Request &r){
     DWORD redirects=WINHTTP_OPTION_REDIRECT_POLICY_NEVER;
     if(!r.req.h || !WinHttpSetOption(r.req.h,WINHTTP_OPTION_REDIRECT_POLICY,&redirects,sizeof(redirects)))return false;
     q.status=L"Connection failed. Check the HTTPS address and certificate.";
-    if(!WinHttpSendRequest(r.req.h,L"Content-Type: application/x-www-form-urlencoded\r\n",(DWORD)-1,body.data(),body.size(),body.size(),0) || !WinHttpReceiveResponse(r.req.h,nullptr))return false;
+    if(!WinHttpSendRequest(r.req.h,L"Content-Type: application/x-www-form-urlencoded\r\n",(DWORD)-1,body.data(),body.size(),body.size(),0) || !WinHttpReceiveResponse(r.req.h,nullptr)){
+        r.tls_error=GetLastError()==ERROR_WINHTTP_SECURE_FAILURE;return false;
+    }
     DWORD code=0,size=sizeof(code);
     if(!WinHttpQueryHeaders(r.req.h,WINHTTP_QUERY_STATUS_CODE|WINHTTP_QUERY_FLAG_NUMBER,nullptr,&code,&size,nullptr) || code!=200){
         q.status=L"Server returned HTTP "+std::to_wstring(code)+L". Check the server base URL.";return false;

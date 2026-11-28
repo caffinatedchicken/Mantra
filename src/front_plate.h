@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include <math.h>
+#include "stream_lights.h"
 typedef struct {const wchar_t *name;COLORREF metal,edge,lcd,ink;SkinPalette palette;} Face;
 static const Face faces[]={
     {L"Analog Ritual",RGB(42,39,36),RGB(194,141,96),RGB(37,52,41),RGB(227,230,195),{215,96,28}},
@@ -40,17 +41,41 @@ static void paint_face(HDC dc,RECT r){
     for(int radius=18;radius>=10;radius-=4)face_ring(dc,31,h/2,radius,RGB(28,28,29),RGB(63,61,62));
     face_ring(dc,31,h/2,7,f->edge,f->edge);
     face_ring(dc,31+(int)(5*cos(record_angle)),h/2+(int)(5*sin(record_angle)),1,RGB(29,26,24),RGB(29,26,24));
-    face_text(dc,(RECT){58,0,w-58,26},brand_font,face_id==3?RGB(25,31,35):RGB(241,226,201),L"M A N T R A");
-    RECT lcd={62,27,w-15,h-5};face_rect(dc,lcd,f->lcd);
-    face_text(dc,(RECT){65,29,w-65,52},font,f->ink,display_artist);
-    face_text(dc,(RECT){65,53,w-65,75},lcd_font,f->ink,display_album);
-    face_text(dc,(RECT){65,76,w-65,103},brand_font,f->ink,*display_title?display_title:f->name);
-    for(int y=lcd.top+1;face_id==1 && y<lcd.bottom;y+=4){
-        SetPixelV(dc,lcd.left+3,y,f->edge);SetPixelV(dc,lcd.right-4,y,f->edge);
+    BOOL compact=h<70;
+    if(compact){
+        face_text(dc,(RECT){118,0,w-118,h},brand_font,face_id==3?RGB(25,31,35):RGB(241,226,201),*display_title?display_title:f->name);
+    }else{
+        face_text(dc,(RECT){58,0,w-58,26},brand_font,face_id==3?RGB(25,31,35):RGB(241,226,201),L"M A N T R A");
+        RECT lcd={62,27,w-15,h-5};face_rect(dc,lcd,f->lcd);
+        face_text(dc,(RECT){65,29,w-65,52},font,f->ink,display_artist);
+        face_text(dc,(RECT){65,53,w-65,75},lcd_font,f->ink,display_album);
+        face_text(dc,(RECT){65,76,w-65,103},brand_font,f->ink,*display_title?display_title:f->name);
+        for(int y=lcd.top+1;face_id==1 && y<lcd.bottom;y+=4){
+            SetPixelV(dc,lcd.left+3,y,f->edge);SetPixelV(dc,lcd.right-4,y,f->edge);
+        }
+    }
+    int state=stream_light_state();
+    if(state!=LINK_IDLE){
+        Lamps lamps=stream_lamps(state);
+        COLORREF colors[]={RGB(90,92,88),RGB(110,203,132),RGB(221,93,83),RGB(212,168,96)};
+        int y=compact?h/2:13;
+        for(int i=0;i<2;i++){
+            int x=w-118+i*58;
+            face_ring(dc,x,y,4,colors[i?lamps.second:lamps.first],RGB(56,54,49));
+            face_text(dc,(RECT){x+5,y-12,x+54,y+12},lcd_font,face_id==3?RGB(25,31,35):f->ink,i?lamps.tls:lamps.link);
+        }
     }
     RestoreDC(dc,saved);
 }
 
+static void tick_lights(void){
+    static int previous=LINK_IDLE;
+    int state=stream_light_state();
+    if(state==previous || !front_plate)return;
+    previous=state;
+    RECT r;GetClientRect(front_plate,&r);r.left=r.right-124;
+    InvalidateRect(front_plate,&r,FALSE);
+}
 static void tick_record(void){
     if(!front_plate || !thread || IsIconic(win))return;
 
