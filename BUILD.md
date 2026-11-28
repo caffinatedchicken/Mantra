@@ -1,5 +1,7 @@
 # Build and verification
 
+0.27 palette test: cc tests/skin_palette.c -lm -o /tmp/mantra-colors && /tmp/mantra-colors. It checks 360 hue values, all eight lock combinations and the generated text-background contrast ratios. Interactive Windows behavior still requires listening-PC testing.
+
 Preview 0.26 adds two generated MP3 cases to python3 tests/test_pcm.py (320 kbps stereo and 128 kbps mono). They exercise the render queue and compare decoded length and samples against FFmpeg. An actual Ampache stream and device output still require a Windows listening test.
 
 0.25 check: compile and run tests/nav_catalog.cpp with C++17 for Ampache round-trip, older Navidrome catalogs and malformed input. tests/nav_stream.cpp takes one FLAC fixture and checks decoded PCM and seeking with a simulated stream. Live Ampache authentication and WASAPI output require a Windows test.

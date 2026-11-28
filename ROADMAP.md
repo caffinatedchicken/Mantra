@@ -1,5 +1,7 @@
 # Development roadmap
 
+0.27 introduces palette-only skins in the existing desktop layout. Choice of startup and album triggers, locks, cover colors and palette sharing are available for Windows testing. Textures, new control shapes and spinning artwork from the Analog Ritual concept remain planned.
+
 0.26 adds experimental MP3 playback for remote libraries while hi-res FLAC remains the primary listening path. Analog Ritual is a skin concept for the later layout/skins milestone.
 
 ### Current listening preview · 0.25

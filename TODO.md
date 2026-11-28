@@ -1,5 +1,7 @@
 # Engineering queue
 
+0.27 Windows checks: manual reroll and locks during playback, relaunch with startup randomization, two songs on one album then a different album, missing and remote artwork, float/redock and export/import.
+
 0.26 live check: open one existing Ampache MP3 album, start a track, inspect Signal Path and listen through the transition. Check a second play from cache. Test a track without duration metadata separately.
 
 **Current hardware check (0.25)** · Keep Navidrome connected, add Ampache, play one known FLAC, compare Signal Path with the file, then restart and confirm that both sources reopen. Confirm server-specific behavior before marking Ampache playback or Roulette qualified. Earlier preview entries below are historical test notes.

@@ -64,7 +64,7 @@ static void draw_queue_entry(DRAWITEMSTRUCT *d){
     RECT r=d->rcItem;HDC dc=d->hDC;int saved=SaveDC(dc);
     BOOL active=d->itemState&ODS_SELECTED;
     HBRUSH brush=GetStockObject(DC_BRUSH);
-    SetDCBrushColor(dc,active?RGB(103,65,48):RGB(47,43,40));FillRect(dc,&r,brush);
+    SetDCBrushColor(dc,active?SKIN_ACTIVE:SKIN_PANEL);FillRect(dc,&r,brush);
     QueueEntry *e=d->itemID==(UINT)-1?NULL:queue_entry((int)d->itemID);
     if(e){
         int x=r.left+4,y=(r.top+r.bottom-16)/2;

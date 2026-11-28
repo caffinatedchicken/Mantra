@@ -280,3 +280,24 @@ static INT_PTR CALLBACK dialog(HWND h,UINT m,WPARAM w,LPARAM parameter){
     return FALSE;
 }
 extern "C" void server_dialog(HWND owner,int ampache){DialogBoxParamW(GetModuleHandleW(nullptr),MAKEINTRESOURCEW(2100),owner,dialog,ampache);}
+
+extern "C" int nav_skin_album(const wchar_t *track,wchar_t *out,size_t capacity){
+    NavRef ref;if(!nav_ref(track,ref))return 0;
+    std::lock_guard<std::mutex> guard(quality_lock);
+    auto it=track_albums.find({ref.key,ref.id});if(it==track_albums.end())return 0;
+    auto key=ref.key+L"/"+wide(it->second);
+    if(key.size()>=capacity)return 0;
+    wcscpy(out,key.c_str());return 1;
+}
+
+extern "C" HBITMAP nav_track_cover(const wchar_t *track){
+    NavRef ref;if(!nav_ref(track,ref))return nullptr;
+    string album;
+    {
+        std::lock_guard<std::mutex> guard(quality_lock);
+        auto it=track_albums.find({ref.key,ref.id});
+        if(it==track_albums.end())return nullptr;
+        album=it->second;
+    }
+    return nav_cover(ref.key.c_str(),album.c_str());
+}

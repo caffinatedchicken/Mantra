@@ -163,5 +163,5 @@ static void init_window_menu(void){
     AppendMenuW(sources,MF_STRING,AMPACHE,L"Ampache (HTTPS)…");
     AppendMenuW(sources,MF_STRING,CACHE_SETTINGS,L"Audio cache…");
     AppendMenuW(bar,MF_POPUP,(UINT_PTR)sources,L"&Sources");
-    AppendMenuW(bar,MF_POPUP,(UINT_PTR)window_menu,L"&Windows");SetMenu(win,bar);
+    AppendMenuW(bar,MF_POPUP,(UINT_PTR)window_menu,L"&Windows");attach_skin_menu(bar);SetMenu(win,bar);
 }

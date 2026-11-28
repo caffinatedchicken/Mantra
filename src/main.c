@@ -11,6 +11,8 @@
 #include <stdlib.h>
 #include <wchar.h>
 #include "audio.h"
+#include <ntsecapi.h>
+#include "skin_palette.h"
 #include "mp3_path.h"
 #include "play_order.h"
 #include "track_action.h"
@@ -51,6 +53,14 @@ static Anchor anchors[64];
 static int anchors_count;
 static HFONT font, heading;
 static HBRUSH dark, panel;
+enum {SKIN_ROLL=900,SKIN_LOCK,SKIN_SAVE=SKIN_LOCK+6,SKIN_RESTORE,SKIN_EXPORT,SKIN_IMPORT,SKIN_ANALOG,SKIN_DEFAULT};
+static SkinPalette skin={360,360,360};
+#define SKIN_BG skin_color(skin.bg,20,37,RGB(27,25,24))
+#define SKIN_PANEL skin_color(skin.display,34,60,RGB(47,43,40))
+#define SKIN_ACTIVE skin_color(skin.display,54,94,RGB(103,65,48))
+#define SKIN_INK RGB(244,225,202)
+static void attach_skin_menu(HMENU);
+
 static HANDLE thread;
 static Playback job;
 static BOOL album_selection;
@@ -569,10 +579,11 @@ static LRESULT CALLBACK queue_keys(HWND h,UINT msg,WPARAM wp,LPARAM lp,UINT_PTR 
     return DefSubclassProc(h,msg,wp,lp);
 }
 #include "saved_tuning.h"
+#include "skin_menu.h"
 static void init_ui(void){
     font=CreateFontW(-16,0,0,0,FW_NORMAL,0,0,0,DEFAULT_CHARSET,0,0,CLEARTYPE_QUALITY,0,L"Segoe UI");
     heading=CreateFontW(-30,0,0,0,FW_SEMIBOLD,0,0,0,DEFAULT_CHARSET,0,0,CLEARTYPE_QUALITY,0,L"Segoe UI");
-    dark=CreateSolidBrush(RGB(27,25,24));panel=CreateSolidBrush(RGB(47,43,40));
+    skin_init();dark=CreateSolidBrush(SKIN_BG);panel=CreateSolidBrush(SKIN_PANEL);
     job.tuning=read_tuning_preference();
     control(L"STATIC",L"Tuning (A4)",0,0,280,26,100,24);
     HWND tuning=control(L"COMBOBOX",L"",CBS_DROPDOWNLIST|WS_TABSTOP,TUNING,383,21,170,135);
@@ -599,7 +610,7 @@ static void init_ui(void){
     SendMessageW(nav_search_box,EM_SETLIMITTEXT,256,0);
     albums=control(WC_TREEVIEWW,L"Music folders",TVS_HASLINES|TVS_HASBUTTONS|TVS_LINESATROOT|TVS_SHOWSELALWAYS|WS_TABSTOP|WS_BORDER,ALBUMS,20,212,320,112);
     SetWindowSubclass(albums,album_mouse,1,0);
-    TreeView_SetBkColor(albums,RGB(47,43,40));TreeView_SetTextColor(albums,RGB(244,225,202));
+    TreeView_SetBkColor(albums,SKIN_PANEL);TreeView_SetTextColor(albums,RGB(244,225,202));
     tracks=control(L"LISTBOX",L"",liststyle,TRACKS,355,184,325,140);
     playlist=control(L"LISTBOX",L"Playlist",(liststyle & ~LBS_SORT)|LBS_OWNERDRAWFIXED|LBS_HASSTRINGS,PLAYLIST,700,184,250,140);
     control(L"BUTTON",L"Clear playlist",WS_TABSTOP,CLEAR_LIST,705,105,125,34);
@@ -677,10 +688,11 @@ static LRESULT CALLBACK wnd(HWND h,UINT msg,WPARAM wp,LPARAM lp){
         break;
     case WM_CAPTURECHANGED:album_drag=FALSE;split_drag=0;break;
     case WM_CANCELMODE:if(GetCapture()==win)ReleaseCapture();break;
+    case WM_APP+27:skin_cover_done((unsigned)wp,(int)lp);return 0;
     case WM_CREATE:win=h;init_ui();return 0;
     case WM_CTLCOLORSTATIC:case WM_CTLCOLORLISTBOX:{
-        HDC dc=(HDC)wp;BOOL box=msg==WM_CTLCOLORLISTBOX;
-        SetTextColor(dc,RGB(244,225,202));SetBkColor(dc,box?RGB(47,43,40):RGB(27,25,24));return (LRESULT)(box?panel:dark);}
+        HDC dc=(HDC)wp;BOOL box=msg==WM_CTLCOLORLISTBOX || (HWND)lp==now;
+        SetTextColor(dc,RGB(244,225,202));SetBkColor(dc,box?SKIN_PANEL:SKIN_BG);return (LRESULT)(box?panel:dark);}
     case WM_ERASEBKGND:{RECT r;GetClientRect(h,&r);FillRect((HDC)wp,&r,dark);return 1;}
     case WM_TIMER:{
         if(wp==3){wchar_t query[257];KillTimer(win,3);GetWindowTextW(nav_search_box,query,257);nav_search(query);return 0;}
@@ -707,7 +719,7 @@ static LRESULT CALLBACK wnd(HWND h,UINT msg,WPARAM wp,LPARAM lp){
         if(d->CtlType!=ODT_BUTTON)break;
         BOOL accent=d->CtlID==PLAY || (d->CtlID==SHUFFLE && shuffle_on) || (d->CtlID==REPEAT && repeat_mode!=REPEAT_OFF);
         HDC dc=d->hDC;RECT r=d->rcItem;
-        SetDCBrushColor(dc,(d->itemState&ODS_SELECTED)?RGB(116,76,57):accent?RGB(167,99,64):RGB(64,55,50));
+        SetDCBrushColor(dc,(d->itemState&ODS_SELECTED)?skin_color(skin.button,56,95,RGB(116,76,57)):accent?skin_color(skin.button,62,104,RGB(151,87,58)):skin_color(skin.button,42,72,RGB(64,55,50)));
         FillRect(dc,&r,(HBRUSH)GetStockObject(DC_BRUSH));
         SetBkMode(dc,TRANSPARENT);SetTextColor(dc,RGB(255,242,224));
         wchar_t label[32];GetWindowTextW(d->hwndItem,label,32);
@@ -754,6 +766,7 @@ static LRESULT CALLBACK wnd(HWND h,UINT msg,WPARAM wp,LPARAM lp){
         break;
     }
     case WM_COMMAND:
+        if(LOWORD(wp)>=SKIN_ROLL && LOWORD(wp)<=SKIN_DEFAULT){skin_command(LOWORD(wp));return 0;}
         switch(LOWORD(wp)){
         case ID_OPEN_FLAC:open_file();break;
         case ALBUM_ADD:add_album();break;
@@ -821,13 +834,13 @@ static LRESULT CALLBACK wnd(HWND h,UINT msg,WPARAM wp,LPARAM lp){
             shown_track=(unsigned)lp;
             if(dragging){dragging=FALSE;ReleaseCapture();}
             select_playing_row(shown_track,FALSE);
-            wcscpy(playing_path,job.following[shown_track]);SetWindowTextW(now,playing_path);
+            wcscpy(playing_path,job.following[shown_track]);SetWindowTextW(now,playing_path);skin_playing(playing_path);
         }
         return 0;
     case WM_TRACK_ENDED:
         if(wp==job.generation)move_track(1,TRUE);
         return 0;
-    case WM_AUDIO:{Notice *n=(Notice*)lp;if(n->generation==job.generation)status(n->text);free(n);return 0;}
+    case WM_AUDIO:{Notice *n=(Notice*)lp;if(n->generation==job.generation){status(n->text);if(wcsstr(n->text,L"Driver accepted:"))skin_playing(playing_path);}free(n);return 0;}
     case WM_CLOSE:save_layout();for(int g=0;g<PANEL_COUNT;g++)if(floats[g])toggle_float(g);DestroyWindow(h);return 0;
     case WM_DESTROY:if(roulette_window)DestroyWindow(roulette_window);halt();free_playlist();PostQuitMessage(0);return 0;
     }
@@ -843,7 +856,7 @@ int WINAPI wWinMain(HINSTANCE instance,HINSTANCE previous,LPWSTR cmd,int show){
     c.hCursor=LoadCursorW(NULL,IDC_ARROW);c.hIcon=LoadIconW(instance,MAKEINTRESOURCEW(1));RegisterClassW(&c);
     DWORD style=WS_OVERLAPPEDWINDOW;
     RECT r={0,0,1000,660};AdjustWindowRect(&r,style,FALSE);
-    HWND h=CreateWindowW(c.lpszClassName,L"MANTRA   /   Local listening preview 0.26",style,CW_USEDEFAULT,CW_USEDEFAULT,r.right-r.left,r.bottom-r.top,NULL,NULL,instance,NULL);
+    HWND h=CreateWindowW(c.lpszClassName,L"MANTRA   /   Local listening preview 0.27",style,CW_USEDEFAULT,CW_USEDEFAULT,r.right-r.left,r.bottom-r.top,NULL,NULL,instance,NULL);
     if(!h){CoUninitialize();return 1;} ShowWindow(h,show);restore_layout();
     MSG m;while(GetMessageW(&m,NULL,0,0)>0){if(!(roulette_window && IsDialogMessageW(roulette_window,&m)) && !(floats[0] && IsDialogMessageW(floats[0],&m)) && !(floats[1] && IsDialogMessageW(floats[1],&m)) && !IsDialogMessageW(h,&m)){TranslateMessage(&m);DispatchMessageW(&m);}}
     CoUninitialize();return 0;

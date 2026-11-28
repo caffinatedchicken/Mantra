@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.27 · Skin Roulette
+
+Roll coordinated colors, lock the background, display or transport buttons, and optionally reroll at startup or when playback changes albums. Use album cover colors samples artwork in the background. One saved favorite can be recalled locally; export additional palettes as .mantraskin files and import them on another PC. Includes an Analog Ritual color preset.
+
 ## 0.26 · MP3 for server albums
 
 Remote MP3 tracks appear alongside FLAC tracks. The player requests the original stream, buffers eligible files and decodes MP3 to 16-bit PCM for the exclusive output engine. Signal Path labels the lossy source. Local browsing remains FLAC-focused.
