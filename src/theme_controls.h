@@ -20,6 +20,7 @@ static BOOL CALLBACK theme_child(HWND child,LPARAM unused){
     return TRUE;
 }
 static LRESULT CALLBACK dialog_colors(HWND h,UINT m,WPARAM w,LPARAM l,UINT_PTR id,DWORD_PTR data){
+    if(m==WM_NCDESTROY)RemovePropW(h,L"MantraThemedDialog");
     if(m==WM_CTLCOLORDLG)return (LRESULT)dark;
     if(m==WM_CTLCOLORSTATIC || m==WM_CTLCOLORLISTBOX || m==WM_CTLCOLOREDIT || m==WM_CTLCOLORBTN){
         BOOL field=m==WM_CTLCOLORLISTBOX || m==WM_CTLCOLOREDIT;
@@ -29,12 +30,11 @@ static LRESULT CALLBACK dialog_colors(HWND h,UINT m,WPARAM w,LPARAM l,UINT_PTR i
     return DefSubclassProc(h,m,w,l);
 }
 void theme_dialog(HWND h){
-    SetWindowSubclass(h,dialog_colors,1,0);
+    if(SetWindowSubclass(h,dialog_colors,1,0))SetPropW(h,L"MantraThemedDialog",(HANDLE)1);
     EnumChildWindows(h,theme_child,0);
 }
 static BOOL CALLBACK refresh_theme(HWND h,LPARAM unused){
-    DWORD_PTR data;
-    if(h==win || h==floats[0] || h==floats[1] || GetWindowSubclass(h,dialog_colors,1,&data)){
+    if(h==win || h==floats[0] || h==floats[1] || GetPropW(h,L"MantraThemedDialog")){
         EnumChildWindows(h,theme_child,0);
         RedrawWindow(h,NULL,NULL,RDW_INVALIDATE|RDW_ERASE|RDW_ALLCHILDREN);
     }

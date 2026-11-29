@@ -1,4 +1,4 @@
-MANTRA · Første Windows-test · 0.41
+MANTRA · Første Windows-test · 0.41.1
 
 Vælg Skin Roulette → Text font, color and effects… for at ændre teksten. Use skin text defaults gendanner skinnets tekst.
 

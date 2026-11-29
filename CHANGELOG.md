@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.41.1
+
+Fix the startup error reporting a missing GetWindowSubclass entry point. The skin refresh now finds companion dialogs by a window property.
+
 ## 0.41 · Titles and appearance
 
 Rabbit Hole shows the album first and reserves room for its quality. Track captions hide the final audio extension. Skin Roulette offers persistent text settings for the player and companion windows.
