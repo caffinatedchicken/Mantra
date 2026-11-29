@@ -1,0 +1,20 @@
+name: Packaged Windows launch
+on:
+  pull_request:
+    paths:
+      - 'downloads/*.zip'
+      - '.github/workflows/windows-launch.yml'
+      - 'tools/test-package-launch.ps1'
+permissions:
+  contents: read
+jobs:
+  launch:
+    runs-on: windows-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+      - name: Start the packaged player and close its main window
+        shell: pwsh
+        run: |
+          $version = [regex]::Match((Get-Content src/main.c -Raw), '#define MANTRA_BUILD L"([\d.]+)"').Groups[1].Value
+          ./tools/test-package-launch.ps1 "downloads/MANTRA-$version-Windows-x64.zip" $version
