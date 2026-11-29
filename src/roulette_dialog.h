@@ -95,7 +95,7 @@ static void resolve_remote(HWND d){
 }
 static INT_PTR CALLBACK roulette_dialog(HWND d,UINT msg,WPARAM wp,LPARAM lp){
     switch(msg){
-    case WM_INITDIALOG:{
+    case WM_INITDIALOG:{theme_dialog(d);
         roulette_window=d;catalog=roulette_create();picked=-1;
         BOOL ok=catalog && nav_roulette_catalog(catalog);
         for(HTREEITEM p=TreeView_GetRoot(albums);ok && p;p=TreeView_GetNextSibling(albums,p))

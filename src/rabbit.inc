@@ -163,17 +163,20 @@ static void read_quality(std::shared_ptr<EditionQuality> result,wstring key,stri
     if(SUCCEEDED(com))CoUninitialize();
     result->done=true;
 }
-static wstring edition_label(int i){
-    auto it=qualities.find(i);
+static wstring edition_title(int i){
     auto title=wide(roulette_title(library->r,i));
     auto split=title.find(L" — ");
     if(split!=wstring::npos)title.erase(0,split+3);
-    return (it==qualities.end()?L"…":it->second)+wstring(L"   ·   ")+title;
+    return title;
+}
+static wstring edition_quality(int i){
+    auto it=qualities.find(i);return it==qualities.end()?L"…":it->second;
 }
 static void paint_edition(DRAWITEMSTRUCT &item){
     RECT row=item.rcItem;
     bool selected=item.itemState&ODS_SELECTED;
-    FillRect(item.hDC,&row,GetSysColorBrush(selected?COLOR_HIGHLIGHT:COLOR_WINDOW));
+    SetDCBrushColor(item.hDC,theme_surface());
+    FillRect(item.hDC,&row,selected?GetSysColorBrush(COLOR_HIGHLIGHT):(HBRUSH)GetStockObject(DC_BRUSH));
     if(item.itemID==(UINT)-1 || !library || library->done!=1)return;
     int i=(int)item.itemData;
     if(i<0 || i>=roulette_count(library->r))return;
@@ -187,14 +190,18 @@ static void paint_edition(DRAWITEMSTRUCT &item){
         FrameRect(item.hDC,&disk,GetSysColorBrush(selected?COLOR_HIGHLIGHTTEXT:COLOR_WINDOWTEXT));
     }
     row.left+=size+7;
-    SetBkMode(item.hDC,TRANSPARENT);SetTextColor(item.hDC,GetSysColor(selected?COLOR_HIGHLIGHTTEXT:COLOR_WINDOWTEXT));
-    auto label=edition_label(i);
+    SetBkMode(item.hDC,TRANSPARENT);SetTextColor(item.hDC,selected?GetSysColor(COLOR_HIGHLIGHTTEXT):theme_ink());
+    auto label=edition_title(i),quality=edition_quality(i);
+    SIZE width{};GetTextExtentPoint32W(item.hDC,quality.c_str(),(int)quality.size(),&width);
+    RECT badge=row;badge.right-=4;badge.left=std::max(row.left+(row.right-row.left)/3,badge.right-width.cx);
+    DrawTextW(item.hDC,quality.c_str(),-1,&badge,DT_SINGLELINE|DT_VCENTER|DT_END_ELLIPSIS|DT_NOPREFIX);
+    row.right=badge.left-6;
     DrawTextW(item.hDC,label.c_str(),-1,&row,DT_SINGLELINE|DT_VCENTER|DT_NOPREFIX|DT_END_ELLIPSIS);
     if(item.itemState&ODS_FOCUS)DrawFocusRect(item.hDC,&item.rcItem);
     RestoreDC(item.hDC,saved);
 }
 static void append_edition(int i,int at){
-    auto label=edition_label(i)+L"   ·   "+roulette_path(library->r,i);
+    auto label=edition_title(i)+L"   ·   "+edition_quality(i)+L"   ·   "+roulette_path(library->r,i);
     auto row=SendDlgItemMessageW(dialog,Albums,LB_INSERTSTRING,at,(LPARAM)label.c_str());
     if(row>=0)SendDlgItemMessageW(dialog,Albums,LB_SETITEMDATA,row,i);
 }
@@ -265,6 +272,7 @@ static INT_PTR CALLBACK proc(HWND h,UINT msg,WPARAM w,LPARAM l){
         break;
     case WM_DRAWITEM:if(w==Albums){paint_edition(*(DRAWITEMSTRUCT*)l);return TRUE;}break;
     case WM_INITDIALOG:
+        theme_dialog(h);
         player_artist=l?(const wchar_t*)l:L"";
         CheckDlgButton(h,2612,BST_CHECKED);
         nav_icon=(HICON)LoadImageW(GetModuleHandleW(nullptr),MAKEINTRESOURCEW(2701),IMAGE_ICON,16,16,LR_SHARED);

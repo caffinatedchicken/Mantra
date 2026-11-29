@@ -4,6 +4,7 @@
 #include <shlobj.h>
 #include <string>
 #include "WebView2.h"
+#include "app_theme.h"
 
 static HWND window;
 static HMODULE loader;
@@ -20,8 +21,18 @@ static void resize(){
 static void failure(){
     if(window){MessageBoxW(window,L"Could not open Lyrics. Check the WebView2 Runtime and WebView2Loader.dll.",L"MANTRA",MB_OK);if(window)DestroyWindow(window);}
 }
+static std::wstring css_color(COLORREF c){
+    wchar_t hex[8];swprintf(hex,8,L"#%02x%02x%02x",GetRValue(c),GetGValue(c),GetBValue(c));return hex;
+}
+extern "C" void lyrics_theme(){
+    if(!ready || !browser)return;
+    LOGFONTW type{};theme_type(&type);
+    browser->PostWebMessageAsString((L"theme\n"+css_color(theme_background())+L"\n"+css_color(theme_surface())+L"\n"+css_color(theme_ink())+
+        L"\n"+type.lfFaceName+L"\n"+std::to_wstring(type.lfWeight)+L"\n"+(type.lfItalic?L"italic":L"normal")+
+        L"\n"+(type.lfUnderline?L"underline ":L"")+(type.lfStrikeOut?L"line-through":L"")).c_str());
+}
 static void on_ready(){}
-static void on_message(const wchar_t *s){if(!wcscmp(s,L"ready"))ready=true;}
+static void on_message(const wchar_t *s){if(!wcscmp(s,L"ready")){ready=true;lyrics_theme();}}
 #include "web_panel.h"
 
 static std::wstring field(const wchar_t *s){

@@ -29,7 +29,8 @@ extern "C" bool nav_poll(HWND list,HWND info){
     if(!q->ok || q->songs.empty()){SetWindowTextW(info,q->ok?L"No original FLAC or MP3 tracks in this album.":q->status.c_str());return false;}
     visible=q->songs;
     for(size_t i=0;i<visible.size();i++){
-        wstring label=wcsrchr(visible[i].c_str(),L'\\')+1;
+        wstring label=track_caption(visible[i].c_str());
+        label.resize(caption_length(label.c_str()));
         auto meta=q->qualities[i];
         if(mp3_path(visible[i].c_str()))label+=L"   ·   MP3";
         else if(meta.bits && meta.rate){wchar_t quality[64];swprintf(quality,64,L"   ·   %u-bit / %g kHz",meta.bits,meta.rate/1000.0);label+=quality;}

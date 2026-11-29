@@ -6,6 +6,8 @@
 #include <filesystem>
 #include <map>
 #include "nav_catalog.h"
+#include "app_theme.h"
+#include "track_caption.h"
 #include <winhttp.h>
 #include <wincrypt.h>
 #include <shlwapi.h>
@@ -236,7 +238,7 @@ static wstring input(HWND h,int id){
 }
 static INT_PTR CALLBACK dialog(HWND h,UINT m,WPARAM w,LPARAM parameter){
     auto state=(std::shared_ptr<Query>*)GetWindowLongPtrW(h,DWLP_USER);
-    if(m==WM_INITDIALOG){SetWindowLongPtrW(h,DWLP_USER,(LONG_PTR)new std::shared_ptr<Query>());
+    if(m==WM_INITDIALOG){theme_dialog(h);SetWindowLongPtrW(h,DWLP_USER,(LONG_PTR)new std::shared_ptr<Query>());
         bool ampache=parameter!=0;
         if(ampache){
             SetPropW(h,L"MantraAmpache",(HANDLE)1);

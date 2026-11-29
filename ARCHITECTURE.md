@@ -1,5 +1,7 @@
 # Phase 0 architecture decision
 
+Display labels can omit the final audio extension independently of playback references. Native companion dialogs share the player palette. Lyrics receives appearance updates through its existing WebView message channel. Text preferences belong to the user profile.
+
 The now-playing metadata callback supplies artist changes to the open Rabbit Hole dialog. Native owner-drawn album rows retain full text and edition IDs for selection and keyboard navigation.
 
 Rabbit Hole reuses the local scanner’s FLAC decoder information. Remote quality lookup runs serially on a worker for the currently listed editions, preferring album metadata and reading up to 42 original FLAC header bytes if necessary. Each label describes the first playable track.

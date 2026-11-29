@@ -12,6 +12,7 @@
 #include <stdlib.h>
 #include <wchar.h>
 #include "audio.h"
+#include "app_theme.h"
 #include <ntsecapi.h>
 #include "skin_palette.h"
 #include "mp3_path.h"
@@ -19,7 +20,7 @@
 #include "play_order.h"
 #include "track_action.h"
 
-#define MANTRA_BUILD L"0.40"
+#define MANTRA_BUILD L"0.41"
 enum { ID_OPEN_FLAC=100, ALBUM_ADD, PLAY, PAUSE, STOP, DEVICE, ALBUMS, TRACKS, REFRESH, RETRY96, ALWAYS96, REMOVE_ROOT, PLAYLIST, CLEAR_LIST, PREVIOUS, NEXT, SHUFFLE, REPEAT, TUNING, ROULETTE, FLOAT_LIBRARY, FLOAT_QUEUE, SAVE_NAMED, ADD_NAMED, NAVIDROME, NAV_SEARCH, VISUALIZER, CACHE_SETTINGS, AMPACHE, ARRANGE_WINDOWS, TUNE440,TUNE432,SHOW_SIGNAL_PATH,PLAYER_MENU,ABOUT_MANTRA,LYRICS,RABBIT };
 static BOOL show_path,detail_status;
 static int status_height;
@@ -66,12 +67,14 @@ static Anchor anchors[64];
 static int anchors_count;
 static HFONT font, heading;
 static HBRUSH dark, panel;
-enum {SKIN_ROLL=900,SKIN_LOCK,SKIN_SAVE=SKIN_LOCK+6,SKIN_RESTORE,SKIN_EXPORT,SKIN_IMPORT,SKIN_ANALOG,SKIN_PHOSPHOR,SKIN_OBSIDIAN,SKIN_SILVER,SKIN_DEFAULT};
+enum {SKIN_ROLL=900,SKIN_LOCK,SKIN_SAVE=SKIN_LOCK+6,SKIN_RESTORE,SKIN_EXPORT,SKIN_IMPORT,SKIN_ANALOG,SKIN_PHOSPHOR,SKIN_OBSIDIAN,SKIN_SILVER,SKIN_TEXT,SKIN_TEXT_RESET,SKIN_DEFAULT};
 static SkinPalette skin={360,360,360};
 #define SKIN_BG skin_color(skin.bg,20,37,RGB(27,25,24))
 #define SKIN_PANEL skin_color(skin.display,34,60,RGB(47,43,40))
 #define SKIN_ACTIVE skin_color(skin.display,54,94,RGB(103,65,48))
-#define SKIN_INK RGB(244,225,202)
+static HFONT text_font;
+static COLORREF text_color;
+#define SKIN_INK (text_font?text_color:faces[face_id].ink)
 static void attach_skin_menu(HMENU);
 static void layout_panels(void);
 
@@ -682,8 +685,8 @@ static void init_ui(void){
     SendMessageW(nav_search_box,EM_SETLIMITTEXT,256,0);
     albums=control(WC_TREEVIEWW,L"Music folders",TVS_HASLINES|TVS_HASBUTTONS|TVS_LINESATROOT|TVS_SHOWSELALWAYS|WS_TABSTOP|WS_BORDER,ALBUMS,20,212,320,112);
     SetWindowSubclass(albums,album_mouse,1,0);
-    TreeView_SetBkColor(albums,SKIN_PANEL);TreeView_SetTextColor(albums,RGB(244,225,202));
-    tracks=control(L"LISTBOX",L"",liststyle,TRACKS,355,184,325,140);
+    TreeView_SetBkColor(albums,SKIN_PANEL);TreeView_SetTextColor(albums,SKIN_INK);
+    tracks=control(L"LISTBOX",L"",liststyle|LBS_OWNERDRAWFIXED|LBS_HASSTRINGS,TRACKS,355,184,325,140);
     playlist=control(L"LISTBOX",L"Playlist",(liststyle & ~LBS_SORT)|LBS_OWNERDRAWFIXED|LBS_HASSTRINGS,PLAYLIST,700,184,250,140);
     control(L"BUTTON",L"Clear playlist",WS_TABSTOP,CLEAR_LIST,705,105,125,34);
     SetWindowSubclass(playlist,queue_keys,1,0);
@@ -784,10 +787,10 @@ static LRESULT CALLBACK wnd(HWND h,UINT msg,WPARAM wp,LPARAM lp){
     case WM_CAPTURECHANGED:album_drag=FALSE;split_drag=0;break;
     case WM_CANCELMODE:if(GetCapture()==win)ReleaseCapture();break;
     case WM_APP+27:skin_cover_done((unsigned)wp,(int)lp);return 0;
-    case WM_CREATE:win=h;init_ui();return 0;
-    case WM_CTLCOLORSTATIC:case WM_CTLCOLORLISTBOX:{
-        HDC dc=(HDC)wp;BOOL box=msg==WM_CTLCOLORLISTBOX || (HWND)lp==signal;
-        SetTextColor(dc,RGB(244,225,202));SetBkColor(dc,box?SKIN_PANEL:SKIN_BG);return (LRESULT)(box?panel:dark);}
+    case WM_CREATE:win=h;init_ui();EnumChildWindows(win,theme_child,0);return 0;
+    case WM_CTLCOLOREDIT:case WM_CTLCOLORSTATIC:case WM_CTLCOLORLISTBOX:{
+        HDC dc=(HDC)wp;BOOL box=msg==WM_CTLCOLOREDIT || msg==WM_CTLCOLORLISTBOX || (HWND)lp==signal;
+        SetTextColor(dc,SKIN_INK);SetBkColor(dc,box?SKIN_PANEL:SKIN_BG);return (LRESULT)(box?panel:dark);}
     case WM_ERASEBKGND:{RECT r;GetClientRect(h,&r);FillRect((HDC)wp,&r,dark);return 1;}
     case WM_TIMER:{
         if(wp==3){wchar_t query[257];KillTimer(win,3);GetWindowTextW(nav_search_box,query,257);nav_search(query);return 0;}
@@ -808,8 +811,9 @@ static LRESULT CALLBACK wnd(HWND h,UINT msg,WPARAM wp,LPARAM lp){
             seek_current((unsigned)SendMessageW(seek_bar,TBM_GETPOS,0,0));
         return 0;
     case WM_DROPFILES:drop_flac_files(win,(HDROP)wp);return 0;
-    case WM_MEASUREITEM:if(wp==PLAYLIST){((MEASUREITEMSTRUCT*)lp)->itemHeight=22;return TRUE;}break;
+    case WM_MEASUREITEM:if((wp==PLAYLIST || wp==TRACKS)){((MEASUREITEMSTRUCT*)lp)->itemHeight=22;return TRUE;}break;
     case WM_DRAWITEM:{
+        if(wp==TRACKS){draw_track_row((DRAWITEMSTRUCT*)lp);return TRUE;}
         if(wp==PLAYLIST){draw_queue_entry((DRAWITEMSTRUCT*)lp);return TRUE;}
         DRAWITEMSTRUCT *d=(DRAWITEMSTRUCT*)lp;
         if(d->CtlType!=ODT_BUTTON)break;

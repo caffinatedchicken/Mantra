@@ -82,7 +82,7 @@ static LRESULT CALLBACK floating_proc(HWND h,UINT m,WPARAM wp,LPARAM lp){
     case WM_SIZE:float_layout(g);return 0;
     case WM_CLOSE:toggle_float(g);return 0;
     case WM_DROPFILES:drop_flac_files(h,(HDROP)wp);return 0;
-    case WM_DRAWITEM:case WM_MEASUREITEM:case WM_COMMAND:case WM_NOTIFY:case WM_CTLCOLORSTATIC:case WM_CTLCOLORLISTBOX:
+    case WM_DRAWITEM:case WM_MEASUREITEM:case WM_COMMAND:case WM_NOTIFY:case WM_CTLCOLOREDIT:case WM_CTLCOLORSTATIC:case WM_CTLCOLORLISTBOX:
     case WM_ERASEBKGND:return SendMessageW(win,m,wp,lp);
     }
     return DefWindowProcW(h,m,wp,lp);

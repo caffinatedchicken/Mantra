@@ -6,12 +6,15 @@ function element(){
 }
 const nodes={h1:element(),main:element(),button:element()};
 let message,requests=[];
-const context={document:{querySelector:key=>nodes[key],createElement:element},window:{scrollTo(){}},
+const style={setProperty(name,value){this[name]=value;}};
+const context={document:{documentElement:{style},querySelector:key=>nodes[key],createElement:element},window:{scrollTo(){}},
     chrome:{webview:{addEventListener:(_,fn)=>message=fn,postMessage(){}}},URLSearchParams,AbortController,setTimeout,clearTimeout,
     fetch:(url,options)=>new Promise(resolve=>requests.push({url,options,resolve}))};
 vm.runInNewContext(code,context);
 const tick=()=>new Promise(resolve=>setImmediate(resolve));
 (async()=>{
+    message({data:'theme\n#123456\n#234567\n#abcdef\nGeorgia\n700\nitalic\nunderline'});
+    assert.equal(style.fontFamily,'Georgia');assert.equal(style['--panel'],'#234567');assert.equal(style.color,'#abcdef');assert.equal(requests.length,0);
     message({data:'track\nA & B\nAlbum\nTrack\n123'});
     assert.equal(new URL(requests[0].url).searchParams.get('artist_name'),'A & B');
     message({data:'track\nSecond\nTwo\nTitle\n222'});

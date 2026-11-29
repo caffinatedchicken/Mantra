@@ -69,7 +69,7 @@ static void draw_queue_entry(DRAWITEMSTRUCT *d){
     if(e){
         int x=r.left+4,y=(r.top+r.bottom-16)/2;
         SelectObject(dc,GetStockObject(NULL_PEN));SelectObject(dc,brush);
-        SetBkMode(dc,TRANSPARENT);SetTextColor(dc,RGB(246,225,200));
+        SetBkMode(dc,TRANSPARENT);SetTextColor(dc,SKIN_INK);
         if(e->bits){
             fill_ellipse(dc,e->bits<=16?RGB(200,215,222):RGB(153,134,122),x,y,16);
             if(e->bits>16)fill_ellipse(dc,RGB(28,25,24),x+1,y+1,14);
@@ -77,7 +77,7 @@ static void draw_queue_entry(DRAWITEMSTRUCT *d){
             fill_ellipse(dc,RGB(47,43,40),x+6,y+6,4);
         }else{RECT note={x,y-2,x+18,y+19};DrawTextW(dc,L"♪",1,&note,DT_CENTER|DT_SINGLELINE);}
         const wchar_t *name=track_caption(e->path);r.left+=26;
-        if(e->rate){
+        if(e->rate && !mp3_path(e->path)){
             wchar_t quality[72],rate[24];
             swprintf(rate,24,L"%g",(double)e->rate/1000);
             swprintf(quality,72,L"%u/%ls%ls%ls",e->bits,rate,
@@ -94,8 +94,31 @@ static void draw_queue_entry(DRAWITEMSTRUCT *d){
                 r.right=badge.left-6;
             }
         }
-        DrawTextW(dc,name,-1,&r,DT_SINGLELINE|DT_VCENTER|DT_END_ELLIPSIS|DT_NOPREFIX);
+        if(mp3_path(e->path)){
+            RECT badge=r;badge.right-=4;badge.left=badge.right-38;
+            DrawTextW(dc,L"MP3",3,&badge,DT_RIGHT|DT_SINGLELINE|DT_VCENTER);r.right=badge.left-4;
+        }
+        DrawTextW(dc,name,(int)caption_length(name),&r,DT_SINGLELINE|DT_VCENTER|DT_END_ELLIPSIS|DT_NOPREFIX);
     }
     if(d->itemState&ODS_FOCUS)DrawFocusRect(dc,&d->rcItem);
     RestoreDC(dc,saved);
+}
+
+static void draw_track_row(DRAWITEMSTRUCT *d){
+    RECT r=d->rcItem;
+    int state=SaveDC(d->hDC);
+    face_rect(d->hDC,r,d->itemState&ODS_SELECTED?SKIN_ACTIVE:SKIN_PANEL);
+    if(d->itemID!=(UINT)-1){
+        LRESULT length=SendMessageW(d->hwndItem,LB_GETTEXTLEN,d->itemID,0);
+        if(length>=0 && length<65536){
+            wchar_t *label=malloc(((size_t)length+1)*sizeof(*label));
+            if(label && SendMessageW(d->hwndItem,LB_GETTEXT,d->itemID,(LPARAM)label)!=LB_ERR){
+                r.left+=4;SetBkMode(d->hDC,TRANSPARENT);SetTextColor(d->hDC,SKIN_INK);
+                DrawTextW(d->hDC,label,(int)caption_length(label),&r,DT_SINGLELINE|DT_VCENTER|DT_NOPREFIX|DT_END_ELLIPSIS);
+            }
+            free(label);
+        }
+    }
+    if(d->itemState&ODS_FOCUS)DrawFocusRect(d->hDC,&d->rcItem);
+    RestoreDC(d->hDC,state);
 }

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.41 · Titles and appearance
+
+Rabbit Hole shows the album first and reserves room for its quality. Track captions hide the final audio extension. Skin Roulette offers persistent text settings for the player and companion windows.
+
 ## 0.40 · Rabbit Hole display
 
 Album rows show source icons, track quality and album title. Selecting a row shows its full source below. Follow player starts enabled and can be turned off to explore independently. Resources use UTF-8 for punctuation.

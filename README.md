@@ -2,7 +2,7 @@
 
 ![MANTRA copper knot and record grooves](assets/mantra-logo.png)
 
-**Windows 11 x64 portable preview** · [Download MANTRA 0.40](https://github.com/caffinatedchicken/Mantra/raw/refs/heads/main/downloads/MANTRA-0.40-Windows-x64.zip)
+**Windows 11 x64 portable preview** · [Download MANTRA 0.41](https://github.com/caffinatedchicken/Mantra/raw/refs/heads/main/downloads/MANTRA-0.41-Windows-x64.zip)
 
 Extract the ZIP, run MANTRA.exe and select a FLAC file. Each release includes the corresponding source and license. These are unsigned development previews.
 
@@ -10,6 +10,7 @@ For Ampache, choose **Sources → Ampache (HTTPS)**. Enter the server base URL (
 
 | Version | Change |
 |---|---|
+| [0.41](https://github.com/caffinatedchicken/Mantra/raw/refs/heads/main/downloads/MANTRA-0.41-Windows-x64.zip) | Album titles first, cleaner track names and shared window appearance |
 | [0.40](https://github.com/caffinatedchicken/Mantra/raw/refs/heads/main/downloads/MANTRA-0.40-Windows-x64.zip) | Server icons, follow-player discovery and corrected dialog text |
 | [0.39](https://github.com/caffinatedchicken/Mantra/raw/refs/heads/main/downloads/MANTRA-0.39-Windows-x64.zip) | Compare source quality for each edition in Rabbit Hole |
 | [0.38](https://github.com/caffinatedchicken/Mantra/raw/refs/heads/main/downloads/MANTRA-0.38-Windows-x64.zip) | Rabbit Hole artist discovery and library matches |

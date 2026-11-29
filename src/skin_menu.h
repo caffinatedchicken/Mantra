@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "skin_format.h"
 static const wchar_t skin_key[]=L"Software\\MANTRA\\Appearance";
+#include "theme_controls.h"
 static unsigned skin_flags;
 static HMENU skin_menu;
 static unsigned cover_generation;
@@ -28,6 +29,7 @@ static int load_palette(const wchar_t *name,SkinPalette *p){
     *p=value;return 1;
 }
 static void skin_init(void){
+    load_text_style();
     DWORD bytes=sizeof(skin_flags);
     RegGetValueW(HKEY_CURRENT_USER,skin_key,L"Face",RRF_RT_REG_DWORD,NULL,&face_id,&bytes);
     if(face_id>=4)face_id=0;
@@ -49,6 +51,8 @@ static void attach_skin_menu(HMENU bar){
     AppendMenuW(skin_menu,MF_STRING,SKIN_RESTORE,L"Load saved skin");
     AppendMenuW(skin_menu,MF_STRING,SKIN_EXPORT,L"Export skin…");
     AppendMenuW(skin_menu,MF_STRING,SKIN_IMPORT,L"Import skin…");
+    AppendMenuW(skin_menu,MF_STRING,SKIN_TEXT,L"Text font, color and effects…");
+    AppendMenuW(skin_menu,MF_STRING,SKIN_TEXT_RESET,L"Use skin text defaults");
     AppendMenuW(skin_menu,MF_STRING,SKIN_DEFAULT,L"Restore original colors");
     AppendMenuW(bar,MF_POPUP,(UINT_PTR)skin_menu,L"Skin Roulette");
 }
@@ -57,8 +61,8 @@ static void apply_skin(void){
     if(!background || !surface){DeleteObject(background);DeleteObject(surface);return;}
     DeleteObject(dark);DeleteObject(panel);dark=background;panel=surface;
     TreeView_SetBkColor(albums,SKIN_PANEL);
-    HWND windows[]={win,floats[0],floats[1]};
-    for(int i=0;i<3;i++)if(windows[i])RedrawWindow(windows[i],NULL,NULL,RDW_INVALIDATE|RDW_ERASE|RDW_ALLCHILDREN);
+    TreeView_SetTextColor(albums,SKIN_INK);
+    EnumThreadWindows(GetCurrentThreadId(),refresh_theme,0);lyrics_theme();
     persist_skin();
 }
 static int skin_file(int writing){
@@ -91,6 +95,7 @@ static void skin_command(int cmd){
         persist_skin();return;
     }
     switch(cmd){
+    case SKIN_TEXT:case SKIN_TEXT_RESET:change_text_style(cmd==SKIN_TEXT_RESET);return;
     case SKIN_ROLL:random_skin();break;
     case SKIN_SAVE:{
         SavedFace fav={face_id,skin};

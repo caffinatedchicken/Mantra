@@ -4,9 +4,9 @@
 <title>Lyrics</title>
 <style>
 :root{color-scheme:dark;font:17px/1.55 'Segoe UI',sans-serif;background:#1b1918;color:#f4e1ca}
-body{margin:0}header{position:sticky;top:0;padding:14px 20px;background:#211e1b;border-bottom:1px solid #675548}
-h1{font-size:19px;margin:0;overflow-wrap:anywhere}small{color:#cab8a6}main{padding:16px 20px 40vh;white-space:pre-wrap;overflow-wrap:anywhere}
-p{margin:.55em 0;color:#cbbeb1}.active{color:#ffd19f;font-weight:600}button{margin-left:12px}
+body{margin:0}header{position:sticky;top:0;padding:14px 20px;background:var(--panel,#211e1b);border-bottom:1px solid #675548}
+h1{font-size:19px;margin:0;overflow-wrap:anywhere}small{color:inherit}main{padding:16px 20px 40vh;white-space:pre-wrap;overflow-wrap:anywhere}
+p{margin:.55em 0;color:inherit;opacity:.78}.active{color:inherit;opacity:1;text-decoration:underline;font-weight:600}button{margin-left:12px}
 </style>
 <header><h1>Lyrics</h1><small>Lyrics from LRCLIB</small><button hidden>Retry</button></header>
 <main>Play a track to look up lyrics.</main>
@@ -59,6 +59,11 @@ async function lookup(){
 }
 retry.onclick=lookup;
 chrome.webview.addEventListener('message',({data})=>{
+    if(data.startsWith('theme\n')){
+        const [,background,panel,ink,family,weight,italic,decoration]=data.split('\n'),style=document.documentElement.style;
+        style.backgroundColor=background;style.color=ink;style.setProperty('--panel',panel);
+        style.fontFamily=family;style.fontWeight=Number(weight)?weight:'';style.fontStyle=italic;style.textDecoration=decoration;return;
+    }
     if(data.startsWith('track\n')){track=data.split('\n').slice(1);lookup();}
     else{position=Number(data)||0;highlight();}
 });

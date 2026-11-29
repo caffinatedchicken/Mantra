@@ -1,5 +1,7 @@
 # Engineering queue
 
+0.41 Windows check: switch skins with Rabbit Hole and Lyrics open, change font and text color, restart and restore defaults. Play and drag local and server tracks with dots in their filenames.
+
 0.40 listening-PC check: switch artists during playback with Rabbit Hole open, disable Follow player and verify branch navigation and server icons.
 
 0.39 Windows check: compare editions from Navidrome and Ampache in Rabbit Hole, including an MP3 album.

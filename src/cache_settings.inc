@@ -52,7 +52,7 @@ static wstring dialog_text(HWND d,int id){
     s.resize(GetWindowTextW(h,s.data(),s.size()));return s;
 }
 static INT_PTR CALLBACK cache_dialog(HWND d,UINT m,WPARAM w,LPARAM){
-    if(m==WM_INITDIALOG){
+    if(m==WM_INITDIALOG){theme_dialog(d);
         init_cache();std::lock_guard<std::mutex> lock(cache_guard);
         for(auto label:{L"512 MB",L"1 GB",L"2 GB",L"5 GB",L"Custom (MB)"})SendDlgItemMessageW(d,2301,CB_ADDSTRING,0,(LPARAM)label);
         DWORD sizes[]={512,1024,2048,5120};int index=0;while(index<4 && sizes[index]!=options.mib)index++;

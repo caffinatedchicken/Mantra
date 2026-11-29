@@ -25,7 +25,7 @@ static void face_ring(HDC dc,int x,int y,int radius,COLORREF fill,COLORREF edge)
     SetDCBrushColor(dc,fill);SetDCPenColor(dc,edge);Ellipse(dc,x-radius,y-radius,x+radius+1,y+radius+1);
 }
 static void face_text(HDC dc,RECT r,HFONT type,COLORREF ink,const wchar_t *text){
-    SelectObject(dc,type);SetBkMode(dc,TRANSPARENT);SetTextColor(dc,ink);
+    SelectObject(dc,text_font?text_font:type);SetBkMode(dc,TRANSPARENT);SetTextColor(dc,text_font?text_color:ink);
     DrawTextW(dc,text,-1,&r,DT_SINGLELINE|DT_VCENTER|DT_CENTER|DT_END_ELLIPSIS|DT_NOPREFIX);
 }
 static void paint_face(HDC dc,RECT r){

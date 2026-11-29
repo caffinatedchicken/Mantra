@@ -1,5 +1,7 @@
 # Build and verification
 
+0.41: run tests/track_caption.c and node tests/lyrics.js. Check native text settings, focus highlights, and live repaint on Windows.
+
 0.40 embeds the source favicons from assets/sources. Their origins and licenses accompany the binary and source. Check the built dialog strings and icon payloads, then test following a player artist change on Windows.
 
 0.39: compile tests/rabbit_quality.cpp with src/roulette.cpp and the dr_flac implementation. Pass a directory containing three separate album folders with 16/44.1, 24/96 and 24/192 FLAC fixtures.
