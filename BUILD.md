@@ -1,5 +1,7 @@
 # Build and verification
 
+0.39: compile tests/rabbit_quality.cpp with src/roulette.cpp and the dr_flac implementation. Pass a directory containing three separate album folders with 16/44.1, 24/96 and 24/192 FLAC fixtures.
+
 0.38 cross-builds with Zig 0.14.1. Compile and run tests/rabbit_library.cpp and tests/nav_catalog.cpp with C++17. Check live Last.fm lookup, Back and opening local or remote editions on Windows with a valid API key.
 
 0.37 builds with Zig 0.14.1. Compile and run tests/stream_lights.c, tests/compact_display.c and tests/layout.c. Live HTTPS, error and cache indicators need a Windows playback check.

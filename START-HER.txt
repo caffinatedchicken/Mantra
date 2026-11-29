@@ -1,4 +1,6 @@
-MANTRA · Første Windows-test · 0.38
+MANTRA · Første Windows-test · 0.39
+
+Kvaliteten foran hvert album i Rabbit Hole gælder første spilbare nummer. MP3 viser kbps, hvis serveren oplyser det.
 
 Windows → Rabbit Hole starter ved kunstneren på displayet. Klik Get Last.fm key… første gang, indsæt API key (ikke shared secret) og klik Save key. Dobbeltklik på en anbefaling for at følge den. Back går tilbage. Open album viser den valgte udgave i biblioteket.
 

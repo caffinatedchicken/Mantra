@@ -1,5 +1,7 @@
 # Development roadmap
 
+0.39 adds per-edition quality comparison to Rabbit Hole.
+
 0.38 starts Phase 3 with similar-artist lookup, library matches and in-window exploration history. Scrobbling and listening statistics remain planned.
 
 0.37 adds per-stream transport feedback and a shallower listening layout for detached panels.

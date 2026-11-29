@@ -4,7 +4,7 @@
 #include <cstring>
 #include <string>
 #include <vector>
-struct NavQuality{unsigned bits=0,rate=0;int medium=0;};
+struct NavQuality{unsigned bits=0,rate=0;int medium=0;unsigned kbps=0;};
 inline std::string flac_medium(const unsigned char *p,size_t len){
     auto number=[&](uint32_t &n){
         if(len<4)return false;

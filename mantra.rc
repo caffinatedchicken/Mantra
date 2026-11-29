@@ -67,7 +67,7 @@ BEGIN
     LTEXT "Similar artists · Last.fm", -1, 9, 33, 220, 12
     LISTBOX 2604, 9, 46, 337, 76, 0x50a10101
     PUSHBUTTON "Follow artist", 2605, 9, 124, 84, 17
-    LTEXT "Albums in your library", -1, 9, 149, 224, 11
+    LTEXT "Albums in your library · first playable track", -1, 9, 149, 224, 11
     LISTBOX 2606, 9, 161, 337, 43, 0x50a10101
     PUSHBUTTON "Open album", 2607, 9, 206, 84, 17
     PUSHBUTTON "Get Last.fm key…", 2611, 261, 206, 85, 17

@@ -1,5 +1,7 @@
 # Engineering queue
 
+0.39 Windows check: compare editions from Navidrome and Ampache in Rabbit Hole, including an MP3 album.
+
 0.38 Windows check: save a Last.fm API key, explore two branches, go Back, and open a local and a remote album from Rabbit Hole.
 
 0.37 Windows check: compare a new server download, a cached replay and a local track. Shrink the player with both panels detached and verify that title, lamps, seek and volume stay readable.

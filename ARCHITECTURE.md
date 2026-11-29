@@ -1,5 +1,7 @@
 # Phase 0 architecture decision
 
+Rabbit Hole reuses the local scanner’s FLAC decoder information. Remote quality lookup runs serially on a worker for the currently listed editions, preferring album metadata and reading up to 42 original FLAC header bytes if necessary. Each label describes the first playable track.
+
 Rabbit Hole uses a native modeless window, WinHTTP and XmlLite. A background library scan reuses the Roulette snapshot. Artist matching uses case-insensitive album artist labels and retains edition IDs. Last.fm requests run separately from playback. The API key is stored with Windows Credential Manager.
 
 Playback publishes one atomic connection state from the audio request and cache worker. Catalog, artwork and lyrics requests do not affect these lamps. A successful HTTPS stream response with a WinHTTP server certificate context enables the TLS light. A cache hit or completed fill clears live connection indicators.

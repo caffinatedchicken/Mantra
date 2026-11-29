@@ -13,7 +13,7 @@
 #include <windows.h>
 #endif
 namespace fs=std::filesystem;
-struct Edition {std::wstring path,sample,server;uint64_t offset=0;unsigned bytes=0;std::string title,id;std::vector<int> genres;};
+struct Edition {std::wstring path,sample,server;uint64_t offset=0;unsigned bytes=0,bits=0,rate=0;std::string title,id;std::vector<int> genres;};
 struct Roulette {
     std::atomic<unsigned> refs{1};
     std::atomic<bool> cancelled{false};
@@ -104,9 +104,9 @@ int roulette_scan(Roulette *r,int (*cancelled)()){
 #else
             drflac *flac=drflac_open_file_with_metadata(sample.c_str(),edition_tags,&info,nullptr);
 #endif
-            if(flac)drflac_close(flac);
-            if(r->cancelled.load())return 0;
             Edition e;
+            if(flac){e.bits=flac->bitsPerSample;e.rate=flac->sampleRate;drflac_close(flac); }
+            if(r->cancelled.load())return 0;
             e.path=folder.wstring();e.sample=sample.wstring();e.offset=info.offset;e.bytes=info.bytes;
             if(*tags.artist)e.title=std::string(tags.artist)+" — ";
             e.title+=*tags.album?std::string(tags.album):folder.filename().u8string();
@@ -116,6 +116,7 @@ int roulette_scan(Roulette *r,int (*cancelled)()){
         return 1;
     }catch(...){return -1;}
 }
+void roulette_resolution(const Roulette *r,int i,unsigned *bits,unsigned *rate){*bits=r->albums[i].bits;*rate=r->albums[i].rate;}
 int roulette_count(const Roulette *r){return int(r->albums.size());}
 int roulette_genres(const Roulette *r){return int(r->genres.size());}
 const char *roulette_genre(const Roulette *r,int i){return r->genres[i].c_str();}

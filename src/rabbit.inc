@@ -2,6 +2,7 @@
 #include <thread>
 #include "roulette.h"
 #include "rabbit_library.h"
+#include "rabbit_quality.h"
 extern "C" Roulette *rabbit_library();
 extern "C" int rabbit_reveal(const Roulette*,int,const wchar_t*);
 namespace rabbit {
@@ -76,7 +77,7 @@ static bool parse_names(const std::vector<BYTE> &bytes,Result &out){
     stream->Release();return ok && hr==S_FALSE;
 }
 static void lookup(const wstring &artist,const wstring &key,Result &out){
-    Request r;r.session.h=WinHttpOpen(L"MANTRA/0.38",WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY,nullptr,nullptr,0);
+    Request r;r.session.h=WinHttpOpen(L"MANTRA/0.39",WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY,nullptr,nullptr,0);
     if(!r.session.h)return;
     WinHttpSetTimeouts(r.session.h,5000,7000,7000,9000);
     r.conn.h=WinHttpConnect(r.session.h,L"ws.audioscrobbler.com",443,0);if(!r.conn.h)return;
@@ -116,18 +117,102 @@ static wstring selected_artist(){
     if(result && result->done && i>=0 && (size_t)i<result->names.size())return result->names[i];
     return trail.empty()?L"":trail.back();
 }
+struct EditionQuality{
+    wstring label;
+    std::atomic<bool> done{false};
+};
+static std::map<int,wstring> qualities;
+static std::shared_ptr<EditionQuality> pending_quality;
+static int pending_edition;
+static size_t quality_cursor;
+static std::vector<int> shown_editions;
+
+static void read_quality(std::shared_ptr<EditionQuality> result,wstring key,string album){
+    HRESULT com=CoInitializeEx(nullptr,COINIT_MULTITHREADED);
+    result->label=L"Unknown";
+    try{
+        Query q;q.key=key;q.album_id=album;
+        if(load_login(q))fetch(q);
+        if(q.ok && !q.songs.empty()){
+            auto meta=q.qualities.front();
+            bool mp3=mp3_path(q.songs.front().c_str());
+            if(!mp3 && (!meta.bits || !meta.rate)){
+                NavRef ref;
+                if(nav_ref(q.songs.front().c_str(),ref)){
+                    q.album_id.clear();q.cover_id.clear();q.song_id=ref.id;
+                    Request r;unsigned char header[42];DWORD used=0;
+                    if(open_request(q,r)){
+                        while(used<sizeof(header)){
+                            DWORD n=0;
+                            if(!WinHttpReadData(r.req.h,header+used,sizeof(header)-used,&n) || !n)break;
+                            used+=n;
+                        }
+                        size_t pos=0;string medium;
+                        probe_flac([&](unsigned char *dst,size_t n){
+                            if(n>used-pos)return false;
+                            memcpy(dst,header+pos,n);pos+=n;return true;
+                        },meta,medium);
+                    }
+                }
+            }
+            result->label=rabbit_quality(meta.bits,meta.rate,mp3,meta.kbps);
+        }
+    }catch(...){}
+    if(SUCCEEDED(com))CoUninitialize();
+    result->done=true;
+}
+static wstring edition_label(int i){
+    auto it=qualities.find(i);
+    wstring location=roulette_path(library->r,i);
+    wstring source=*roulette_server(library->r,i)?location.substr(0,location.find(L" · ")):L"Local";
+    return (it==qualities.end()?L"…":it->second)+wstring(L"   ·   ")+source+L"   ·   "+wide(roulette_title(library->r,i))+L"   ·   "+location;
+}
+static void append_edition(int i,int at){
+    auto label=edition_label(i);
+    auto row=SendDlgItemMessageW(dialog,Albums,LB_INSERTSTRING,at,(LPARAM)label.c_str());
+    if(row>=0)SendDlgItemMessageW(dialog,Albums,LB_SETITEMDATA,row,i);
+}
+static void quality_tick(){
+    if(!library || library->done!=1)return;
+    if(pending_quality){
+        if(!pending_quality->done)return;
+        qualities[pending_edition]=pending_quality->label;pending_quality.reset();
+        auto count=SendDlgItemMessageW(dialog,Albums,LB_GETCOUNT,0,0);
+        for(int row=0;row<count;row++)if(SendDlgItemMessageW(dialog,Albums,LB_GETITEMDATA,row,0)==pending_edition){
+            auto selected=SendDlgItemMessageW(dialog,Albums,LB_GETCURSEL,0,0);
+            auto top=SendDlgItemMessageW(dialog,Albums,LB_GETTOPINDEX,0,0);
+            SendDlgItemMessageW(dialog,Albums,LB_DELETESTRING,row,0);
+            append_edition(pending_edition,row);
+            SendDlgItemMessageW(dialog,Albums,LB_SETCURSEL,selected,0);
+            SendDlgItemMessageW(dialog,Albums,LB_SETTOPINDEX,top,0);break;
+        }
+    }
+    while(quality_cursor<shown_editions.size()){
+        int i=shown_editions[quality_cursor++];
+        if(qualities.count(i))continue;
+        pending_edition=i;pending_quality=std::make_shared<EditionQuality>();
+        try{std::thread(read_quality,pending_quality,wstring(roulette_server(library->r,i)),string(roulette_album_id(library->r,i))).detach();}
+        catch(...){pending_quality->label=L"Unknown";pending_quality->done=true;}
+        break;
+    }
+}
 static void list_albums(){
+    shown_editions.clear();quality_cursor=0;
     SendDlgItemMessageW(dialog,Albums,LB_RESETCONTENT,0,0);
     if(!library || library->done!=1)return;
     auto it=library->albums.find(normal(selected_artist()));if(it==library->albums.end())return;
-    for(int i:it->second){
-        auto label=wide(roulette_title(library->r,i))+L"   ·   "+roulette_path(library->r,i);
-        auto row=SendDlgItemMessageW(dialog,Albums,LB_ADDSTRING,0,(LPARAM)label.c_str());
-        if(row>=0)SendDlgItemMessageW(dialog,Albums,LB_SETITEMDATA,row,i);
+    shown_editions=it->second;
+    for(int i:shown_editions){
+        if(!*roulette_server(library->r,i)){
+            unsigned bits,rate;roulette_resolution(library->r,i,&bits,&rate);
+            qualities[i]=rabbit_quality(bits,rate,false);
+        }
+        append_edition(i,-1);
     }
 }
-static void explore(const wstring &artist,bool remember){
-    if(normal(artist).empty())return;
+static void explore(wstring artist,bool remember){
+    auto first=artist.find_first_not_of(L" \t\r\n");if(first==wstring::npos)return;
+    artist=artist.substr(first,artist.find_last_not_of(L" \t\r\n")-first+1);
     if(remember && (trail.empty() || normal(trail.back())!=normal(artist)))trail.push_back(artist);
     SetDlgItemTextW(dialog,Artist,artist.c_str());EnableWindow(GetDlgItem(dialog,Back),trail.size()>1);
     SendDlgItemMessageW(dialog,Similar,LB_RESETCONTENT,0,0);
@@ -149,6 +234,7 @@ static void refresh(){
 static INT_PTR CALLBACK proc(HWND h,UINT msg,WPARAM w,LPARAM l){
     switch(msg){
     case WM_INITDIALOG:
+        qualities.clear();shown_editions.clear();quality_cursor=0;pending_quality.reset();
         dialog=h;visited.clear();trail.clear();result.reset();rendered=false;
         SendDlgItemMessageW(h,Key,EM_SETLIMITTEXT,32,0);
         SendDlgItemMessageW(h,Artist,EM_SETLIMITTEXT,512,0);
@@ -162,7 +248,7 @@ static INT_PTR CALLBACK proc(HWND h,UINT msg,WPARAM w,LPARAM l){
     case WM_TIMER:{
         static int shown_index;
         if(library->done!=shown_index){shown_index=library->done;rendered=false;list_albums();}
-        refresh();return TRUE;
+        refresh();quality_tick();return TRUE;
     }
     case WM_COMMAND:{
         int id=LOWORD(w),note=HIWORD(w);

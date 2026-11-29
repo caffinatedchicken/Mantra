@@ -112,7 +112,7 @@ static bool parse(Query &q,const std::vector<BYTE> &bytes){
                     auto value=attribute(r,name);wchar_t *end=nullptr;auto n=wcstoul(value.c_str(),&end,10);
                     return *end || n>limit?0u:(unsigned)n;
                 };
-                meta.bits=numeric(L"bitDepth",32);meta.rate=numeric(L"samplingRate",1048575);
+                meta.kbps=numeric(L"bitRate",65535);meta.bits=numeric(L"bitDepth",32);meta.rate=numeric(L"samplingRate",1048575);
                 auto path=attribute(r,L"path");auto slash=path.find_last_of(L"/\\");
                 if(slash!=wstring::npos)meta.medium=medium_words(path.substr(0,slash).c_str());
                 q.qualities.push_back(meta);

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.39 · Rabbit Hole edition quality
+
+Album rows show the first playable track’s source resolution, or MP3 bitrate when supplied by the server. Artist searches trim surrounding whitespace.
+
 ## 0.38 · Rabbit Hole
 
 Windows → Rabbit Hole starts with the displayed artist, or accepts a typed name. Follow a Last.fm recommendation, go Back, or select a library edition and choose Open album. The first direct Last.fm lookup needs a user-supplied API key.

@@ -15,6 +15,7 @@ const wchar_t *roulette_server(const Roulette *,int);
 const char *roulette_album_id(const Roulette *,int);
 int roulette_root(Roulette *,const wchar_t *);
 int roulette_scan(Roulette *,int (*cancelled)(void));
+void roulette_resolution(const Roulette *,int,unsigned *,unsigned *);
 int roulette_count(const Roulette *);
 int roulette_genres(const Roulette *);
 const char *roulette_genre(const Roulette *,int);
