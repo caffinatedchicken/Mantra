@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.40 · Rabbit Hole display
+
+Album rows show source icons, track quality and album title. Selecting a row shows its full source below. Follow player starts enabled and can be turned off to explore independently. Resources use UTF-8 for punctuation.
+
 ## 0.39 · Rabbit Hole edition quality
 
 Album rows show the first playable track’s source resolution, or MP3 bitrate when supplied by the server. Artist searches trim surrounding whitespace.

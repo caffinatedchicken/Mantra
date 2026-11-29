@@ -1,5 +1,7 @@
 # Engineering queue
 
+0.40 listening-PC check: switch artists during playback with Rabbit Hole open, disable Follow player and verify branch navigation and server icons.
+
 0.39 Windows check: compare editions from Navidrome and Ampache in Rabbit Hole, including an MP3 album.
 
 0.38 Windows check: save a Last.fm API key, explore two branches, go Back, and open a local and a remote album from Rabbit Hole.

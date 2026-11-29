@@ -1,5 +1,7 @@
 # Development roadmap
 
+0.40 refines Rabbit Hole for browsing editions and following playback.
+
 0.39 adds per-edition quality comparison to Rabbit Hole.
 
 0.38 starts Phase 3 with similar-artist lookup, library matches and in-window exploration history. Scrobbling and listening statistics remain planned.

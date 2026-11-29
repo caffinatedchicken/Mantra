@@ -1,4 +1,7 @@
+#pragma code_page(65001)
 1 ICON "assets/mantra.ico"
+2701 ICON "assets/sources/Navidrome.ico"
+2702 ICON "assets/sources/Ampache.ico"
 
 2000 DIALOGEX 0, 0, 392, 170
 STYLE 0x80ca00c0
@@ -66,9 +69,10 @@ BEGIN
     PUSHBUTTON "Back", 2603, 281, 8, 65, 17
     LTEXT "Similar artists · Last.fm", -1, 9, 33, 220, 12
     LISTBOX 2604, 9, 46, 337, 76, 0x50a10101
+    CONTROL "Follow player", 2612, "Button", 0x50010003, 249, 125, 97, 14
     PUSHBUTTON "Follow artist", 2605, 9, 124, 84, 17
     LTEXT "Albums in your library · first playable track", -1, 9, 149, 224, 11
-    LISTBOX 2606, 9, 161, 337, 43, 0x50a10101
+    LISTBOX 2606, 9, 161, 337, 43, 0x50a10151
     PUSHBUTTON "Open album", 2607, 9, 206, 84, 17
     PUSHBUTTON "Get Last.fm key…", 2611, 261, 206, 85, 17
     LTEXT "Last.fm API key", -1, 9, 234, 66, 12

@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+extern void rabbit_player_artist(const wchar_t*);
 static wchar_t display_artist[512],display_album[512],display_title[32768];
 extern void nav_describe_track(const wchar_t*,wchar_t*,wchar_t*,wchar_t*);
 static wchar_t display_path[32768];
@@ -30,6 +31,7 @@ static void poll_track_display(void){
         if(!wcscmp(display_path,lookup_job.path)){
             wcscpy(display_artist,lookup_job.artist);wcscpy(display_album,lookup_job.album);
             if(*lookup_job.title)wcscpy(display_title,lookup_job.title);
+            rabbit_player_artist(display_artist);
             InvalidateRect(front_plate,NULL,FALSE);
         }
     }

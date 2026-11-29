@@ -1,5 +1,7 @@
 # Phase 0 architecture decision
 
+The now-playing metadata callback supplies artist changes to the open Rabbit Hole dialog. Native owner-drawn album rows retain full text and edition IDs for selection and keyboard navigation.
+
 Rabbit Hole reuses the local scanner’s FLAC decoder information. Remote quality lookup runs serially on a worker for the currently listed editions, preferring album metadata and reading up to 42 original FLAC header bytes if necessary. Each label describes the first playable track.
 
 Rabbit Hole uses a native modeless window, WinHTTP and XmlLite. A background library scan reuses the Roulette snapshot. Artist matching uses case-insensitive album artist labels and retains edition IDs. Last.fm requests run separately from playback. The API key is stored with Windows Credential Manager.

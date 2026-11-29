@@ -8,6 +8,8 @@ extern "C" int rabbit_reveal(const Roulette*,int,const wchar_t*);
 namespace rabbit {
 enum {Artist=2601,Explore,Back,Similar,Follow,Albums,Open,Key,Save,Status};
 static HWND dialog;
+static wstring player_artist;
+static HICON nav_icon,amp_icon;
 static const wchar_t target[]=L"MANTRA/Last.fm/Discovery";
 struct Snapshot{
     Roulette *r=rabbit_library();
@@ -163,12 +165,36 @@ static void read_quality(std::shared_ptr<EditionQuality> result,wstring key,stri
 }
 static wstring edition_label(int i){
     auto it=qualities.find(i);
-    wstring location=roulette_path(library->r,i);
-    wstring source=*roulette_server(library->r,i)?location.substr(0,location.find(L" · ")):L"Local";
-    return (it==qualities.end()?L"…":it->second)+wstring(L"   ·   ")+source+L"   ·   "+wide(roulette_title(library->r,i))+L"   ·   "+location;
+    auto title=wide(roulette_title(library->r,i));
+    auto split=title.find(L" — ");
+    if(split!=wstring::npos)title.erase(0,split+3);
+    return (it==qualities.end()?L"…":it->second)+wstring(L"   ·   ")+title;
+}
+static void paint_edition(DRAWITEMSTRUCT &item){
+    RECT row=item.rcItem;
+    bool selected=item.itemState&ODS_SELECTED;
+    FillRect(item.hDC,&row,GetSysColorBrush(selected?COLOR_HIGHLIGHT:COLOR_WINDOW));
+    if(item.itemID==(UINT)-1 || !library || library->done!=1)return;
+    int i=(int)item.itemData;
+    if(i<0 || i>=roulette_count(library->r))return;
+    int saved=SaveDC(item.hDC);
+    int size=std::min(18L,row.bottom-row.top-2);
+    HICON icon=nullptr;
+    if(*roulette_server(library->r,i))icon=wcsncmp(roulette_path(library->r,i),L"Ampache · ",10)==0?amp_icon:nav_icon;
+    if(icon)DrawIconEx(item.hDC,row.left+2,(row.top+row.bottom-size)/2,icon,size,size,0,nullptr,DI_NORMAL);
+    else if(!*roulette_server(library->r,i)){
+        RECT disk={row.left+4,row.top+4,row.left+size,row.bottom-4};
+        FrameRect(item.hDC,&disk,GetSysColorBrush(selected?COLOR_HIGHLIGHTTEXT:COLOR_WINDOWTEXT));
+    }
+    row.left+=size+7;
+    SetBkMode(item.hDC,TRANSPARENT);SetTextColor(item.hDC,GetSysColor(selected?COLOR_HIGHLIGHTTEXT:COLOR_WINDOWTEXT));
+    auto label=edition_label(i);
+    DrawTextW(item.hDC,label.c_str(),-1,&row,DT_SINGLELINE|DT_VCENTER|DT_NOPREFIX|DT_END_ELLIPSIS);
+    if(item.itemState&ODS_FOCUS)DrawFocusRect(item.hDC,&item.rcItem);
+    RestoreDC(item.hDC,saved);
 }
 static void append_edition(int i,int at){
-    auto label=edition_label(i);
+    auto label=edition_label(i)+L"   ·   "+roulette_path(library->r,i);
     auto row=SendDlgItemMessageW(dialog,Albums,LB_INSERTSTRING,at,(LPARAM)label.c_str());
     if(row>=0)SendDlgItemMessageW(dialog,Albums,LB_SETITEMDATA,row,i);
 }
@@ -233,7 +259,16 @@ static void refresh(){
 }
 static INT_PTR CALLBACK proc(HWND h,UINT msg,WPARAM w,LPARAM l){
     switch(msg){
+    case WM_MEASUREITEM:
+        if(w==Albums){RECT units={0,0,0,12};MapDialogRect(h,&units);
+            ((MEASUREITEMSTRUCT*)l)->itemHeight=std::max(18L,units.bottom);return TRUE;}
+        break;
+    case WM_DRAWITEM:if(w==Albums){paint_edition(*(DRAWITEMSTRUCT*)l);return TRUE;}break;
     case WM_INITDIALOG:
+        player_artist=l?(const wchar_t*)l:L"";
+        CheckDlgButton(h,2612,BST_CHECKED);
+        nav_icon=(HICON)LoadImageW(GetModuleHandleW(nullptr),MAKEINTRESOURCEW(2701),IMAGE_ICON,16,16,LR_SHARED);
+        amp_icon=(HICON)LoadImageW(GetModuleHandleW(nullptr),MAKEINTRESOURCEW(2702),IMAGE_ICON,16,16,LR_SHARED);
         qualities.clear();shown_editions.clear();quality_cursor=0;pending_quality.reset();
         dialog=h;visited.clear();trail.clear();result.reset();rendered=false;
         SendDlgItemMessageW(h,Key,EM_SETLIMITTEXT,32,0);
@@ -252,7 +287,16 @@ static INT_PTR CALLBACK proc(HWND h,UINT msg,WPARAM w,LPARAM l){
     }
     case WM_COMMAND:{
         int id=LOWORD(w),note=HIWORD(w);
-        if(id==2611){ShellExecuteW(h,L"open",L"https://www.last.fm/api/account/create",nullptr,nullptr,SW_SHOWNORMAL);}
+        if(id==2612){if(IsDlgButtonChecked(h,2612)==BST_CHECKED && !player_artist.empty())explore(player_artist,true);}
+        else if(id==Albums && note==LBN_SELCHANGE){
+            auto row=SendDlgItemMessageW(h,Albums,LB_GETCURSEL,0,0);
+            if(row>=0 && library->done==1){
+                int i=(int)SendDlgItemMessageW(h,Albums,LB_GETITEMDATA,row,0);
+                if(i>=0 && i<roulette_count(library->r))
+                    SetDlgItemTextW(h,Status,(wide(roulette_title(library->r,i))+L"   ·   "+roulette_path(library->r,i)).c_str());
+            }
+        }
+        else if(id==2611){ShellExecuteW(h,L"open",L"https://www.last.fm/api/account/create",nullptr,nullptr,SW_SHOWNORMAL);}
         else if(id==Save){
             auto value=input(h,Key);bool ok=save_key(value);
             SecureZeroMemory(value.data(),value.size()*sizeof(wchar_t));SetDlgItemTextW(h,Key,L"");
@@ -284,3 +328,11 @@ extern "C" void open_rabbit(HWND owner,const wchar_t *artist){
     if(h)ShowWindow(h,SW_SHOW);
 }
 extern "C" int rabbit_dialog_key(MSG *m){return rabbit::dialog && IsDialogMessageW(rabbit::dialog,m);}
+
+extern "C" void rabbit_player_artist(const wchar_t *artist){
+    using namespace rabbit;
+    if(!rabbit::dialog || !*artist || normal(player_artist)==normal(artist))return;
+    player_artist=artist;
+    if(IsDlgButtonChecked(rabbit::dialog,2612)==BST_CHECKED && (trail.empty() || normal(trail.back())!=normal(artist)))
+        explore(player_artist,true);
+}

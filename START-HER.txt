@@ -1,4 +1,6 @@
-MANTRA · Første Windows-test · 0.39
+MANTRA · Første Windows-test · 0.40
+
+Follow player følger bandet i afspilleren. Fjern fluebenet for at blive i din gren. Klik på en albumlinje for at se dens fulde titel og kilde.
 
 Kvaliteten foran hvert album i Rabbit Hole gælder første spilbare nummer. MP3 viser kbps, hvis serveren oplyser det.
 
