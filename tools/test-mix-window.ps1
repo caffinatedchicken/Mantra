@@ -49,7 +49,7 @@ if ($count -le 0) {
 Write-Output "Live lookup returned $count similar artists for Portishead."
 Click $rabbit 2613
 $freeMix = Await-Dialog 'MANTRA · Mix Lab'
-Click $freeMix 2806803
+Click $freeMix 2803
 $deadline = [DateTime]::UtcNow.AddSeconds(45)
 do {
     Start-Sleep -Milliseconds 250
@@ -66,6 +66,12 @@ do {
 } until (($queue -match 'mix-silence\.flac$') -or [DateTime]::UtcNow -gt $deadline)
 if (!($queue -match 'mix-silence\.flac$')) { throw 'Fixture track missing from saved queue' }
 Write-Output 'Confirmed the generated match was saved to the queue.' 
+Click $freeMix 2
+$deadline = [DateTime]::UtcNow.AddSeconds(5)
+while ([MixUI]::FindWindow('#32770','MANTRA · Mix Lab') -ne [IntPtr]::Zero) {
+    if ([DateTime]::UtcNow -gt $deadline) { throw 'Mix Lab failed to close' }
+    Start-Sleep -Milliseconds 100
+}
 [void][MixUI]::Number($provider,334,1,0)
 Click $rabbit (2614 + 65536)
 [void][MixUI]::SendMessage([MixUI]::GetDlgItem($rabbit,2601),12,[IntPtr]::Zero,'Fixture Artist')
