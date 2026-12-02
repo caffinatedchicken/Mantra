@@ -8,6 +8,8 @@ extern "C" int rabbit_reveal(const Roulette*,int,const wchar_t*);
 namespace rabbit {
 enum {Artist=2601,Explore,Back,Similar,Follow,Albums,Open,Key,Save,Status};
 static HWND dialog;
+static bool use_lastfm;
+static const wchar_t provider_key[]=L"Software\\MANTRA\\Discovery";
 static wstring player_artist;
 static HICON nav_icon,amp_icon;
 static const wchar_t target[]=L"MANTRA/Last.fm/Discovery";
@@ -18,6 +20,7 @@ struct Snapshot{
     ~Snapshot(){roulette_free(r);}
 };
 struct Result{
+    bool singles=false;
     std::vector<wstring> names;
     wstring message;
     std::atomic<bool> done{false};
@@ -78,6 +81,7 @@ static bool parse_names(const std::vector<BYTE> &bytes,Result &out,bool top){
     }
     stream->Release();return ok && hr==S_FALSE;
 }
+#include "brainz.inc"
 static void lookup(const wstring &artist,const wstring &key,Result &out,bool top=false){
     Request r;r.session.h=WinHttpOpen(L"MANTRA/0.39",WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY,nullptr,nullptr,0);
     if(!r.session.h)return;
@@ -91,6 +95,7 @@ static void lookup(const wstring &artist,const wstring &key,Result &out,bool top
        !WinHttpSendRequest(r.req.h,nullptr,0,nullptr,0,0,0) || !WinHttpReceiveResponse(r.req.h,nullptr))return;
     DWORD status=0,size=sizeof(status);
     if(!WinHttpQueryHeaders(r.req.h,WINHTTP_QUERY_STATUS_CODE|WINHTTP_QUERY_FLAG_NUMBER,nullptr,&status,&size,nullptr))return;
+    if(status==403){out.message=L"Last.fm denied access (403). Check Pro/key status or select ListenBrainz.";return;}
     if(status!=200){out.message=L"Last.fm returned HTTP "+std::to_wstring(status)+L". Check the key or try again later.";return;}
     BYTE chunk[8192];DWORD count;
     std::vector<BYTE> bytes;
@@ -105,11 +110,11 @@ static void request(wstring artist){
     auto cached=visited.find(normal(artist));
     if(cached!=visited.end()){result=cached->second;return;}
     auto next=std::make_shared<Result>();result=next;
-    auto key=saved_key();
-    if(!valid_key(key)){next->message=L"Add your Last.fm API key below to look up similar artists.";next->done=true;return;}
-    try{std::thread([next,artist,key=std::move(key)]() mutable{
+    bool last=use_lastfm;auto key=last?saved_key():wstring{};
+    if(last && !valid_key(key)){next->message=L"Add your Last.fm API key below to look up similar artists.";next->done=true;return;}
+    try{std::thread([next,artist,last,key=std::move(key)]() mutable{
         HRESULT com=CoInitializeEx(nullptr,COINIT_MULTITHREADED);
-        try{next->message=L"Lookup failed. Check your connection and Last.fm key.";lookup(artist,key,*next);}catch(...){}
+        try{next->message=L"Lookup failed. Check your connection and Last.fm key.";if(last)lookup(artist,key,*next);else brainz_lookup(artist,*next,false);}catch(...){}
         SecureZeroMemory(key.data(),key.size()*sizeof(wchar_t));
         if(SUCCEEDED(com))CoUninitialize();next->done=true;
     }).detach();}catch(...){next->message=L"Could not start lookup.";next->done=true;}
@@ -265,6 +270,9 @@ static void refresh(){
     SetDlgItemTextW(dialog,Status,result->message.c_str());list_albums();rendered=true;
 }
 #include "mix_lab.inc"
+static void show_provider(HWND h){
+    for(int id:{(int)Key,(int)Save,2611,2616})ShowWindow(GetDlgItem(h,id),use_lastfm?SW_SHOW:SW_HIDE);
+}
 static INT_PTR CALLBACK proc(HWND h,UINT msg,WPARAM w,LPARAM l){
     switch(msg){
     case WM_MEASUREITEM:
@@ -272,8 +280,13 @@ static INT_PTR CALLBACK proc(HWND h,UINT msg,WPARAM w,LPARAM l){
             ((MEASUREITEMSTRUCT*)l)->itemHeight=std::max(18L,units.bottom);return TRUE;}
         break;
     case WM_DRAWITEM:if(w==Albums){paint_edition(*(DRAWITEMSTRUCT*)l);return TRUE;}break;
-    case WM_INITDIALOG:
+    case WM_INITDIALOG:{
         theme_dialog(h);
+        DWORD source=0,bytes=sizeof(source);
+        RegGetValueW(HKEY_CURRENT_USER,provider_key,L"Provider",RRF_RT_REG_DWORD,nullptr,&source,&bytes);
+        use_lastfm=source==1;
+        for(auto name:{L"ListenBrainz / MusicBrainz",L"Last.fm (Pro key)"})SendDlgItemMessageW(h,2614,CB_ADDSTRING,0,(LPARAM)name);
+        SendDlgItemMessageW(h,2614,CB_SETCURSEL,use_lastfm,0);show_provider(h);
         player_artist=l?(const wchar_t*)l:L"";
         CheckDlgButton(h,2612,BST_CHECKED);
         nav_icon=(HICON)LoadImageW(GetModuleHandleW(nullptr),MAKEINTRESOURCEW(2701),IMAGE_ICON,16,16,LR_SHARED);
@@ -289,6 +302,7 @@ static INT_PTR CALLBACK proc(HWND h,UINT msg,WPARAM w,LPARAM l){
         SetDlgItemTextW(h,Status,L"Enter an artist and choose Explore.");
         if(l && *(const wchar_t*)l)explore((const wchar_t*)l,true);
         return TRUE;
+    }
     case WM_TIMER:{
         static int shown_index;
         if(library->done!=shown_index){shown_index=library->done;rendered=false;list_albums();}
@@ -296,6 +310,11 @@ static INT_PTR CALLBACK proc(HWND h,UINT msg,WPARAM w,LPARAM l){
     }
     case WM_COMMAND:{
         int id=LOWORD(w),note=HIWORD(w);
+        if(id==2614 && note==CBN_SELCHANGE){
+            DWORD source=SendDlgItemMessageW(h,2614,CB_GETCURSEL,0,0)==1;use_lastfm=source!=0;
+            RegSetKeyValueW(HKEY_CURRENT_USER,provider_key,L"Provider",REG_DWORD,&source,sizeof(source));
+            visited.clear();result.reset();show_provider(h);explore(input(h,Artist),true);return TRUE;
+        }
         if(id==2613){open_mix(h);return TRUE;}
         if(id==2612){if(IsDlgButtonChecked(h,2612)==BST_CHECKED && !player_artist.empty())explore(player_artist,true);}
         else if(id==Albums && note==LBN_SELCHANGE){

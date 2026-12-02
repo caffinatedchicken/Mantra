@@ -1,5 +1,7 @@
 # Build and verification
 
+0.43 checks the keyless provider and Last.fm selector on a packaged Windows build. The live discovery check needs HTTPS access to MusicBrainz and ListenBrainz.
+
 0.42: compile tests/mix_match.cpp with C++17 and run it. Test the final portable ZIP with the packaged Windows launch workflow.
 
 0.41: run tests/track_caption.c and node tests/lyrics.js. Check native text settings, focus highlights, and live repaint on Windows.

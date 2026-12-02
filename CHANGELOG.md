@@ -1,5 +1,12 @@
 # Changelog
 
+When ListenBrainz rankings are unavailable, Mix Lab labels its fallback selection of official MusicBrainz singles.
+
+
+## 0.43 · Discovery sources
+
+ListenBrainz and MusicBrainz are the keyless default. Last.fm remains selectable. The selected provider is remembered and supplies Greatest Hits rankings.
+
 ## 0.42 · Greatest Hits
 
 Generate a ranked selection for one library artist from Rabbit Hole. Preview source, edition and available track quality before adding selected tracks to the queue.
