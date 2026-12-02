@@ -72,7 +72,7 @@ extern "C" bool drop_albums(HWND tree,HTREEITEM item,int (*append)(const wchar_t
     drops.push_back(std::move(plan));
     return true;
 }
-extern "C" bool write_m3u(const wchar_t *file,int count,const wchar_t* (*path)(int)){
+template<class PathAt> static bool write_playlist(const wchar_t *file,int count,PathAt path){
     wchar_t tmp[MAX_PATH];
     if(!GetTempFileNameW(fs::path(file).parent_path().c_str(),L"m3u",0,tmp))return false;
     std::ofstream out(fs::path(tmp),std::ios::binary|std::ios::trunc);
@@ -84,6 +84,12 @@ extern "C" bool write_m3u(const wchar_t *file,int count,const wchar_t* (*path)(i
     out.close();
     if(out && MoveFileExW(tmp,file,MOVEFILE_REPLACE_EXISTING|MOVEFILE_WRITE_THROUGH))return true;
     DeleteFileW(tmp);return false;
+}
+extern "C" bool write_m3u(const wchar_t *file,int count,const wchar_t* (*path)(int)){
+    return write_playlist(file,count,path);
+}
+extern "C" bool write_mix_m3u(const wchar_t *file,int count,const wchar_t* const* paths){
+    return write_playlist(file,count,[&](int i){return paths[i];});
 }
 extern "C" bool add_m3u(const wchar_t *file,int (*append)(const wchar_t*)){
     std::ifstream in(fs::path(file),std::ios::binary|std::ios::ate);

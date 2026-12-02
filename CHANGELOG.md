@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.45 · Rabbit Hole Mix and portable compilations
+
+Generate a multi-artist mix, save selected tracks as M3U8 or export tagged MP3 copies.
+
 When ListenBrainz rankings are unavailable, Mix Lab labels its fallback selection of official MusicBrainz singles.
 
 

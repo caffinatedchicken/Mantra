@@ -74,7 +74,7 @@ BEGIN
     PUSHBUTTON "Follow artist", 2605, 9, 124, 84, 17
     LTEXT "Albums in your library · first playable track", -1, 9, 149, 224, 11
     LISTBOX 2606, 9, 161, 337, 43, 0x50a10151
-    PUSHBUTTON "Greatest Hits…", 2613, 101, 206, 90, 17
+    PUSHBUTTON "Mix Lab…", 2613, 101, 206, 90, 17
     PUSHBUTTON "Open album", 2607, 9, 206, 84, 17
     PUSHBUTTON "Get Last.fm key…", 2611, 261, 206, 85, 17
     LTEXT "Last.fm API key", 2616, 9, 234, 66, 12
@@ -83,16 +83,50 @@ BEGIN
     LTEXT "", 2610, 9, 251, 337, 22
 END
 
-2800 DIALOGEX 0, 0, 396, 210
+2800 DIALOGEX 0, 0, 396, 236
 STYLE 0x80ca00c0
 CAPTION "MANTRA · Mix Lab"
 FONT 9, "Segoe UI"
 BEGIN
-    LTEXT "", 2801, 8, 9, 233, 18
+    LTEXT "", 2801, 8, 9, 132, 18
+    COMBOBOX 2807, 141, 7, 101, 65, 0x50210003
     COMBOBOX 2802, 247, 7, 58, 85, 0x50210003
     DEFPUSHBUTTON "Generate", 2803, 311, 6, 76, 18
-    LISTBOX 2804, 8, 31, 379, 123, 0x50a10941
-    LTEXT "", 2805, 8, 156, 379, 27
-    PUSHBUTTON "Add selected to queue", 2806, 8, 185, 121, 18
-    PUSHBUTTON "Close", 2, 310, 185, 77, 18
+    LTEXT "Related artists", 2811, 8, 34, 64, 12
+    COMBOBOX 2808, 75, 30, 42, 75, 0x50210003
+    LTEXT "Tracks each", 2812, 131, 34, 58, 12
+    COMBOBOX 2809, 196, 30, 42, 75, 0x50210003
+    LISTBOX 2804, 8, 55, 379, 123, 0x50a10941
+    LTEXT "", 2805, 8, 180, 379, 27
+    PUSHBUTTON "Add selected to queue", 2806, 8, 209, 121, 18
+    PUSHBUTTON "Save playlist…", 2810, 133, 209, 84, 18
+    PUSHBUTTON "Export mix…", 2813, 220, 209, 83, 18
+    PUSHBUTTON "Close", 2, 310, 209, 77, 18
+END
+
+2820 DIALOGEX 0, 0, 363, 276
+STYLE 0x80ca00c0
+CAPTION "MANTRA · Album Forge"
+FONT 9, "Segoe UI"
+BEGIN
+    LTEXT "Compilation", -1, 8, 10, 58, 12
+    EDITTEXT 2831, 69, 7, 285, 15, 0x50810080
+    LTEXT "Destination", -1, 8, 31, 58, 12
+    EDITTEXT 2832, 69, 28, 222, 15, 0x50810080
+    PUSHBUTTON "Browse…", 2833, 295, 27, 59, 17
+    LTEXT "Format", -1, 8, 52, 50, 12
+    COMBOBOX 2834, 69, 49, 166, 100, 0x50210003
+    PUSHBUTTON "Cover art…", 2839, 239, 48, 115, 18
+    COMBOBOX 2835, 69, 70, 53, 65, 0x50210003
+    COMBOBOX 2836, 125, 70, 69, 80, 0x50210003
+    COMBOBOX 2837, 197, 70, 75, 65, 0x50210003
+    COMBOBOX 2838, 275, 70, 79, 65, 0x50210003
+    LTEXT "Cover (optional)", -1, 8, 94, 60, 12
+    EDITTEXT 2844, 69, 91, 285, 15, 0x50810080
+    LTEXT "Converting lossy audio or increasing its resolution cannot restore lost detail.", -1, 8, 112, 345, 14
+    LISTBOX 2841, 8, 128, 346, 91, 0x50a10001
+    LTEXT "", 2840, 8, 222, 346, 23
+    DEFPUSHBUTTON "Export", 2842, 8, 251, 82, 17
+    PUSHBUTTON "Retry failed tracks", 2843, 96, 251, 125, 17
+    PUSHBUTTON "Cancel", 2, 289, 251, 65, 17
 END

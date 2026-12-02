@@ -1,5 +1,7 @@
 # Build and verification
 
+0.45 uses the existing Zig toolchain. MP3 export requires an FFmpeg build with libmp3lame. The portable ZIP does not bundle FFmpeg.
+
 0.43 checks the keyless provider and Last.fm selector on a packaged Windows build. The live discovery check needs HTTPS access to MusicBrainz and ListenBrainz.
 
 0.42: compile tests/mix_match.cpp with C++17 and run it. Test the final portable ZIP with the packaged Windows launch workflow.

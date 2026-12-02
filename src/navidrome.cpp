@@ -7,6 +7,7 @@
 #include <map>
 #include "nav_catalog.h"
 #include "mix_match.h"
+#include "forge_format.h"
 #include "../third_party/picojson/picojson.h"
 #include "album_tags.h"
 #include "app_theme.h"
@@ -40,7 +41,7 @@ struct Query{
     std::vector<NavQuality> qualities;
     std::vector<NavAlbum> albums;
     std::set<string> ids;
-    unsigned offset=0,rows=0;
+    unsigned offset=0,rows=0,song_seconds=0;uint64_t song_bytes=0;
     bool describe=false;wstring artist_name,album_name,song_name;
     bool sync=false,ok=false,ampache=false;
     std::atomic<bool> cancelled{false};
@@ -108,6 +109,7 @@ static bool parse(Query &q,const std::vector<BYTE> &bytes){
             if(!wcscmp(name,L"subsonic-response"))root=attribute(r,L"status")==L"ok";
             else if(root && q.describe && !wcscmp(name,L"song") && utf8(attribute(r,L"id"))==q.song_id){
                 list=true;q.artist_name=attribute(r,L"artist");q.album_name=attribute(r,L"album");q.song_name=attribute(r,L"title");
+                q.song_seconds=wcstoul(attribute(r,L"duration").c_str(),nullptr,10);q.song_bytes=wcstoull(attribute(r,L"size").c_str(),nullptr,10);
             }
             else if(root && !q.album_id.empty() && !wcscmp(name,L"album") && utf8(attribute(r,L"id"))==q.album_id){list=true;q.cover_id=utf8(attribute(r,L"coverArt"));}
             else if(list && !q.album_id.empty() && !wcscmp(name,L"song")){
@@ -330,3 +332,11 @@ extern "C" void nav_describe_track(const wchar_t *path,wchar_t *artist,wchar_t *
 }
 
 #include "rabbit.inc"
+extern "C" void forge_playlist(HWND owner,int count,const wchar_t* (*path)(int)){
+    if(!count){MessageBoxW(owner,L"Add tracks to the playlist first.",L"Album Forge",MB_OK);return;}
+    std::vector<MixTrack> tracks;
+    for(int i=0;i<count;i++){auto p=path(i);if(!p)return;MixTrack t;t.path=p;t.mp3=mp3_path(p);tracks.push_back(std::move(t));}
+    rabbit::mix_export::open(std::move(tracks));
+}
+extern "C" int forge_key(MSG *msg){auto h=rabbit::mix_export::window;return h && IsDialogMessageW(h,msg);}
+extern "C" void forge_close(){if(auto h=rabbit::mix_export::window)DestroyWindow(h);}

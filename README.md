@@ -5,7 +5,7 @@ When ListenBrainz rankings are unavailable, Mix Lab labels its fallback selectio
 
 ![MANTRA copper knot and record grooves](assets/mantra-logo.png)
 
-**Windows 11 x64 portable preview** · [Download MANTRA 0.44](https://github.com/caffinatedchicken/Mantra/raw/refs/heads/main/downloads/MANTRA-0.44-Windows-x64.zip)
+**Windows 11 x64 portable preview** · [Download MANTRA 0.45](https://github.com/caffinatedchicken/Mantra/raw/refs/heads/main/downloads/MANTRA-0.45-Windows-x64.zip)
 
 Extract the ZIP, run MANTRA.exe and select a FLAC file. Each release includes the corresponding source and license. These are unsigned development previews.
 
@@ -13,6 +13,7 @@ For Ampache, choose **Sources → Ampache (HTTPS)**. Enter the server base URL (
 
 | Version | Change |
 |---|---|
+| [0.45](https://github.com/caffinatedchicken/Mantra/raw/refs/heads/main/downloads/MANTRA-0.45-Windows-x64.zip) | Rabbit Hole Mix, M3U8 and portable MP3 export |
 | [0.44](https://github.com/caffinatedchicken/Mantra/raw/refs/heads/main/downloads/MANTRA-0.44-Windows-x64.zip) | Automatic retry for busy MusicBrainz lookups |
 | [0.43](https://github.com/caffinatedchicken/Mantra/raw/refs/heads/main/downloads/MANTRA-0.43-Windows-x64.zip) | Keyless ListenBrainz discovery and selectable Last.fm |
 | [0.42](https://github.com/caffinatedchicken/Mantra/raw/refs/heads/main/downloads/MANTRA-0.42-Windows-x64.zip) | Mix Lab · Artist Greatest Hits |
@@ -112,3 +113,5 @@ Expand a Navidrome source for a continuous list of albums. Type artist or album 
 Album Roulette now draws from every mounted Navidrome catalog and local folder, independently of the browser search. Existing catalogs work immediately with All genres. Refresh the server once to index its genre tags. Artwork and original FLAC track actions use the existing HTTPS connection.
 
 Extract the entire package. Play music and open Windows → Psychedelic Mode for four Geiss MilkDrop presets rendered by Butterchurn. Use Next, Rotate (30 seconds) or Fullscreen. F11 or double-click also toggles fullscreen. The window uses the installed Microsoft Edge WebView2 Runtime and WebGL 2.
+
+In Rabbit Hole, select an indexed artist and open Mix Lab. Choose Rabbit Hole Mix, set the seed track limit, related artists and tracks per artist, then Generate. Ctrl-click to deselect tracks. Save playlist writes references for MANTRA. MP3 folder creates a new named folder with a relative playlist and tagged MP3 copies (320 kbps, 44.1 kHz). Place ffmpeg.exe beside MANTRA.exe or choose it when prompted. A higher bitrate cannot restore quality lost in a lossy source.
