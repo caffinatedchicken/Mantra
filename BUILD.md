@@ -1,5 +1,7 @@
 # Build and verification
 
+0.42: compile tests/mix_match.cpp with C++17 and run it. Test the final portable ZIP with the packaged Windows launch workflow.
+
 0.41: run tests/track_caption.c and node tests/lyrics.js. Check native text settings, focus highlights, and live repaint on Windows.
 
 0.40 embeds the source favicons from assets/sources. Their origins and licenses accompany the binary and source. Check the built dialog strings and icon payloads, then test following a player artist change on Windows.

@@ -1,4 +1,6 @@
-MANTRA · Første Windows-test · 0.41.1
+MANTRA · Første Windows-test · 0.42
+
+Rabbit Hole → Greatest Hits… → Top 10 → Generate. Ctrl-klik for at fravælge numre og brug Add selected to queue.
 
 Vælg Skin Roulette → Text font, color and effects… for at ændre teksten. Use skin text defaults gendanner skinnets tekst.
 

@@ -1,4 +1,4 @@
-param([Parameter(Mandatory)][string]$Package,[Parameter(Mandatory)][string]$Version)
+param([Parameter(Mandatory)][string]$Package,[Parameter(Mandatory)][string]$Version,[switch]$TestMix)
 $ErrorActionPreference = 'Stop'
 $archive = (Resolve-Path $Package).Path
 $dir = Join-Path ([IO.Path]::GetTempPath()) ([guid]::NewGuid())
@@ -14,6 +14,7 @@ try {
     } until ($ready -or [DateTime]::UtcNow -gt $timeout)
     if (!$ready) { throw "Player window missing or unresponsive. Observed '$($app.MainWindowTitle)'" }
     Write-Output "Opened '$($app.MainWindowTitle)' from SHA256 $((Get-FileHash $archive).Hash)"
+    if ($TestMix) { & "$PSScriptRoot/test-mix-window.ps1" $app; $app.Refresh() }
     if (!$app.CloseMainWindow() -or !$app.WaitForExit(10000) -or $app.ExitCode -ne 0) { throw 'Player failed to close cleanly' }
 } finally {
     if ($app -and !$app.HasExited) { $app.Kill(); $app.WaitForExit() }

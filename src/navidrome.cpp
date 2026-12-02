@@ -6,6 +6,8 @@
 #include <filesystem>
 #include <map>
 #include "nav_catalog.h"
+#include "mix_match.h"
+#include "album_tags.h"
 #include "app_theme.h"
 #include "track_caption.h"
 #include <winhttp.h>
@@ -30,6 +32,9 @@ static std::map<std::pair<wstring,string>,string> track_albums;
 struct Query{
     wstring url,user,password,status,key;
     string album_id,song_id,cover_id;
+    bool mix_metadata=false;
+    std::vector<wstring> mix_titles,mix_artists;
+    std::vector<unsigned> durations;
     std::vector<wstring> songs;
     std::vector<NavQuality> qualities;
     std::vector<NavAlbum> albums;
@@ -117,6 +122,7 @@ static bool parse(Query &q,const std::vector<BYTE> &bytes){
                 meta.kbps=numeric(L"bitRate",65535);meta.bits=numeric(L"bitDepth",32);meta.rate=numeric(L"samplingRate",1048575);
                 auto path=attribute(r,L"path");auto slash=path.find_last_of(L"/\\");
                 if(slash!=wstring::npos)meta.medium=medium_words(path.substr(0,slash).c_str());
+                if(q.mix_metadata){q.mix_titles.push_back(title);q.mix_artists.push_back(attribute(r,L"artist"));q.durations.push_back(numeric(L"duration",86400));}
                 q.qualities.push_back(meta);
                 {std::lock_guard<std::mutex> lock(quality_lock);hints[{q.key,id}]=meta;track_albums[{q.key,id}]=q.album_id;}
                 for(auto &c:title)if(c<32 || c==L'\\' || c==L'/')c=L' ';

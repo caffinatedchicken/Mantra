@@ -1,5 +1,7 @@
 # Development roadmap
 
+0.42 introduces single-artist Greatest Hits. Similar-artist mixes and Album Forge export remain planned.
+
 0.41 extends skin support to companion windows and separates track captions from playback paths.
 
 0.40 refines Rabbit Hole for browsing editions and following playback.

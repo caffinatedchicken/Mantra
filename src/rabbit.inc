@@ -54,7 +54,7 @@ static bool save_key(wstring &s){
     c.Persist=CRED_PERSIST_LOCAL_MACHINE;c.CredentialBlob=(BYTE*)s.data();c.CredentialBlobSize=64;
     return CredWriteW(&c,0)!=FALSE;
 }
-static bool parse_names(const std::vector<BYTE> &bytes,Result &out){
+static bool parse_names(const std::vector<BYTE> &bytes,Result &out,bool top){
     if(bytes.empty())return false;
     IStream *stream=SHCreateMemStream(bytes.data(),(UINT)bytes.size());if(!stream)return false;
     IXmlReader *xml=nullptr;bool ok=false,inside=false,name=false;
@@ -67,23 +67,23 @@ static bool parse_names(const std::vector<BYTE> &bytes,Result &out){
             if(type==XmlNodeType_Element){
                 const wchar_t *n=nullptr;xml->GetLocalName(&n,nullptr);if(!n)continue;
                 if(depth==0)ok=!wcscmp(n,L"lfm") && attribute(xml,L"status")==L"ok";
-                if(depth==1)inside=!wcscmp(n,L"similarartists");
+                if(depth==1)inside=!wcscmp(n,top?L"toptracks":L"similarartists");
                 name=inside && depth==3 && !wcscmp(n,L"name");
             }else if(name && (type==XmlNodeType_Text || type==XmlNodeType_CDATA)){
                 const wchar_t *v=nullptr;UINT len=0;xml->GetValue(&v,&len);
-                if(v && len && len<=512 && out.names.size()<20)out.names.emplace_back(v,len);
+                if(v && len && len<=512 && out.names.size()<(top?100u:20u))out.names.emplace_back(v,len);
             }else if(type==XmlNodeType_EndElement)name=false;
         }
         xml->Release();
     }
     stream->Release();return ok && hr==S_FALSE;
 }
-static void lookup(const wstring &artist,const wstring &key,Result &out){
+static void lookup(const wstring &artist,const wstring &key,Result &out,bool top=false){
     Request r;r.session.h=WinHttpOpen(L"MANTRA/0.39",WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY,nullptr,nullptr,0);
     if(!r.session.h)return;
     WinHttpSetTimeouts(r.session.h,5000,7000,7000,9000);
     r.conn.h=WinHttpConnect(r.session.h,L"ws.audioscrobbler.com",443,0);if(!r.conn.h)return;
-    auto path=L"/2.0/?method=artist.getsimilar&limit=12&autocorrect=1&artist="+wide(encoded(utf8(artist)))+L"&api_key="+key;
+    auto path=wstring(top?L"/2.0/?method=artist.gettoptracks&limit=100":L"/2.0/?method=artist.getsimilar&limit=12")+L"&autocorrect=1&artist="+wide(encoded(utf8(artist)))+L"&api_key="+key;
     r.req.h=WinHttpOpenRequest(r.conn.h,L"GET",path.c_str(),nullptr,nullptr,nullptr,WINHTTP_FLAG_SECURE);
     SecureZeroMemory(path.data(),path.size()*sizeof(wchar_t));
     DWORD redirects=WINHTTP_OPTION_REDIRECT_POLICY_NEVER;
@@ -98,7 +98,7 @@ static void lookup(const wstring &artist,const wstring &key,Result &out){
         if(!WinHttpReadData(r.req.h,chunk,sizeof(chunk),&count) || bytes.size()+count>512*1024)return;
         bytes.insert(bytes.end(),chunk,chunk+count);
     }while(count);
-    if(parse_names(bytes,out))out.message=out.names.empty()?L"No similar artists found.":L"Select an artist to see its albums, or double-click to follow.";
+    if(parse_names(bytes,out,top))out.message=out.names.empty()?L"No similar artists found.":L"Select an artist to see its albums, or double-click to follow.";
 }
 static void request(wstring artist){
     rendered=false;
@@ -264,6 +264,7 @@ static void refresh(){
     if(!trail.empty() && !result->names.empty())visited[normal(trail.back())]=result;
     SetDlgItemTextW(dialog,Status,result->message.c_str());list_albums();rendered=true;
 }
+#include "mix_lab.inc"
 static INT_PTR CALLBACK proc(HWND h,UINT msg,WPARAM w,LPARAM l){
     switch(msg){
     case WM_MEASUREITEM:
@@ -295,6 +296,7 @@ static INT_PTR CALLBACK proc(HWND h,UINT msg,WPARAM w,LPARAM l){
     }
     case WM_COMMAND:{
         int id=LOWORD(w),note=HIWORD(w);
+        if(id==2613){open_mix(h);return TRUE;}
         if(id==2612){if(IsDlgButtonChecked(h,2612)==BST_CHECKED && !player_artist.empty())explore(player_artist,true);}
         else if(id==Albums && note==LBN_SELCHANGE){
             auto row=SendDlgItemMessageW(h,Albums,LB_GETCURSEL,0,0);

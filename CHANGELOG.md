@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.42 · Greatest Hits
+
+Generate a ranked selection for one library artist from Rabbit Hole. Preview source, edition and available track quality before adding selected tracks to the queue.
+
 ## 0.41.1
 
 Fix the startup error reporting a missing GetWindowSubclass entry point. The skin refresh now finds companion dialogs by a window property.
