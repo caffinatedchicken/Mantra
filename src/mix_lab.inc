@@ -4,7 +4,7 @@ struct MixRun{
     std::shared_ptr<Snapshot> catalog;
     wstring artist,status;
     unsigned limit=10;
-    bool last=false;
+    bool last=false,singles=false;
     std::atomic<bool> stop{false},done{false};
     std::vector<MixTrack> tracks;
     std::vector<wstring> ranking;
@@ -18,7 +18,7 @@ static void generate_mix(MixRun &mix){
         if(mix.last)lookup(mix.artist,key,top,true);else brainz_lookup(mix.artist,top,true);
         SecureZeroMemory(key.data(),key.size()*sizeof(wchar_t));
         if(top.names.empty()){mix.status=top.message.empty()?L"No ranking available.":top.message;return;}
-        mix.ranking=std::move(top.names);
+        mix.singles=top.singles;mix.ranking=std::move(top.names);
     }
     std::map<wstring,MixTrack> matches;
     for(auto &name:mix.ranking)matches.emplace(mix_key(name),MixTrack{});
@@ -59,12 +59,12 @@ static void generate_mix(MixRun &mix){
             if(mix.tracks.size()==mix.limit)break;
         }
     }
-    mix.status=std::to_wstring(mix.tracks.size())+L" of "+std::to_wstring(mix.limit)+L" matched. Ctrl-click to change the selection.";
+    mix.status=(mix.singles?L"MusicBrainz singles (popularity unavailable). ":L"")+std::to_wstring(mix.tracks.size())+L" of "+std::to_wstring(mix.limit)+L" matched. Ctrl-click to change the selection.";
     if(unavailable)mix.status+=L" Unavailable albums: "+std::to_wstring(unavailable);
 }
 struct MixWindow{
     wstring artist;std::shared_ptr<MixRun> run;
-    std::vector<wstring> ranks;
+    std::vector<wstring> ranks;bool singles=false;
 };
 static INT_PTR CALLBACK mix_proc(HWND h,UINT msg,WPARAM w,LPARAM l){
     auto state=(MixWindow*)GetWindowLongPtrW(h,DWLP_USER);
@@ -78,7 +78,7 @@ static INT_PTR CALLBACK mix_proc(HWND h,UINT msg,WPARAM w,LPARAM l){
     if(!state)return FALSE;
     if(msg==WM_TIMER && state->run && state->run->done){
         KillTimer(h,1);auto &mix=*state->run;
-        state->ranks=mix.ranking;
+        state->singles=mix.singles;state->ranks=mix.ranking;
         for(auto &t:mix.tracks){
             auto label=t.title+L"   ·   "+t.album+L"   ·   "+t.source+L"   ·   "+rabbit_quality(t.bits,t.rate,t.mp3,t.kbps);
             if(t.seconds){wchar_t duration[32];swprintf(duration,32,L"   %u:%02u",t.seconds/60,t.seconds%60);label+=duration;}
@@ -93,7 +93,7 @@ static INT_PTR CALLBACK mix_proc(HWND h,UINT msg,WPARAM w,LPARAM l){
         static const unsigned limits[]={5,10,20,50};
         auto idx=SendDlgItemMessageW(h,2802,CB_GETCURSEL,0,0);if(idx<0 || idx>3)return TRUE;
         auto mix=std::make_shared<MixRun>();mix->last=use_lastfm;mix->artist=state->artist;mix->catalog=library;
-        mix->limit=limits[idx];mix->ranking=state->ranks;state->run=mix;
+        mix->singles=state->singles;mix->limit=limits[idx];mix->ranking=state->ranks;state->run=mix;
         SendDlgItemMessageW(h,2804,LB_RESETCONTENT,0,0);
         EnableWindow(GetDlgItem(h,2803),FALSE);EnableWindow(GetDlgItem(h,2806),FALSE);
         SetDlgItemTextW(h,2805,L"Matching ranked titles against your albums…");

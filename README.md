@@ -1,5 +1,8 @@
 # MANTRA
 
+When ListenBrainz rankings are unavailable, Mix Lab labels its fallback selection of official MusicBrainz singles.
+
+
 ![MANTRA copper knot and record grooves](assets/mantra-logo.png)
 
 **Windows 11 x64 portable preview** · [Download MANTRA 0.43](https://github.com/caffinatedchicken/Mantra/raw/refs/heads/main/downloads/MANTRA-0.43-Windows-x64.zip)

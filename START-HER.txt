@@ -1,5 +1,8 @@
 MANTRA · Første Windows-test · 0.43
 
+Hvis ListenBrainz mangler en hitliste, viser Mix Lab et mærket udvalg af MusicBrainz-singler.
+
+
 Rabbit Hole bruger ListenBrainz / MusicBrainz uden nøgle. Kilden kan ændres ved Similar artists og bruges også til Greatest Hits.
 
 Rabbit Hole → Greatest Hits… → Top 10 → Generate. Ctrl-klik for at fravælge numre og brug Add selected to queue.

@@ -20,6 +20,7 @@ struct Snapshot{
     ~Snapshot(){roulette_free(r);}
 };
 struct Result{
+    bool singles=false;
     std::vector<wstring> names;
     wstring message;
     std::atomic<bool> done{false};

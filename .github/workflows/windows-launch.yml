@@ -21,4 +21,10 @@ jobs:
           New-Item -ItemType Directory -Force $catalog | Out-Null
           $rows = @('MANTRA-NAV-2','"https://fixture.invalid" "tester" 2','"album1" "Fixture Artist — Fixture Album" ""','"album2" "Portishead — Dummy Album" ""')
           [IO.File]::WriteAllText((Join-Path $catalog 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.catalog'), ($rows -join "`n") + "`n")
+          $fixture = Join-Path $env:RUNNER_TEMP 'mix-library'
+          New-Item -ItemType Directory -Force $fixture | Out-Null
+          Copy-Item tests/mix-silence.flac $fixture
+          $roots = [Microsoft.Win32.Registry]::CurrentUser.CreateSubKey('Software\MANTRA\Phase1\Albums')
+          $roots.SetValue($fixture,$fixture)
+          $roots.Close()
           ./tools/test-package-launch.ps1 "downloads/MANTRA-$version-Windows-x64.zip" $version -TestMix

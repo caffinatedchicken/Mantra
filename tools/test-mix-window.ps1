@@ -49,17 +49,23 @@ if ($count -le 0) {
 Write-Output "Live lookup returned $count similar artists for Portishead."
 Click $rabbit 2613
 $freeMix = Await-Dialog 'MANTRA · Mix Lab'
-Click $freeMix 2803
+Click $freeMix 2806803
 $deadline = [DateTime]::UtcNow.AddSeconds(45)
 do {
     Start-Sleep -Milliseconds 250
     $status = [Text.StringBuilder]::new(300)
     [void][MixUI]::Read([MixUI]::GetDlgItem($freeMix,2805),13,300,$status)
 } until ($status.ToString() -like '*of 10 matched*' -or [DateTime]::UtcNow -gt $deadline)
-if ($status.ToString() -notlike '*of 10 matched*') { throw "ListenBrainz ranking: $status" }
+if ($status.ToString() -notmatch '\b1 of 10 matched') { throw "ListenBrainz ranking: $status" }
 Write-Output "Live ranking resolved and checked the test library: $status"
-Click $freeMix 2
-Start-Sleep -Milliseconds 300
+Click $freeMix 2806
+$deadline = [DateTime]::UtcNow.AddSeconds(5)
+do {
+    Start-Sleep -Milliseconds 150
+    $queue = [Microsoft.Win32.Registry]::GetValue('HKEY_CURRENT_USER\Software\MANTRA\Phase1','Playlist',$null)
+} until (($queue -match 'mix-silence\.flac$') -or [DateTime]::UtcNow -gt $deadline)
+if (!($queue -match 'mix-silence\.flac$')) { throw 'Fixture track missing from saved queue' }
+Write-Output 'Confirmed the generated match was saved to the queue.' 
 [void][MixUI]::Number($provider,334,1,0)
 Click $rabbit (2614 + 65536)
 [void][MixUI]::SendMessage([MixUI]::GetDlgItem($rabbit,2601),12,[IntPtr]::Zero,'Fixture Artist')
