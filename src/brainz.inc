@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-static bool brainz_json(const wchar_t *host,const wstring &path,picojson::value &doc,wstring &message){
+#include "brainz_retry.h"
+static bool brainz_json(const wchar_t *host,const wstring &path,picojson::value &doc,wstring &message,BrainzBusy *busy=nullptr){
     Request r;
-    r.session.h=WinHttpOpen(L"MANTRA/0.43 (https://github.com/caffinatedchicken/Mantra)",WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY,nullptr,nullptr,0);
+    r.session.h=WinHttpOpen(L"MANTRA/0.44 (https://github.com/caffinatedchicken/Mantra)",WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY,nullptr,nullptr,0);
     message=wstring(L"Could not reach ")+host+L". Try again later.";
     if(!r.session.h)return false;
     WinHttpSetTimeouts(r.session.h,5000,7000,7000,10000);
@@ -13,6 +14,12 @@ static bool brainz_json(const wchar_t *host,const wstring &path,picojson::value 
        !WinHttpSendRequest(r.req.h,L"Accept: application/json",-1,nullptr,0,0,0) || !WinHttpReceiveResponse(r.req.h,nullptr))return false;
     DWORD status=0,size=sizeof(status);
     if(!WinHttpQueryHeaders(r.req.h,WINHTTP_QUERY_STATUS_CODE|WINHTTP_QUERY_FLAG_NUMBER,nullptr,&status,&size,nullptr))return false;
+    if(busy && (status==503 || status==429)){
+        busy->status=status;
+        wchar_t value[128]{};DWORD bytes=sizeof(value);
+        if(WinHttpQueryHeaders(r.req.h,WINHTTP_QUERY_CUSTOM,L"Retry-After",value,&bytes,nullptr))
+            busy->retry_after=value;
+    }
     if(status!=200){message=wstring(host)+L" returned HTTP "+std::to_wstring(status)+L". Try again later.";return false;}
     string body;char chunk[8192];DWORD n=0;
     do{
@@ -28,9 +35,11 @@ static string brainz_field(const picojson::value &row,const string &key){
 static bool musicbrainz_json(const wstring &path,picojson::value &doc,wstring &message){
     static std::mutex gate;static ULONGLONG next=0;
     std::lock_guard<std::mutex> lock(gate);
-    auto now=GetTickCount64();if(now<next)Sleep((DWORD)(next-now));
-    next=GetTickCount64()+1100;
-    return brainz_json(L"musicbrainz.org",path,doc,message);
+    return retry_musicbrainz([&](BrainzBusy &busy){
+        auto now=GetTickCount64();if(now<next)Sleep((DWORD)(next-now));
+        next=GetTickCount64()+1100;
+        return brainz_json(L"musicbrainz.org",path,doc,message,&busy);
+    },[](unsigned ms){Sleep(ms);});
 }
 static string resolve_artist(const wstring &artist,wstring &message){
     static std::mutex guard;static std::map<wstring,string> ids;

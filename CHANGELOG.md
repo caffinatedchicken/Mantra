@@ -3,6 +3,10 @@
 When ListenBrainz rankings are unavailable, Mix Lab labels its fallback selection of official MusicBrainz singles.
 
 
+## 0.44 · MusicBrainz availability
+
+Rabbit Hole and Mix Lab retry temporary HTTP 503 and 429 responses up to twice. Long or date-based Retry-After requests end the lookup.
+
 ## 0.43 · Discovery sources
 
 ListenBrainz and MusicBrainz are the keyless default. Last.fm remains selectable. The selected provider is remembered and supplies Greatest Hits rankings.
