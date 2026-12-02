@@ -7,7 +7,9 @@ using System.Runtime.InteropServices;
 public static class MixUI {
     [DllImport("user32.dll",CharSet=CharSet.Unicode)] public static extern IntPtr FindWindow(string cls,string title);
     [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr h,uint msg,int w,IntPtr l);
-    [DllImport("user32.dll",CharSet=CharSet.Unicode)] public static extern uint SetDlgItemText(IntPtr h,int id,string text);
+    [DllImport("user32.dll")] public static extern IntPtr GetDlgItem(IntPtr h,int id);
+    [DllImport("user32.dll",CharSet=CharSet.Unicode)] public static extern IntPtr SendMessage(IntPtr h,uint msg,IntPtr w,string text);
+    [DllImport("user32.dll",CharSet=CharSet.Unicode,EntryPoint="SendMessageW")] public static extern IntPtr Read(IntPtr h,uint msg,IntPtr w,StringBuilder text);
     [DllImport("user32.dll",CharSet=CharSet.Unicode)] public static extern uint GetDlgItemText(IntPtr h,int id,StringBuilder text,int count);
 }
 '@
@@ -28,7 +30,7 @@ $index = [Array]::IndexOf($commands,'RABBIT')
 if ($index -lt 0) { throw 'Missing Rabbit Hole menu command' }
 Click $Player.MainWindowHandle (101+$index)
 $rabbit = Await-Dialog 'MANTRA · Rabbit Hole'
-[void][MixUI]::SetDlgItemText($rabbit,2601,'Fixture Artist')
+[void][MixUI]::SendMessage([MixUI]::GetDlgItem($rabbit,2601),12,[IntPtr]::Zero,'Fixture Artist')
 Click $rabbit 2602
 # The album index is built asynchronously.
 $deadline = [DateTime]::UtcNow.AddSeconds(12)
@@ -37,12 +39,19 @@ do {
     Start-Sleep -Milliseconds 200
     $mix = [MixUI]::FindWindow('#32770','MANTRA · Mix Lab')
 } until ($mix -ne [IntPtr]::Zero -or [DateTime]::UtcNow -gt $deadline)
-if ($mix -eq [IntPtr]::Zero) { throw 'Missing Mix Lab for indexed fixture artist' }
+if ($mix -eq [IntPtr]::Zero) {
+    foreach ($id in 2601,2610) {
+        $text = [Text.StringBuilder]::new(500)
+        [void][MixUI]::Read([MixUI]::GetDlgItem($rabbit,$id),13,500,$text)
+        Write-Output "Control $id displayed '$text'"
+    }
+    throw 'Missing Mix Lab for indexed fixture artist'
+}
 Click $mix 2803
 $deadline = [DateTime]::UtcNow.AddSeconds(12)
 do {
     $status = [Text.StringBuilder]::new(300)
-    [void][MixUI]::GetDlgItemText($mix,2805,$status,300)
+    [void][MixUI]::Read([MixUI]::GetDlgItem($mix,2805),13,300,$status)
     if ($status.ToString() -like 'Save your Last.fm key*') { break }
     Start-Sleep -Milliseconds 200
 } until ([DateTime]::UtcNow -gt $deadline)
