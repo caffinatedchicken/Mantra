@@ -1,9 +1,12 @@
 name: Packaged Windows launch
 on:
+  push:
+    branches: ['feature/album-forge-45']
   pull_request:
     paths:
       - 'downloads/*.zip'
       - 'tests/forge*'
+      - 'tools/package-windows.py'
       - 'tools/test-mix-window.ps1'
       - 'tools/test-forge-windows.py'
       - 'src/**'
@@ -23,6 +26,7 @@ jobs:
           sh build.sh
           python -m pip install mutagen==1.47.0
           c++ -std=c++17 tests/forge_command.cpp -o /tmp/forge-command
+          command -v ffmpeg >/dev/null || (sudo apt-get update -qq && sudo apt-get install -y ffmpeg)
           python tests/forge_formats.py /tmp/forge-command
       - uses: actions/upload-artifact@v4
         with:
@@ -48,11 +52,17 @@ jobs:
     timeout-minutes: 6
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: unbundled-player
+          path: build
+      - name: Package the verified Windows executable
+        run: python tools/package-windows.py candidate
       - name: Start the packaged player and close its main window
         shell: pwsh
         run: |
           $version = [regex]::Match((Get-Content src/main.c -Raw), '#define MANTRA_BUILD L"([\d.]+)"').Groups[1].Value
-          if (!(Test-Path "downloads/MANTRA-$version-Windows-x64.zip")) { Write-Output "Waiting for candidate ZIP after the export checks"; exit 0 }
+          $package = "candidate/MANTRA-$version-Windows-x64.zip"
           $catalog = Join-Path $env:LOCALAPPDATA 'MANTRA/Navidrome'
           New-Item -ItemType Directory -Force $catalog | Out-Null
           $rows = @('MANTRA-NAV-2','"https://fixture.invalid" "tester" 2','"album1" "Fixture Artist — Fixture Album" ""','"album2" "Portishead — Dummy Album" ""')
@@ -63,4 +73,11 @@ jobs:
           $roots = [Microsoft.Win32.Registry]::CurrentUser.CreateSubKey('Software\MANTRA\Phase1\Albums')
           $roots.SetValue($fixture,$fixture)
           $roots.Close()
-          ./tools/test-package-launch.ps1 "downloads/MANTRA-$version-Windows-x64.zip" $version -TestMix
+          ./tools/test-package-launch.ps1 $package $version -TestMix
+          if (Test-Path "downloads/MANTRA-$version-Windows-x64.zip") {
+            ./tools/test-package-launch.ps1 "downloads/MANTRA-$version-Windows-x64.zip" $version
+          }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tested-portable-player
+          path: candidate/*.zip
