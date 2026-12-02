@@ -3,7 +3,8 @@ on:
   pull_request:
     paths:
       - 'downloads/*.zip'
-      - '.github/workflows/forge.yml'
+      - 'tests/forge*'
+      - 'tools/test-mix-window.ps1'
       - 'tools/test-forge-windows.py'
       - 'src/**'
       - 'mantra.rc'
@@ -12,10 +13,37 @@ on:
 permissions:
   contents: read
 jobs:
-  verify-forge:
-    uses: ./.github/workflows/forge.yml
+  compile:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          python -m pip install ziglang==0.14.1
+          export ZIG="$(python -c 'import ziglang;from pathlib import Path;print(Path(ziglang.__file__).parent/"zig")')"
+          sh build.sh
+          python -m pip install mutagen==1.47.0
+          c++ -std=c++17 tests/forge_command.cpp -o /tmp/forge-command
+          python tests/forge_formats.py /tmp/forge-command
+      - uses: actions/upload-artifact@v4
+        with:
+          name: unbundled-player
+          path: |
+            build/MANTRA.exe
+            build/WebView2Loader.dll
+  verify:
+    needs: compile
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: unbundled-player
+          path: build
+      - run: python -m pip install imageio-ffmpeg==0.6.0 mutagen==1.47.0
+      - run: python tools/test-forge-windows.py build/MANTRA.exe
   launch:
-    needs: verify-forge
+    needs: verify
     runs-on: windows-latest
     timeout-minutes: 6
     steps:

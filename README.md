@@ -13,7 +13,7 @@ For Ampache, choose **Sources → Ampache (HTTPS)**. Enter the server base URL (
 
 | Version | Change |
 |---|---|
-| [0.45](https://github.com/caffinatedchicken/Mantra/raw/refs/heads/main/downloads/MANTRA-0.45-Windows-x64.zip) | Rabbit Hole Mix, M3U8 and portable MP3 export |
+| [0.45](https://github.com/caffinatedchicken/Mantra/raw/refs/heads/main/downloads/MANTRA-0.45-Windows-x64.zip) | Rabbit Hole Mix, M3U8 and Album Forge compilation export |
 | [0.44](https://github.com/caffinatedchicken/Mantra/raw/refs/heads/main/downloads/MANTRA-0.44-Windows-x64.zip) | Automatic retry for busy MusicBrainz lookups |
 | [0.43](https://github.com/caffinatedchicken/Mantra/raw/refs/heads/main/downloads/MANTRA-0.43-Windows-x64.zip) | Keyless ListenBrainz discovery and selectable Last.fm |
 | [0.42](https://github.com/caffinatedchicken/Mantra/raw/refs/heads/main/downloads/MANTRA-0.42-Windows-x64.zip) | Mix Lab · Artist Greatest Hits |
@@ -114,4 +114,12 @@ Album Roulette now draws from every mounted Navidrome catalog and local folder, 
 
 Extract the entire package. Play music and open Windows → Psychedelic Mode for four Geiss MilkDrop presets rendered by Butterchurn. Use Next, Rotate (30 seconds) or Fullscreen. F11 or double-click also toggles fullscreen. The window uses the installed Microsoft Edge WebView2 Runtime and WebGL 2.
 
-In Rabbit Hole, select an indexed artist and open Mix Lab. Choose Rabbit Hole Mix, set the seed track limit, related artists and tracks per artist, then Generate. Ctrl-click to deselect tracks. Save playlist writes references for MANTRA. MP3 folder creates a new named folder with a relative playlist and tagged MP3 copies (320 kbps, 44.1 kHz). Place ffmpeg.exe beside MANTRA.exe or choose it when prompted. A higher bitrate cannot restore quality lost in a lossy source.
+In Rabbit Hole, open **Mix Lab**, select **Rabbit Hole Mix**, then choose seed tracks, related artists and tracks per artist. Generate a preview and Ctrl-click tracks to deselect them. **Save playlist** writes a small M3U8 referencing the tracks in your MANTRA libraries.
+
+### Album Forge
+
+Choose **Playlist → Export Playlist** to export the current queue, or **Export mix** to export a Mix Lab selection. Choose the destination parent folder (Desktop or a USB drive, for example), enter a new compilation name, optionally select JPEG or PNG cover art, and click Export. The new folder contains numbered tracks and a relative M3U8, so it can move as a unit.
+
+Original quality copies the source audio packets and rewrites compilation tags. MP3 options are 320, 192 and 128 kbps. FLAC 16-bit / 44.1 kHz and custom MP3 or FLAC settings are also available. Converting MP3 to FLAC or increasing its rate cannot restore lost detail. FFmpeg handles metadata, artwork and conversion. Use a Windows ffmpeg.exe with libmp3lame alongside MANTRA.exe or choose it when prompted. FFmpeg is distributed separately.
+
+The estimated audio size excludes artwork and uses an approximate compression ratio for FLAC. Unknown track sizes are marked. The background window shows each track’s status. Retry failed tracks to keep completed tracks in the job, or cancel to discard the staged folder. Each remote input is fetched individually through its saved HTTPS connection. Temporary downloads observe the configured per-track cache size limit.

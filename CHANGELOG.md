@@ -2,7 +2,7 @@
 
 ## 0.45 · Rabbit Hole Mix and portable compilations
 
-Generate a multi-artist mix, save selected tracks as M3U8 or export tagged MP3 copies.
+Generate a multi-artist mix, save selected tracks as M3U8 or export portable, ordered compilations from the playlist or mix preview. Album Forge supports original audio, MP3 and FLAC, compilation tags, cover art, progress, cancellation and retry.
 
 When ListenBrainz rankings are unavailable, Mix Lab labels its fallback selection of official MusicBrainz singles.
 

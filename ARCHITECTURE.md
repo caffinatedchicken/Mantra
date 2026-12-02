@@ -1,6 +1,6 @@
 # Phase 0 architecture decision
 
-Mix Lab reuses the Rabbit Hole catalog, discovery providers and ranking matcher. A background exporter fetches one original stream at a time and invokes an optional FFmpeg executable. It publishes the new folder only after all files succeed.
+Mix Lab reuses the Rabbit Hole catalog, discovery providers and ranking matcher. The reusable FFmpeg argument builder and Windows process runner are in src/forge_format.h and src/forge_encoder.h. A background exporter fetches one original stream at a time and invokes an optional FFmpeg executable. It publishes the new folder only after all files succeed.
 
 Discovery providers share the Rabbit Hole list and edition matching. ListenBrainz resolves names through MusicBrainz, caches artist IDs, and requests similarities or popularity on the existing background workers.
 

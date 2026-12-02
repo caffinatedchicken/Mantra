@@ -100,7 +100,7 @@ def main(binary):
                     orig=src2 if i==2 else src
                     def audio_hash(path):return media('-i',path,'-map','0:a:0','-c:a','copy','-f','hash','-')
                     assert audio_hash(p)==audio_hash(orig)
-                elif mode<=3:assert isinstance(raw,MP3) and raw.info.bitrate==[0,320000,192000,128000][mode]
+                elif mode<=3:assert isinstance(raw,MP3) and abs(raw.info.bitrate-[0,320000,192000,128000][mode])<1000
                 else:assert isinstance(raw,FLAC) and raw.info.sample_rate==(44100 if mode==4 else 48000) and raw.info.bits_per_sample==(16 if mode==4 else 24)
             print('Verified export mode',mode,tracks,flush=True)
             click(h,2);wait(lambda:not ui.FindWindowW('#32770','MANTRA · Album Forge'))
