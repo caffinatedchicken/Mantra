@@ -1,5 +1,7 @@
 # Engineering queue
 
+Verify discovery coverage for lesser-known artists and handling of artists sharing the same name.
+
 0.42 listening-PC check: generate Top 10 with Last.fm and both servers, deselect one song, then verify the appended queue and sources.
 
 0.41 Windows check: switch skins with Rabbit Hole and Lyrics open, change font and text color, restart and restore defaults. Play and drag local and server tracks with dots in their filenames.

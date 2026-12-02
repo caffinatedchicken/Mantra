@@ -7,6 +7,7 @@ using System.Runtime.InteropServices;
 public static class MixUI {
     [DllImport("user32.dll",CharSet=CharSet.Unicode)] public static extern IntPtr FindWindow(string cls,string title);
     [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr h,uint msg,int w,IntPtr l);
+    [DllImport("user32.dll",EntryPoint="SendMessageW")] public static extern IntPtr Number(IntPtr h,uint msg,IntPtr w,IntPtr l);
     [DllImport("user32.dll")] public static extern IntPtr GetDlgItem(IntPtr h,int id);
     [DllImport("user32.dll",CharSet=CharSet.Unicode)] public static extern IntPtr SendMessage(IntPtr h,uint msg,IntPtr w,string text);
     [DllImport("user32.dll",CharSet=CharSet.Unicode,EntryPoint="SendMessageW")] public static extern IntPtr Read(IntPtr h,uint msg,IntPtr w,StringBuilder text);
@@ -30,6 +31,37 @@ $index = [Array]::IndexOf($commands,'RABBIT')
 if ($index -lt 0) { throw 'Missing Rabbit Hole menu command' }
 Click $Player.MainWindowHandle (101+$index)
 $rabbit = Await-Dialog 'MANTRA · Rabbit Hole'
+$provider = [MixUI]::GetDlgItem($rabbit,2614)
+if ([MixUI]::Number($provider,327,0,0).ToInt32() -ne 0) { throw 'Expected keyless ListenBrainz default' }
+[void][MixUI]::SendMessage([MixUI]::GetDlgItem($rabbit,2601),12,0,'Portishead')
+Click $rabbit 2602
+$deadline = [DateTime]::UtcNow.AddSeconds(45)
+$similar = [MixUI]::GetDlgItem($rabbit,2604)
+do {
+    Start-Sleep -Milliseconds 250
+    $count = [MixUI]::Number($similar,395,0,0).ToInt32()
+} until ($count -gt 0 -or [DateTime]::UtcNow -gt $deadline)
+if ($count -le 0) {
+    $status = [Text.StringBuilder]::new(300)
+    [void][MixUI]::Read([MixUI]::GetDlgItem($rabbit,2610),13,300,$status)
+    throw "ListenBrainz lookup: $status"
+}
+Write-Output "Live lookup returned $count similar artists for Portishead."
+Click $rabbit 2613
+$freeMix = Await-Dialog 'MANTRA · Mix Lab'
+Click $freeMix 2803
+$deadline = [DateTime]::UtcNow.AddSeconds(45)
+do {
+    Start-Sleep -Milliseconds 250
+    $status = [Text.StringBuilder]::new(300)
+    [void][MixUI]::Read([MixUI]::GetDlgItem($freeMix,2805),13,300,$status)
+} until ($status.ToString() -like '*of 10 matched*' -or [DateTime]::UtcNow -gt $deadline)
+if ($status.ToString() -notlike '*of 10 matched*') { throw "ListenBrainz ranking: $status" }
+Write-Output "Live ranking resolved and checked the test library: $status"
+Click $freeMix 2
+Start-Sleep -Milliseconds 300
+[void][MixUI]::Number($provider,334,1,0)
+Click $rabbit (2614 + 65536)
 [void][MixUI]::SendMessage([MixUI]::GetDlgItem($rabbit,2601),12,[IntPtr]::Zero,'Fixture Artist')
 Click $rabbit 2602
 # The album index is built asynchronously.

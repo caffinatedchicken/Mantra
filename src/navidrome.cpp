@@ -7,6 +7,7 @@
 #include <map>
 #include "nav_catalog.h"
 #include "mix_match.h"
+#include "../third_party/picojson/picojson.h"
 #include "album_tags.h"
 #include "app_theme.h"
 #include "track_caption.h"

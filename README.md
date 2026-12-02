@@ -2,7 +2,7 @@
 
 ![MANTRA copper knot and record grooves](assets/mantra-logo.png)
 
-**Windows 11 x64 portable preview** · [Download MANTRA 0.42](https://github.com/caffinatedchicken/Mantra/raw/refs/heads/main/downloads/MANTRA-0.42-Windows-x64.zip)
+**Windows 11 x64 portable preview** · [Download MANTRA 0.43](https://github.com/caffinatedchicken/Mantra/raw/refs/heads/main/downloads/MANTRA-0.43-Windows-x64.zip)
 
 Extract the ZIP, run MANTRA.exe and select a FLAC file. Each release includes the corresponding source and license. These are unsigned development previews.
 
@@ -10,6 +10,7 @@ For Ampache, choose **Sources → Ampache (HTTPS)**. Enter the server base URL (
 
 | Version | Change |
 |---|---|
+| [0.43](https://github.com/caffinatedchicken/Mantra/raw/refs/heads/main/downloads/MANTRA-0.43-Windows-x64.zip) | Keyless ListenBrainz discovery and selectable Last.fm |
 | [0.42](https://github.com/caffinatedchicken/Mantra/raw/refs/heads/main/downloads/MANTRA-0.42-Windows-x64.zip) | Mix Lab · Artist Greatest Hits |
 | [0.41.1](https://github.com/caffinatedchicken/Mantra/raw/refs/heads/main/downloads/MANTRA-0.41.1-Windows-x64.zip) | Windows startup fix for the themed dialogs |
 | [0.41](https://github.com/caffinatedchicken/Mantra/raw/refs/heads/main/downloads/MANTRA-0.41-Windows-x64.zip) | Album titles first, cleaner track names and shared window appearance |

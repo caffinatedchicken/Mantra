@@ -19,6 +19,6 @@ jobs:
           $version = [regex]::Match((Get-Content src/main.c -Raw), '#define MANTRA_BUILD L"([\d.]+)"').Groups[1].Value
           $catalog = Join-Path $env:LOCALAPPDATA 'MANTRA/Navidrome'
           New-Item -ItemType Directory -Force $catalog | Out-Null
-          $rows = @('MANTRA-NAV-2','"https://fixture.invalid" "tester" 1','"album1" "Fixture Artist — Fixture Album" ""')
+          $rows = @('MANTRA-NAV-2','"https://fixture.invalid" "tester" 2','"album1" "Fixture Artist — Fixture Album" ""','"album2" "Portishead — Dummy Album" ""')
           [IO.File]::WriteAllText((Join-Path $catalog 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.catalog'), ($rows -join "`n") + "`n")
           ./tools/test-package-launch.ps1 "downloads/MANTRA-$version-Windows-x64.zip" $version -TestMix

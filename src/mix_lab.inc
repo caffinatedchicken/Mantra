@@ -4,6 +4,7 @@ struct MixRun{
     std::shared_ptr<Snapshot> catalog;
     wstring artist,status;
     unsigned limit=10;
+    bool last=false;
     std::atomic<bool> stop{false},done{false};
     std::vector<MixTrack> tracks;
     std::vector<wstring> ranking;
@@ -11,11 +12,12 @@ struct MixRun{
 static void generate_mix(MixRun &mix){
     auto artist=normal(mix.artist);
     if(mix.ranking.empty()){
-        auto key=saved_key();
-        if(!valid_key(key)){mix.status=L"Save your Last.fm key in Rabbit Hole first.";return;}
-        Result top;lookup(mix.artist,key,top,true);
+        auto key=mix.last?saved_key():wstring{};
+        if(mix.last && !valid_key(key)){mix.status=L"Save your Last.fm key in Rabbit Hole first.";return;}
+        Result top;
+        if(mix.last)lookup(mix.artist,key,top,true);else brainz_lookup(mix.artist,top,true);
         SecureZeroMemory(key.data(),key.size()*sizeof(wchar_t));
-        if(top.names.empty()){mix.status=L"No ranking available. Check the artist and your Last.fm connection.";return;}
+        if(top.names.empty()){mix.status=top.message.empty()?L"No ranking available.":top.message;return;}
         mix.ranking=std::move(top.names);
     }
     std::map<wstring,MixTrack> matches;
@@ -90,7 +92,7 @@ static INT_PTR CALLBACK mix_proc(HWND h,UINT msg,WPARAM w,LPARAM l){
         if(state->run && !state->run->done)return TRUE;
         static const unsigned limits[]={5,10,20,50};
         auto idx=SendDlgItemMessageW(h,2802,CB_GETCURSEL,0,0);if(idx<0 || idx>3)return TRUE;
-        auto mix=std::make_shared<MixRun>();mix->artist=state->artist;mix->catalog=library;
+        auto mix=std::make_shared<MixRun>();mix->last=use_lastfm;mix->artist=state->artist;mix->catalog=library;
         mix->limit=limits[idx];mix->ranking=state->ranks;state->run=mix;
         SendDlgItemMessageW(h,2804,LB_RESETCONTENT,0,0);
         EnableWindow(GetDlgItem(h,2803),FALSE);EnableWindow(GetDlgItem(h,2806),FALSE);

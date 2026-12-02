@@ -1,5 +1,7 @@
 # Phase 0 architecture decision
 
+Discovery providers share the Rabbit Hole list and edition matching. ListenBrainz resolves names through MusicBrainz, caches artist IDs, and requests similarities or popularity on the existing background workers.
+
 Greatest Hits snapshots the selected artist, queries Last.fm on a worker and checks only albums indexed for that artist. Results hold the original local paths or server references. Metadata matching cannot identify untagged live recordings.
 
 Display labels can omit the final audio extension independently of playback references. Native companion dialogs share the player palette. Lyrics receives appearance updates through its existing WebView message channel. Text preferences belong to the user profile.
