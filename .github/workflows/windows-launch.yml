@@ -3,12 +3,19 @@ on:
   pull_request:
     paths:
       - 'downloads/*.zip'
+      - '.github/workflows/forge.yml'
+      - 'tools/test-forge-windows.py'
+      - 'src/**'
+      - 'mantra.rc'
       - '.github/workflows/windows-launch.yml'
       - 'tools/test-package-launch.ps1'
 permissions:
   contents: read
 jobs:
+  verify-forge:
+    uses: ./.github/workflows/forge.yml
   launch:
+    needs: verify-forge
     runs-on: windows-latest
     timeout-minutes: 6
     steps:
@@ -17,6 +24,7 @@ jobs:
         shell: pwsh
         run: |
           $version = [regex]::Match((Get-Content src/main.c -Raw), '#define MANTRA_BUILD L"([\d.]+)"').Groups[1].Value
+          if (!(Test-Path "downloads/MANTRA-$version-Windows-x64.zip")) { Write-Output "Waiting for candidate ZIP after the export checks"; exit 0 }
           $catalog = Join-Path $env:LOCALAPPDATA 'MANTRA/Navidrome'
           New-Item -ItemType Directory -Force $catalog | Out-Null
           $rows = @('MANTRA-NAV-2','"https://fixture.invalid" "tester" 2','"album1" "Fixture Artist — Fixture Album" ""','"album2" "Portishead — Dummy Album" ""')

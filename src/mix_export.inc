@@ -23,39 +23,6 @@ struct Export {
 };
 static std::unique_ptr<Export> active;
 static HWND window;
-static wstring quote(const wstring &arg){
-    wstring out=L"\"";size_t slashes=0;
-    for(wchar_t c:arg){
-        if(c==L'\\'){++slashes;continue;}
-        out.append(c==L'"'?2*slashes+1:slashes,L'\\');slashes=0;out+=c;
-    }
-    out.append(2*slashes,L'\\');return out+L'"';
-}
-static bool encode(Export &job,const fs::path &input,const fs::path &output,const MixTrack &t,unsigned index){
-    std::vector<wstring> args={job.encoder.wstring(),L"-nostdin",L"-v",L"error",L"-xerror",L"-n",
-        L"-protocol_whitelist",L"file",L"-f",t.mp3?L"mp3":L"flac",L"-i",input.wstring(),};
-    if(!job.cover.empty())args.insert(args.end(),{L"-protocol_whitelist",L"file",L"-f",L"image2",L"-pattern_type",L"none",L"-i",job.cover.wstring()});
-    args.insert(args.end(),{L"-map",L"0:a:0",L"-map_metadata",L"0"});
-    if(!job.cover.empty())args.insert(args.end(),{L"-map",L"1:v:0",L"-c:v",L"copy",L"-disposition:v",L"attached_pic"});
-    else args.insert(args.end(),{L"-map",L"0:v:0?",L"-c:v",L"copy",L"-disposition:v",L"attached_pic"});
-    auto audio=forge::audio_args(job.settings);args.insert(args.end(),audio.begin(),audio.end());
-    args.insert(args.end(),{L"-metadata",L"album="+job.name,
-        L"-metadata",L"album_artist=Various Artists",L"-metadata",L"tracktotal="+std::to_wstring(job.tracks.size()),L"-metadata",L"disc=1/1",
-        L"-metadata",L"track="+std::to_wstring(index)+L"/"+std::to_wstring(job.tracks.size()),});
-    if(!t.artist.empty())args.insert(args.end(),{L"-metadata",L"artist="+t.artist});
-    if(!t.title.empty())args.insert(args.end(),{L"-metadata",L"title="+t.title});
-    if(t.mp3 && job.settings.format==forge::Format::FLAC)args.insert(args.end(),{L"-metadata",L"COMMENT=Transcoded from lossy MP3"});
-    args.push_back(output.wstring());
-    wstring cmd;
-    for(const auto &arg:args){if(!cmd.empty())cmd+=L' ';cmd+=quote(arg);}
-    STARTUPINFOW start{};start.cb=sizeof(start);PROCESS_INFORMATION pi{};
-    if(!CreateProcessW(job.encoder.c_str(),cmd.data(),nullptr,nullptr,FALSE,CREATE_NO_WINDOW,nullptr,nullptr,&start,&pi))return false;
-    CloseHandle(pi.hThread);
-    while(WaitForSingleObject(pi.hProcess,150)==WAIT_TIMEOUT){
-        if(job.cancel){TerminateProcess(pi.hProcess,1);WaitForSingleObject(pi.hProcess,INFINITE);break;}
-    }
-    DWORD code=1;GetExitCodeProcess(pi.hProcess,&code);CloseHandle(pi.hProcess);return code==0;
-}
 static bool download_source(Export &job,const NavRef &ref,const fs::path &file){
     Query q;q.key=ref.key;q.song_id=ref.id;Request request;
     if(!load_login(q) || !open_request(q,request))return false;
@@ -130,7 +97,7 @@ static void run(Export &job){
             bool mp3=job.settings.format==forge::Format::MP3 || (job.settings.format==forge::Format::Original && t.mp3);
             auto filename=forge::filename(i+1,job.tracks.size(),title,mp3);
             job.row(i,title,job.settings.format==forge::Format::Original?L"Copying audio and tagging":L"Encoding");
-            bool ok=encode(job,input,tmp/filename,t,i+1);
+            bool ok=forge::encode(job.encoder,input,tmp/filename,job.cover,job.settings,job.name,t,i+1,job.tracks.size(),job.cancel);
             if(input==tmp/L"source.partial")fs::remove(input);
             if(job.cancel)return;
             if(!ok){fs::remove(tmp/filename);job.row(i,title,L"Failed to encode or tag");continue;}

@@ -7,7 +7,7 @@
 #include <map>
 #include "nav_catalog.h"
 #include "mix_match.h"
-#include "forge_format.h"
+#include "forge_encoder.h"
 #include "../third_party/picojson/picojson.h"
 #include "album_tags.h"
 #include "app_theme.h"
