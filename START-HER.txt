@@ -1,4 +1,4 @@
-MANTRA · Første Windows-test · 0.43
+MANTRA · Første Windows-test · 0.44
 
 Hvis ListenBrainz mangler en hitliste, viser Mix Lab et mærket udvalg af MusicBrainz-singler.
 
