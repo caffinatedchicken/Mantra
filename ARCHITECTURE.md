@@ -1,5 +1,7 @@
 # Phase 0 architecture decision
 
+Greatest Hits snapshots the selected artist, queries Last.fm on a worker and checks only albums indexed for that artist. Results hold the original local paths or server references. Metadata matching cannot identify untagged live recordings.
+
 Display labels can omit the final audio extension independently of playback references. Native companion dialogs share the player palette. Lyrics receives appearance updates through its existing WebView message channel. Text preferences belong to the user profile.
 
 The now-playing metadata callback supplies artist changes to the open Rabbit Hole dialog. Native owner-drawn album rows retain full text and edition IDs for selection and keyboard navigation.
