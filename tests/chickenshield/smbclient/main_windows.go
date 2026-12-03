@@ -50,8 +50,8 @@ func check() error {
     if err=conn.SetDeadline(deadline); err!=nil {return err}
     password,err:=io.ReadAll(io.LimitReader(os.Stdin,512))
     if err!=nil{return err}
-    client := smb2.Dialer{Initiator:&smb2.NTLMInitiator{
-        Domain:os.Getenv("COMPUTERNAME"), User:"MANTRAfixture",Password:string(bytes.TrimSpace(password)),
+    client := smb2.Dialer{Negotiator:smb2.Negotiator{SpecifiedDialect:0x0202},Initiator:&smb2.NTLMInitiator{
+        Domain:"", User:"MANTRAfixture",Password:string(bytes.TrimPrefix(bytes.TrimSpace(password),[]byte{0xef,0xbb,0xbf})),
     }}
     session,err := client.DialContext(ctx,conn)
     if err!=nil {return fmt.Errorf("SMB session: %w",err)}
