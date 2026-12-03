@@ -895,6 +895,9 @@ static LRESULT CALLBACK wnd(HWND h,UINT msg,WPARAM wp,LPARAM lp){
         }
         break;
     }
+    case WM_SHIELD_RESULT:
+        if(probe_thread){WaitForSingleObject(probe_thread,INFINITE);CloseHandle(probe_thread);probe_thread=NULL;MessageBoxW(h,probe_data.result,L"Selected adapter test",MB_OK);}
+        return 0;
     case WM_INITMENUPOPUP:
         if(center_menu && (HMENU)wp==center_menu)populate_status_center();
         break;
@@ -916,6 +919,7 @@ static LRESULT CALLBACK wnd(HWND h,UINT msg,WPARAM wp,LPARAM lp){
             return 0;
         }
         switch(LOWORD(wp)){
+        case STATUS_PROBE:start_probe(h);return 0;
         case RABBIT:open_rabbit(win,display_artist);return 0;
         case LYRICS:open_lyrics(win);return 0;
         case ABOUT_MANTRA:

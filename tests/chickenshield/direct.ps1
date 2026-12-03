@@ -42,6 +42,11 @@ public class DirectClient {
         & $guard $client $index
         if ($LASTEXITCODE) { throw 'Could not commit WFP policy' }
     }
+    $probe = Join-Path $root 'bound-probe.exe'
+    & cl.exe /nologo /DUNICODE /D_UNICODE tests/chickenshield/probe.c "/Fe:$probe" iphlpapi.lib ws2_32.lib bcrypt.lib user32.lib advapi32.lib
+    if ($LASTEXITCODE) { throw 'Probe test build failed' }
+    python tests/chickenshield/probe.py $probe $loop
+    if ($LASTEXITCODE) { throw 'Bound IP diagnostic failed' }
     Check-Clients 0
     Use-Adapter $other.ifIndex
     Check-Clients 5

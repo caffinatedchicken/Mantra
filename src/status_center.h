@@ -3,8 +3,9 @@
 #include <ws2tcpip.h>
 #include <iphlpapi.h>
 
-enum { STATUS_ADAPTER_FIRST=2000, STATUS_ADAPTER_LIMIT=9000, STATUS_CLEAR=9001 };
+enum { STATUS_ADAPTER_FIRST=2000, STATUS_ADAPTER_LIMIT=9000, STATUS_CLEAR=9001, STATUS_PROBE };
 static const wchar_t shield_key[]=L"Software\\MANTRA\\ChickenShield";
+#include "shield_probe.h"
 typedef void (*StatusPopulate)(HMENU);
 typedef struct {const wchar_t *title; StatusPopulate populate;} StatusModule;
 static HMENU center_menu;
@@ -16,12 +17,13 @@ static void menu_note(HMENU menu,const wchar_t *label){
 }
 static void network_status(HMENU menu){
     menu_note(menu,L"○ Disabled — protection unavailable in this preview");
-    menu_note(menu,L"Public IP — no protected test available");
+
     HMENU choices=CreatePopupMenu();
     AppendMenuW(menu,MF_POPUP,(UINT_PTR)choices,L"Preferred adapter (selection only)");
     GUID preferred={0};DWORD bytes=sizeof(preferred);
     LSTATUS result=RegGetValueW(HKEY_CURRENT_USER,shield_key,L"Adapter",RRF_RT_REG_BINARY,NULL,&preferred,&bytes);
     BOOL saved=result==ERROR_SUCCESS && bytes==sizeof(preferred),found=FALSE;
+    AppendMenuW(menu,MF_STRING|(saved && !probe_thread?0:MF_GRAYED),STATUS_PROBE,probe_thread?L"Testing selected adapter…":L"Test public IP via OpenDNS (UDP)…");
     if(result!=ERROR_FILE_NOT_FOUND && !saved)menu_note(choices,L"Could not read adapter preference");
     free(adapter_ids);adapter_ids=NULL;adapter_count=0;
     MIB_IF_TABLE2 *table=NULL;

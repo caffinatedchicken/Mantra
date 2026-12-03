@@ -178,3 +178,9 @@ Visible playlist rows are inspected one at a time on a worker. Results are match
 0.21 materializes album rows directly under their source in bounded UI batches. Search matches every word against cached artist/album labels using Windows case-insensitive substring matching. No server request is made to find matching albums.
 
 0.22 snapshots remote source/album identities into the same reservoir sampler as local editions, before the background scan starts. Catalog format 2 adds a genre field and keeps a reader for format 1. Remote album actions resolve asynchronously. The optional WebView2 window embeds Butterchurn and presets locally. A nonblocking read-only PCM tap feeds a short ring; the UI sends copies to WebGL at about 30 Hz. The browser opens no audio endpoint.
+
+### ChickenShield development branch
+
+The Status menu obtains adapter identities from the Windows IP Helper table. The user preference is a GUID, so an adapter rename or a change to its transient index does not select a different interface. The user-triggered public IP diagnostic resolves that GUID, selects its source address and sets the unicast interface on each diagnostic socket. It asks OpenDNS via UDP and displays the reported address for each family independently. The reply is unauthenticated. This result cannot verify application-wide protection.
+
+The Windows integration fixture installs two transactional WFP block rules scoped to a disposable executable and checks the result on real IPv4 and IPv6 sockets. Production enforcement must also cover the WinHTTP streaming and metadata clients, delegated DNS, established transfers at route changes, WebView2, file access to network shares, and network-enabled child processes. The release guard remains disabled in the application until these paths have enforceable policies and leak tests.
