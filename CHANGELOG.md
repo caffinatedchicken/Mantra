@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.46 · Bundled FFmpeg
+
+The Windows ZIP includes the standalone encoder used by Album Forge, its build recipe, licenses and corresponding sources.
+
 ## 0.45 · Rabbit Hole Mix and portable compilations
 
 Generate a multi-artist mix, save selected tracks as M3U8 or export portable, ordered compilations from the playlist or mix preview. Album Forge supports original audio, MP3 and FLAC, compilation tags, cover art, progress, cancellation and retry.

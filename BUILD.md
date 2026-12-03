@@ -1,5 +1,7 @@
 # Build and verification
 
+0.46 builds the export helper from pinned FFmpeg, LAME and zlib source archives with tools/ffmpeg-windows.sh. Install gcc-mingw-w64-x86-64-posix, make and pkg-config on the Ubuntu builder. The Windows export checks run again from the extracted portable ZIP.
+
 0.45 uses the existing Zig toolchain. Album Forge uses FFmpeg for stream-copy tagging and optional encoding. MP3 encoding requires libmp3lame. The Windows export test uses imageio-ffmpeg, Mutagen, OpenSSL and disposable HTTPS fixtures for both server connections. The portable ZIP does not bundle FFmpeg.
 
 0.43 checks the keyless provider and Last.fm selector on a packaged Windows build. The live discovery check needs HTTPS access to MusicBrainz and ListenBrainz.
