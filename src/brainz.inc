@@ -2,7 +2,7 @@
 #include "brainz_retry.h"
 static bool brainz_json(const wchar_t *host,const wstring &path,picojson::value &doc,wstring &message,BrainzBusy *busy=nullptr){
     Request r;
-    r.session.h=WinHttpOpen(L"MANTRA/0.46 (https://github.com/caffinatedchicken/Mantra)",WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY,nullptr,nullptr,0);
+    r.session.h=WinHttpOpen(L"MANTRA/0.47 (https://github.com/caffinatedchicken/Mantra)",WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY,nullptr,nullptr,0);
     message=wstring(L"Could not reach ")+host+L". Try again later.";
     if(!r.session.h)return false;
     WinHttpSetTimeouts(r.session.h,5000,7000,7000,10000);

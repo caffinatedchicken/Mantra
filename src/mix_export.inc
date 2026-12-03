@@ -170,6 +170,7 @@ static bool valid_name(const wstring &name){
         !_wcsicmp(stem.c_str(),L"PRN") || !_wcsicmp(stem.c_str(),L"AUX") ||
         (stem.size()==4 && (!_wcsnicmp(stem.c_str(),L"COM",3)||!_wcsnicmp(stem.c_str(),L"LPT",3)) && iswdigit(stem[3])));
 }
+#include "forge_folder.inc"
 static INT_PTR CALLBACK progress(HWND h,UINT msg,WPARAM w,LPARAM l){
     if(!active)return FALSE;
     auto &job=*active;int cmd=LOWORD(w);
@@ -190,8 +191,10 @@ static INT_PTR CALLBACK progress(HWND h,UINT msg,WPARAM w,LPARAM l){
     }
     if(msg==WM_COMMAND && HIWORD(w)==CBN_SELCHANGE && cmd>=2834 && cmd<=2838){if(job.estimate_ready)estimate(h,job);return TRUE;}
     if(msg==WM_COMMAND && cmd==2833){
-        BROWSEINFOW bi{};bi.hwndOwner=h;bi.lpszTitle=L"Choose the parent folder or drive";bi.ulFlags=BIF_RETURNONLYFSDIRS|BIF_NEWDIALOGSTYLE;
-        auto item=SHBrowseForFolderW(&bi);if(item){wchar_t path[MAX_PATH]{};if(SHGetPathFromIDListW(item,path))SetDlgItemTextW(h,2832,path);CoTaskMemFree(item);}return TRUE;
+        folder_picker::State picker{field(h,2832),{}};
+        if(DialogBoxParamW(GetModuleHandleW(nullptr),MAKEINTRESOURCEW(2850),h,folder_picker::dialog,(LPARAM)&picker)==IDOK)
+            SetDlgItemTextW(h,2832,picker.chosen.c_str());
+        return TRUE;
     }
     if(msg==WM_COMMAND && cmd==2839){
         wchar_t cover[MAX_PATH]{};if(pick(h,cover,L"Cover art (*.png, *.jpg)\0*.png;*.jpg;*.jpeg\0",L"Choose compilation cover")){

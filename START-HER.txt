@@ -1,4 +1,4 @@
-MANTRA · Første Windows-test · 0.46
+MANTRA · Første Windows-test · 0.47
 
 Playlist → Export Playlist… åbner Album Forge. Vælg f.eks. Skrivebord som destination, skriv Fitness Vol. 1 og tryk Export. Original quality bevarer lyddata. Du kan vælge MP3 320/192/128, FLAC eller Custom samt et cover. Album Forge bruger ffmpeg.exe til tags, cover og konvertering. Den følger med i ZIP-filen. Pak hele mappen ud, og start MANTRA.exe.
 
