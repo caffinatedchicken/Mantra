@@ -185,6 +185,7 @@ static void init_window_menu(void){
     AppendMenuW(window_menu,MF_STRING,VISUALIZER,L"Psychedelic Mode…");
     AppendMenuW(window_menu,MF_STRING,ROULETTE,L"Album Roulette…");
     HMENU lists=CreatePopupMenu();
+    AppendMenuW(lists,MF_STRING,EXPORT_PLAYLIST,L"Export Playlist…");
     AppendMenuW(lists,MF_STRING,SAVE_NAMED,L"Save playlist as…");
     AppendMenuW(lists,MF_STRING,ADD_NAMED,L"Add saved playlist…");
     AppendMenuW(bar,MF_POPUP,(UINT_PTR)lists,L"&Playlist");

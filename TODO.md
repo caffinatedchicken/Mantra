@@ -1,5 +1,7 @@
 # Engineering queue
 
+Verify a portable mix on real Navidrome and Ampache servers with mixed bit depths and lossy sources.
+
 Verify discovery coverage for lesser-known artists and handling of artists sharing the same name.
 
 0.42 listening-PC check: generate Top 10 with Last.fm and both servers, deselect one song, then verify the appended queue and sources.

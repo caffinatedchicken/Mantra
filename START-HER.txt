@@ -1,11 +1,16 @@
-MANTRA · Første Windows-test · 0.44
+MANTRA · Første Windows-test · 0.45
+
+Playlist → Export Playlist… åbner Album Forge. Vælg f.eks. Skrivebord som destination, skriv Fitness Vol. 1 og tryk Export. Original quality bevarer lyddata. Du kan vælge MP3 320/192/128, FLAC eller Custom samt et cover. Album Forge bruger ffmpeg.exe til tags, cover og konvertering. Læg den ved siden af MANTRA.exe eller vælg den, når programmet spørger.
+
+Fra Rabbit Hole → Mix Lab… kan du også vælge Rabbit Hole Mix og justere antal bands og sange. Save playlist… gemmer markerede numre som en lille M3U8. Export mix… åbner Album Forge med de samme numre.
+
 
 Hvis ListenBrainz mangler en hitliste, viser Mix Lab et mærket udvalg af MusicBrainz-singler.
 
 
 Rabbit Hole bruger ListenBrainz / MusicBrainz uden nøgle. Kilden kan ændres ved Similar artists og bruges også til Greatest Hits.
 
-Rabbit Hole → Greatest Hits… → Top 10 → Generate. Ctrl-klik for at fravælge numre og brug Add selected to queue.
+Rabbit Hole → Mix Lab… → Greatest Hits → Top 10 → Generate. Ctrl-klik for at fravælge numre og brug Add selected to queue.
 
 Vælg Skin Roulette → Text font, color and effects… for at ændre teksten. Use skin text defaults gendanner skinnets tekst.
 

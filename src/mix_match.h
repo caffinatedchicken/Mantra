@@ -9,6 +9,7 @@ struct MixTrack{
     std::wstring path,title,album,source;
     unsigned bits=0,rate=0,kbps=0,seconds=0;
     bool mp3=false;
+    std::wstring artist;
 };
 inline std::wstring mix_key(const std::wstring &value){
     std::wstring key;bool space=false;

@@ -72,7 +72,7 @@ extern "C" bool drop_albums(HWND tree,HTREEITEM item,int (*append)(const wchar_t
     drops.push_back(std::move(plan));
     return true;
 }
-extern "C" bool write_m3u(const wchar_t *file,int count,const wchar_t* (*path)(int)){
+template<class PathAt> static bool write_playlist(const wchar_t *file,int count,PathAt path){
     wchar_t tmp[MAX_PATH];
     if(!GetTempFileNameW(fs::path(file).parent_path().c_str(),L"m3u",0,tmp))return false;
     std::ofstream out(fs::path(tmp),std::ios::binary|std::ios::trunc);
@@ -85,6 +85,12 @@ extern "C" bool write_m3u(const wchar_t *file,int count,const wchar_t* (*path)(i
     if(out && MoveFileExW(tmp,file,MOVEFILE_REPLACE_EXISTING|MOVEFILE_WRITE_THROUGH))return true;
     DeleteFileW(tmp);return false;
 }
+extern "C" bool write_m3u(const wchar_t *file,int count,const wchar_t* (*path)(int)){
+    return write_playlist(file,count,path);
+}
+extern "C" bool write_mix_m3u(const wchar_t *file,int count,const wchar_t* const* paths){
+    return write_playlist(file,count,[&](int i){return paths[i];});
+}
 extern "C" bool add_m3u(const wchar_t *file,int (*append)(const wchar_t*)){
     std::ifstream in(fs::path(file),std::ios::binary|std::ios::ate);
     if(!in || in.tellg()>16*1024*1024)return false;
@@ -95,7 +101,7 @@ extern "C" bool add_m3u(const wchar_t *file,int (*append)(const wchar_t*)){
         wstring w(len,0);MultiByteToWideChar(CP_UTF8,MB_ERR_INVALID_CHARS,line.data(),line.size(),w.data(),len);
         NavRef ref;if(nav_ref(w,ref)){files.push_back(w);return true;}
         auto p=(fs::path(file).parent_path()/w).lexically_normal();
-        if(w.find(L"://")!=w.npos || _wcsicmp(p.extension().c_str(),L".flac") || p.native().size()>=32768)return false;
+        if(w.find(L"://")!=w.npos || (_wcsicmp(p.extension().c_str(),L".flac") && _wcsicmp(p.extension().c_str(),L".mp3")) || p.native().size()>=32768)return false;
         files.push_back(p.native());return true;
     });
     if(!valid)return false;

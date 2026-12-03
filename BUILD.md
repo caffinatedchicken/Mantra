@@ -1,5 +1,7 @@
 # Build and verification
 
+0.45 uses the existing Zig toolchain. Album Forge uses FFmpeg for stream-copy tagging and optional encoding. MP3 encoding requires libmp3lame. The Windows export test uses imageio-ffmpeg, Mutagen, OpenSSL and disposable HTTPS fixtures for both server connections. The portable ZIP does not bundle FFmpeg.
+
 0.43 checks the keyless provider and Last.fm selector on a packaged Windows build. The live discovery check needs HTTPS access to MusicBrainz and ListenBrainz.
 
 0.42: compile tests/mix_match.cpp with C++17 and run it. Test the final portable ZIP with the packaged Windows launch workflow.

@@ -63,12 +63,21 @@ static int read_tuning(void *context){
     return (int)InterlockedCompareExchange(&p->tuning,0,0);
 }
 
+static MusicDecoder *open_local_track(const wchar_t *path){
+    if(!mp3_path(path))return wrap_flac(drflac_open_file_w(path,NULL));
+    MusicDecoder *d=calloc(1,sizeof(*d));
+    if(!d)return NULL;
+    d->mp3=calloc(1,sizeof(*d->mp3));
+    if(!d->mp3 || !drmp3_init_file_w(d->mp3,path,NULL)){free(d->mp3);free(d);return NULL;}
+    describe_mp3(d);return d;
+}
+
 static MusicDecoder *open_following(void *context,unsigned index) {
     Playback *p=context;
     index+=p->base_index+1;
     if(index>=p->following_count || WaitForSingleObject(p->stop,0)==WAIT_OBJECT_0)return NULL;
     if(!wcsncmp(p->following[index],L"nav://",6))return NULL;
-    return wrap_flac(drflac_open_file_w(p->following[index],NULL));
+    return open_local_track(p->following[index]);
 }
 
 static void progress(Playback *p,unsigned track,unsigned rate,ULONGLONG frame,ULONGLONG total) {
@@ -101,7 +110,7 @@ DWORD WINAPI play_audio(void *argument) {
         stage=L"Open original server audio (check HTTPS login)";
         remote=nav_stream(p->file,p->stop);
         if(remote)f=mp3_path(p->file)?open_mp3(nav_read,mp3_seek_bytes,remote):wrap_flac(drflac_open(nav_read,stream_seek,stream_tell,remote,NULL));
-    }else f=wrap_flac(drflac_open_file_w(p->file,NULL));
+    }else f=open_local_track(p->file);
     if (!f) { hr=E_FAIL; goto done; }
     if(f->mp3)swprintf(source,128,L"MP3 (lossy) / %u Hz / %u ch / decoded to 16-bit PCM",f->sampleRate,f->channels);
     else swprintf(source,128,L"FLAC %u-bit / %u Hz / %u ch",f->bitsPerSample,f->sampleRate,f->channels);

@@ -1,5 +1,7 @@
 # Development roadmap
 
+0.45 adds related-artist mixes and a first local compilation export. Mix from exploration history and remote export destinations remain planned.
+
 0.43 adds optional discovery providers to Rabbit Hole and Greatest Hits.
 
 0.42 introduces single-artist Greatest Hits. Similar-artist mixes and Album Forge export remain planned.
