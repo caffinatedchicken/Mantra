@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Only used on a disposable Windows CI runner. The tunnel has no default route.
-param($Guard,$Client,$Root,$Listeners)
+param($Guard,$Client,$Root,$Listeners,$Bound,$Password,$Share)
 $ErrorActionPreference='Stop'
 $msi=Join-Path $Root 'wireguard.msi'
 Invoke-WebRequest -UseBasicParsing 'https://download.wireguard.com/windows-client/wireguard-amd64-1.1.1.msi' -OutFile $msi
@@ -15,7 +15,21 @@ $conf=Join-Path $Root "$name.conf"
 $service='WireGuardTunnel$'+$name
 $key=& $wg genkey
 if ($LASTEXITCODE) { throw 'Could not generate disposable tunnel key' }
-Set-Content -Encoding ascii $conf "[Interface]`nPrivateKey = $key`nAddress = 192.0.2.77/32, fd37:97c3::77/128"
+$peerKey=& $wg genkey
+$peerPublic=$peerKey | & $wg pubkey
+$clientPublic=$key | & $wg pubkey
+$peerExe=Join-Path $Root 'test-peer.exe'
+Push-Location "$PSScriptRoot/wgpeer"
+try {
+    go build -mod=mod -o $peerExe .
+    if ($LASTEXITCODE) { throw 'WireGuard test peer build failed' }
+} finally { Pop-Location }
+$peerStart=[Diagnostics.ProcessStartInfo]::new($peerExe)
+$peerStart.UseShellExecute=$false
+$peerStart.RedirectStandardInput=$true
+$peerStart.RedirectStandardOutput=$true
+$peer=$null
+Set-Content -Encoding ascii $conf "[Interface]`nPrivateKey = $key`nAddress = 192.0.2.77/32, fd37:97c3::77/128`n[Peer]`nPublicKey = $peerPublic`nEndpoint = 127.0.0.1:49179`nAllowedIPs = 192.0.2.78/32, fd37:97c3::78/128"
 function Adapter {
     $until=[DateTime]::UtcNow.AddSeconds(25)
     do {
@@ -33,21 +47,37 @@ function Verify-OtherRoutesBlocked {
     }
 }
 try {
+    $peer=[Diagnostics.Process]::Start($peerStart)
+    $peer.StandardInput.WriteLine($peerKey)
+    $peer.StandardInput.WriteLine($clientPublic)
+    $ready=$peer.StandardOutput.ReadLineAsync()
+    if (!$ready.Wait(12000) -or $ready.Result -ne 'ready') { throw 'Userspace tunnel peer did not start' }
     & $manager /installtunnelservice $conf
     if ($LASTEXITCODE) { throw 'Tunnel service installation failed' }
     $first=Adapter
-    & $Guard $Client $first.ifIndex
+    & $Guard $Client $first.ifIndex $Bound
     if ($LASTEXITCODE) { throw 'Could not install fixture policy' }
     Verify-OtherRoutesBlocked
+    function Verify-TunnelRead($index,$shouldSucceed) {
+        foreach ($ip in '192.0.2.78','fd37:97c3::78') {
+            $Password | & $Bound $index $ip $Share
+            if (($LASTEXITCODE -eq 0) -ne $shouldSucceed) { throw "Unexpected SMB result for $ip (expected success: $shouldSucceed)" }
+        }
+    }
+    Verify-TunnelRead $first.ifIndex $true
     Stop-Service -Name $service
     if ((Get-NetAdapter -Name $name -ErrorAction SilentlyContinue).Status -eq 'Up') { throw 'Tunnel still active' }
     Verify-OtherRoutesBlocked
+    Verify-TunnelRead $first.ifIndex $false
     Start-Service -Name $service
     $second=Adapter
     if ($first.InterfaceGuid -ne $second.InterfaceGuid) { throw 'Unexpected replacement adapter' }
     Verify-OtherRoutesBlocked
+    Verify-TunnelRead $second.ifIndex $true
+    Write-Output 'Bound SMB reads succeeded over IPv4 and IPv6 inside WireGuard before and after restart, and failed with the adapter down.'
     Write-Output 'Persistent rules denied IPv4 and IPv6 off-tunnel clients before, during and after a WireGuard tunnel service restart.'
 } finally {
     if (Get-Service -Name $service -ErrorAction SilentlyContinue) { & $manager /uninstalltunnelservice $name }
+    if ($peer) { $peer.StandardInput.Close(); if (!$peer.WaitForExit(3000)) { $peer.Kill() }; $peer.Dispose() }
     Remove-Item $conf -Force -ErrorAction SilentlyContinue
 }

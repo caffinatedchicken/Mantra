@@ -5,6 +5,7 @@ package main
 import (
     "bytes"
     "context"
+    "crypto/sha256"
     "fmt"
     "io"
     "net"
@@ -58,10 +59,11 @@ func check() error {
     share,err:=session.WithContext(ctx).Mount(os.Args[3])
     if err!=nil{return fmt.Errorf("share mount: %w",err)}
     defer share.Umount()
-    file,err:=share.Open("fixture.txt");if err!=nil{return err};defer file.Close()
-    b,err:=io.ReadAll(io.LimitReader(file,1024))
+    file,err:=share.Open("track.flac");if err!=nil{return err};defer file.Close()
+    hash:=sha256.New()
+    _,err=io.Copy(hash,file)
     if err!=nil{return err}
-    if string(b)!="MANTRA network drive fixture"{return fmt.Errorf("incorrect file contents")}
+    if fmt.Sprintf("%x",hash.Sum(nil))!=os.Getenv("MANTRA_TEST_TRACK_HASH"){return fmt.Errorf("incorrect FLAC contents")}
     return nil
 }
 func main(){if err:=check();err!=nil{fmt.Fprintln(os.Stderr,err);os.Exit(1)}}

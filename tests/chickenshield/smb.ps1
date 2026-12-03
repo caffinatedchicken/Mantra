@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Negative control on disposable Windows CI: distinguish an application TCP
 # rule from the actual Windows network-drive I/O path.
-param($Guard,$Client,$Root,[int]$OtherIndex)
+param($Guard,$Client,$Root,[int]$OtherIndex,$Listeners)
 $ErrorActionPreference='Stop'
 $share='MANTRAfixture'+$PID
 $dir=Join-Path $Root 'share'
@@ -14,6 +14,8 @@ $mapped=$false
 $shared=$false
 $userCreated=$false
 New-Item -ItemType Directory $dir | Out-Null
+Copy-Item tests/mix-silence.flac (Join-Path $dir 'track.flac')
+$env:MANTRA_TEST_TRACK_HASH=(Get-FileHash tests/mix-silence.flac).Hash.ToLowerInvariant()
 [IO.File]::WriteAllText((Join-Path $dir 'fixture.txt'),$expected)
 try {
     $identity=[Security.Principal.WindowsIdentity]::GetCurrent().Name
@@ -56,7 +58,8 @@ try {
     if ($LASTEXITCODE) { throw 'Could not switch test policy' }
     $password | & $bound $loop '127.0.0.1' $share
     if (!$LASTEXITCODE) { throw 'Private SMB read crossed the forbidden interface' }
-    Write-Output 'Private SMB client read the test share on the allowed interface and failed under the alternate-interface policy.' 
+    Write-Output 'Private SMB client read the test share on the allowed interface and failed under the alternate-interface policy.'
+    & "$PSScriptRoot/wireguard.ps1" -Guard $Guard -Client $Client -Root $Root -Listeners $Listeners -Bound $bound -Password $password -Share $share
 } finally {
     if ($mapped) { & net.exe use $drive /delete /y }
     if ($shared) { Remove-SmbShare -Name $share -Force }
