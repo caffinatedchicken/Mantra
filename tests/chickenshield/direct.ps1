@@ -15,6 +15,9 @@ using System.Net;
 using System.Net.Sockets;
 public class DirectClient {
     public static int Main(string[] args) {
+        if (args.Length == 2 && args[0] == "read-file") {
+            return System.IO.File.ReadAllText(args[1]) == "MANTRA network drive fixture" ? 0 : 2;
+        }
         if (args.Length == 3) {
             var start = new System.Diagnostics.ProcessStartInfo(args[2], args[0] + " " + args[1]);
             start.UseShellExecute = false;
@@ -75,6 +78,7 @@ public class DirectClient {
     Check-Clients 5
     Use-Adapter $loop
     Check-Clients 0
+    & "$PSScriptRoot/smb.ps1" -Guard $guard -Client $client -Root $root -OtherIndex $other.ifIndex
     & "$PSScriptRoot/wireguard.ps1" -Guard $guard -Client $client -Root $root -Listeners $listeners
 } finally {
     foreach ($listener in $listeners) { $listener.Stop() }
