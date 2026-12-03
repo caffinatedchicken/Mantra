@@ -33,6 +33,17 @@ static void expand_folder(HTREEITEM parent) {
     if(TreeView_GetChild(albums,parent))return;
     const wchar_t *path=folder_path(parent);
     if(!path)return;
+    if(protected_share(path)){
+        uintptr_t list=0;
+        if(open_share(path,win,1,1,&list)){status(L"Protected share unavailable.");return;}
+        wchar_t name[MAX_PATH];int directory;
+        while(ShieldNext(list,name,MAX_PATH,&directory)>0){
+            if(!directory || !wcscmp(name,L".") || !wcscmp(name,L".."))continue;
+            wchar_t *child=folder_join(path,name);
+            if(child){insert_folder(parent,name,child);free(child);}
+        }
+        ShieldClose(list);return;
+    }
     wchar_t *pattern=folder_join(path,L"*");
     if(!pattern)return;
     WIN32_FIND_DATAW ent;

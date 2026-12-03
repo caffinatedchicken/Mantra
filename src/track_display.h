@@ -13,7 +13,7 @@ static DWORD WINAPI lookup_track(void *unused){
             nav_describe_track(lookup_job.path,lookup_job.artist,lookup_job.album,lookup_job.title);
             CoUninitialize();
         }
-    }else{
+    }else if(!protected_share(lookup_job.path)){
         AlbumTags t={0};drflac *f=drflac_open_file_with_metadata_w(lookup_job.path,album_tags,&t,NULL);
         if(f){
             drflac_close(f);

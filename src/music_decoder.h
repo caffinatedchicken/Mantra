@@ -5,6 +5,8 @@
 #include "../third_party/dr_mp3.h"
 
 typedef struct {
+    void *source;
+    void (*close_source)(void*);
     drflac *flac;
     drmp3 *mp3;
     unsigned sampleRate, channels, bitsPerSample;
@@ -63,5 +65,6 @@ static void music_close(MusicDecoder *d) {
     if (!d) return;
     if (d->flac) drflac_close(d->flac);
     if (d->mp3) {drmp3_uninit(d->mp3);free(d->mp3);}
+    if(d->close_source)d->close_source(d->source);
     free(d);
 }

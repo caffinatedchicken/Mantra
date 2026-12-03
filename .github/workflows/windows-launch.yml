@@ -35,9 +35,9 @@ jobs:
       - run: |
           python -m pip install ziglang==0.14.1
           export ZIG="$(python -c 'import ziglang;from pathlib import Path;print(Path(ziglang.__file__).parent/"zig")')"
-          sh build.sh
           sudo apt-get update -qq
           sudo apt-get install -y --no-install-recommends gcc-mingw-w64-x86-64-posix
+          sh build.sh
           sh tools/ffmpeg-windows.sh
           python -m pip install mutagen==1.47.0
           c++ -std=c++17 tests/forge_command.cpp -o /tmp/forge-command
@@ -47,6 +47,7 @@ jobs:
         with:
           name: unbundled-player
           path: |
+            build/MantraShare.dll
             build/MANTRA.exe
             build/WebView2Loader.dll
             build/ffmpeg.exe

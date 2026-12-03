@@ -20,7 +20,7 @@ def main(out):
     out.mkdir(parents=True,exist_ok=True)
     file=out/f'MANTRA-{version}-Windows-x64.zip'
     with zipfile.ZipFile(file,'w') as archive:
-        for name in ('MANTRA.exe','WebView2Loader.dll','ffmpeg.exe'):write(archive,name,(Path('build')/name).read_bytes())
+        for name in ('MANTRA.exe','MantraShare.dll','WebView2Loader.dll','ffmpeg.exe'):write(archive,name,(Path('build')/name).read_bytes())
         for source in sorted((Path('build')/'ffmpeg-source').iterdir()):
             write(archive,'ffmpeg-source/'+source.name,source.read_bytes())
         for name in names:
