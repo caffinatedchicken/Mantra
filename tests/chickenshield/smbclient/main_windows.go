@@ -8,11 +8,10 @@ import (
     "crypto/sha256"
     "fmt"
     "io"
-    "net"
+    "mantra/sharesmb/bound"
     "net/netip"
     "os"
     "strconv"
-    "syscall"
     "time"
 
     "github.com/hirochachacha/go-smb2"
@@ -24,26 +23,9 @@ func check() error {
     if err != nil || index < 1 { return fmt.Errorf("invalid interface") }
     ip, err := netip.ParseAddr(os.Args[2])
     if err != nil { return fmt.Errorf("numeric fixture address required") }
-    network := "tcp6"
-    level, value := syscall.IPPROTO_IPV6, index
-    if ip.Is4() {
-        network = "tcp4"
-        level = syscall.IPPROTO_IP
-        // Windows expects network byte order for IPv4 and host order for IPv6.
-        u := uint32(index)
-        value = int((u>>24) | ((u>>8)&0xff00) | ((u<<8)&0xff0000) | (u<<24))
-    }
-    dialer := net.Dialer{Control: func(_, _ string, raw syscall.RawConn) error {
-        var sockErr error
-        err := raw.Control(func(fd uintptr) {
-            const unicastInterface = 31
-            sockErr = syscall.SetsockoptInt(syscall.Handle(fd),level,unicastInterface,value)
-        })
-        if err != nil { return err }; return sockErr
-    }}
     ctx,cancel := context.WithTimeout(context.Background(),8*time.Second)
     defer cancel()
-    conn, err := dialer.DialContext(ctx,network,net.JoinHostPort(ip.String(),os.Args[3]))
+    conn, err := bound.Dial(ctx,index,ip,os.Args[3])
     if err != nil { return fmt.Errorf("bound TCP connection failed: %w",err) }
     defer conn.Close()
     deadline,_ := ctx.Deadline()
