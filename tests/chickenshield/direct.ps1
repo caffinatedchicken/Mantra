@@ -53,6 +53,7 @@ public class DirectClient {
     Check-Clients 5
     Use-Adapter $loop
     Check-Clients 0
+    & "$PSScriptRoot/wireguard.ps1" -Guard $guard -Client $client -Root $root -Listeners $listeners
 } finally {
     foreach ($listener in $listeners) { $listener.Stop() }
     if (Test-Path $guard) { & $guard remove; if ($LASTEXITCODE) { throw 'WFP cleanup failed' } }
