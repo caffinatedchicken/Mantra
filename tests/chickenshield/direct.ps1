@@ -15,6 +15,14 @@ using System.Net;
 using System.Net.Sockets;
 public class DirectClient {
     public static int Main(string[] args) {
+        if (args.Length == 3) {
+            var start = new System.Diagnostics.ProcessStartInfo(args[2], args[0] + " " + args[1]);
+            start.UseShellExecute = false;
+            using (var child = System.Diagnostics.Process.Start(start)) {
+                if (!child.WaitForExit(5000)) { child.Kill(); return 2; }
+                return child.ExitCode;
+            }
+        }
         IPAddress address = IPAddress.Parse(args[0]);
         using (var socket = new Socket(address.AddressFamily, SocketType.Stream, ProtocolType.Tcp)) {
             try { socket.Connect(address, int.Parse(args[1])); return 0; }
@@ -50,6 +58,20 @@ public class DirectClient {
     Check-Clients 0
     Use-Adapter $other.ifIndex
     Check-Clients 5
+    $helper=Join-Path $root 'network-helper.exe'
+    Copy-Item $client $helper
+    function Check-Helper([int]$expected) {
+        foreach ($listener in $listeners) {
+            $endpoint=$listener.LocalEndpoint
+            & $client $endpoint.Address.ToString() $endpoint.Port $helper
+            if ($LASTEXITCODE -ne $expected) { throw "Child expected $expected for $endpoint, got $LASTEXITCODE" }
+        }
+    }
+    # Establish the blind spot before asserting that including the helper closes it.
+    Check-Helper 0
+    & $guard $client $other.ifIndex $helper
+    if ($LASTEXITCODE) { throw 'Multi-process policy failed' }
+    Check-Helper 5
     Check-Clients 5
     Use-Adapter $loop
     Check-Clients 0
