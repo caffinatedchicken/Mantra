@@ -31,6 +31,36 @@ def read(h,id):
 def select(h,id,index):
     ui.SendMessageW(ctl(h,id),334,index,0);click(h,id+65536)
 def enabled(h,id):return ui.IsWindowEnabled(ctl(h,id))
+def exercise_folder_picker(forge):
+    click(forge,2833)
+    picker=wait(lambda:ui.FindWindowW('#32770','MANTRA · Choose destination'))
+    click(picker,2858)
+    desktop=Path(read(picker,2851))
+    name='MANTRA picker '+str(os.getpid())
+    created=desktop/name
+    assert not created.exists()
+    try:
+        # Open the list's context menu. Invoke its first item through the active menu loop.
+        listing=ctl(picker,2852)
+        ui.PostMessageW(listing,0x007b,listing,-1)
+        menu=wait(lambda:ui.FindWindowW('#32768',None))
+        for key in (0x28,0x0d):
+            ui.PostMessageW(picker,0x0100,key,1)
+            ui.PostMessageW(picker,0x0101,key,1)
+        prompt=wait(lambda:ui.FindWindowW('#32770','MANTRA · New folder'))
+        field(prompt,2857,name);click(prompt,1)
+        wait(lambda:created.is_dir() and Path(read(picker,2851))==created)
+        click(picker,1)
+        wait(lambda:Path(read(forge,2832))==created)
+        click(forge,2833)
+        picker=wait(lambda:ui.FindWindowW('#32770','MANTRA · Choose destination'))
+        click(picker,2853);click(picker,2)
+        wait(lambda:not ui.FindWindowW('#32770','MANTRA · Choose destination'))
+        assert Path(read(forge,2832))==created
+        print('Desktop context menu created and selected a new folder; cancel preserved destination.',flush=True)
+    finally:
+        if created.is_dir():created.rmdir()
+
 class Credential(C.Structure):
     _fields_=[('Flags',W.DWORD),('Type',W.DWORD),('TargetName',W.LPWSTR),('Comment',W.LPWSTR),
               ('LastWritten',W.FILETIME),('CredentialBlobSize',W.DWORD),('CredentialBlob',C.c_void_p),
@@ -83,6 +113,7 @@ def main(binary):
             print('Starting export mode',mode,flush=True)
             click(mainwin,101+[v.strip() for v in code].index('EXPORT_PLAYLIST'))
             h=wait(lambda:ui.FindWindowW('#32770','MANTRA · Album Forge'));wait(lambda:enabled(h,2842))
+            if mode==0:exercise_folder_picker(h)
             name=f'Fitness Vol. {mode+1}';field(h,2831,name);field(h,2832,root);field(h,2844,cover);select(h,2834,min(mode,5))
             if mode==5:select(h,2835,1);select(h,2837,1);select(h,2838,1)
             if mode in (0,6):failures.add('amp')

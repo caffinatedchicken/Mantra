@@ -5,7 +5,7 @@ When ListenBrainz rankings are unavailable, Mix Lab labels its fallback selectio
 
 ![MANTRA copper knot and record grooves](assets/mantra-logo.png)
 
-**Windows 11 x64 portable preview** · [Download MANTRA 0.46](https://github.com/caffinatedchicken/Mantra/releases/download/v0.46/MANTRA-0.46-Windows-x64.zip)
+**Windows 11 x64 portable preview** · [Download MANTRA 0.47](https://github.com/caffinatedchicken/Mantra/releases/download/v0.47/MANTRA-0.47-Windows-x64.zip)
 
 Extract the ZIP, run MANTRA.exe and select a FLAC file. Each release includes the corresponding source and license. These are unsigned development previews.
 
@@ -13,6 +13,7 @@ For Ampache, choose **Sources → Ampache (HTTPS)**. Enter the server base URL (
 
 | Version | Change |
 |---|---|
+| [0.47](https://github.com/caffinatedchicken/Mantra/releases/download/v0.47/MANTRA-0.47-Windows-x64.zip) | Create destination folders inside Album Forge |
 | [0.46](https://github.com/caffinatedchicken/Mantra/releases/download/v0.46/MANTRA-0.46-Windows-x64.zip) | Portable Album Forge with FFmpeg included |
 | [0.45](https://github.com/caffinatedchicken/Mantra/raw/refs/heads/main/downloads/MANTRA-0.45-Windows-x64.zip) | Rabbit Hole Mix, M3U8 and Album Forge compilation export |
 | [0.44](https://github.com/caffinatedchicken/Mantra/raw/refs/heads/main/downloads/MANTRA-0.44-Windows-x64.zip) | Automatic retry for busy MusicBrainz lookups |

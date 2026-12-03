@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.47 · Album Forge destination picker
+
+Browse filesystem folders, right-click to create a subfolder, or use New folder. The export picker handles its own folder menu.
+
 ## 0.46 · Bundled FFmpeg
 
 The Windows ZIP includes the standalone encoder used by Album Forge, its build recipe, licenses and corresponding sources.
