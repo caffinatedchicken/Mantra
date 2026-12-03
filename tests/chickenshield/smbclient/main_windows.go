@@ -60,10 +60,12 @@ func check() error {
     if err!=nil{return fmt.Errorf("share mount: %w",err)}
     defer share.Umount()
     file,err:=share.Open("track.flac");if err!=nil{return err};defer file.Close()
-    hash:=sha256.New()
-    _,err=io.Copy(hash,file)
+    info,err:=file.Stat()
     if err!=nil{return err}
-    if fmt.Sprintf("%x",hash.Sum(nil))!=os.Getenv("MANTRA_TEST_TRACK_HASH"){return fmt.Errorf("incorrect FLAC contents")}
+    if info.Size()<=0 || info.Size()>65536{return fmt.Errorf("unexpected track fixture size")}
+    content:=make([]byte,info.Size())
+    if _,err=io.ReadFull(file,content);err!=nil{return err}
+    if fmt.Sprintf("%x",sha256.Sum256(content))!=os.Getenv("MANTRA_TEST_TRACK_HASH"){return fmt.Errorf("incorrect FLAC contents")}
     return nil
 }
 func main(){if err:=check();err!=nil{fmt.Fprintln(os.Stderr,err);os.Exit(1)}}
