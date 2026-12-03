@@ -9,6 +9,7 @@ on:
       - 'releases/portable-version'
       - 'tools/ffmpeg-windows.sh'
       - 'tests/forge*'
+      - 'tests/chickenshield/**'
       - 'tools/package-windows.py'
       - 'tools/test-mix-window.ps1'
       - 'tools/test-forge-windows.py'
@@ -19,6 +20,14 @@ on:
 permissions:
   contents: read
 jobs:
+  shield-fixture:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ilammy/msvc-dev-cmd@v1
+      - name: Test persistent IPv4 and IPv6 socket filters
+        shell: powershell
+        run: tests/chickenshield/direct.ps1
   compile:
     runs-on: ubuntu-latest
     steps:

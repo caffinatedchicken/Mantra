@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 #define COBJMACROS
+#include <winsock2.h>
 #include <windows.h>
 #include <dwmapi.h>
 #include <mmdeviceapi.h>
@@ -588,6 +589,7 @@ static LRESULT CALLBACK album_mouse(HWND h,UINT msg,WPARAM wp,LPARAM lp,UINT_PTR
     return DefSubclassProc(h,msg,wp,lp);
 }
 #include "roulette_dialog.h"
+#include "status_center.h"
 #include "panels.h"
 extern int rabbit_dialog_key(MSG*);
 extern void open_rabbit(HWND,const wchar_t*);
@@ -893,7 +895,11 @@ static LRESULT CALLBACK wnd(HWND h,UINT msg,WPARAM wp,LPARAM lp){
         }
         break;
     }
+    case WM_INITMENUPOPUP:
+        if(center_menu && (HMENU)wp==center_menu)populate_status_center();
+        break;
     case WM_COMMAND:
+        if(!lp && save_adapter_command(h,LOWORD(wp)))return 0;
         if(LOWORD(wp)>=SKIN_ROLL && LOWORD(wp)<=SKIN_DEFAULT){skin_command(LOWORD(wp));return 0;}
         UINT cmd=LOWORD(wp);
         if(!lp && cmd>=OUTPUT_BASE && cmd-OUTPUT_BASE<output_count){
@@ -997,7 +1003,7 @@ static LRESULT CALLBACK wnd(HWND h,UINT msg,WPARAM wp,LPARAM lp){
         return 0;
     case WM_AUDIO:{Notice *n=(Notice*)lp;if(n->generation==job.generation){status(n->text);if(wcsstr(n->text,L"Driver accepted:"))skin_playing(playing_path);}free(n);return 0;}
     case WM_CLOSE:{DWORD level=job.volume;RegSetKeyValueW(HKEY_CURRENT_USER,queue_key,L"Volume",REG_DWORD,&level,sizeof(level));}save_layout();for(int g=0;g<PANEL_COUNT;g++)if(floats[g])toggle_float(g);DestroyWindow(h);return 0;
-    case WM_DESTROY:forge_close();if(player_menu){DestroyMenu(player_menu);player_menu=NULL;}if(roulette_window)DestroyWindow(roulette_window);halt();free_playlist();PostQuitMessage(0);return 0;
+    case WM_DESTROY:free(adapter_ids);adapter_ids=NULL;adapter_count=0;forge_close();if(player_menu){DestroyMenu(player_menu);player_menu=NULL;}if(roulette_window)DestroyWindow(roulette_window);halt();free_playlist();PostQuitMessage(0);return 0;
     }
     return DefWindowProcW(h,msg,wp,lp);
 }
