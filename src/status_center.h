@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 #pragma once
-#include <netioapi.h>
+#include <ws2tcpip.h>
+#include <iphlpapi.h>
 
 enum { STATUS_ADAPTER_FIRST=2000, STATUS_ADAPTER_LIMIT=9000, STATUS_CLEAR=9001 };
 static const wchar_t shield_key[]=L"Software\\MANTRA\\ChickenShield";

@@ -6,7 +6,8 @@
 #include <windows.h>
 #include <initguid.h>
 #include <fwpmu.h>
-#include <netioapi.h>
+#include <ws2tcpip.h>
+#include <iphlpapi.h>
 #include <stdio.h>
 #include <wchar.h>
 

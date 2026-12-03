@@ -107,7 +107,7 @@ jobs:
 
   release:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    needs: launch
+    needs: [launch, shield-fixture]
     permissions:
       contents: write
     runs-on: ubuntu-latest
