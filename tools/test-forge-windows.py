@@ -66,7 +66,7 @@ class Credential(C.Structure):
               ('LastWritten',W.FILETIME),('CredentialBlobSize',W.DWORD),('CredentialBlob',C.c_void_p),
               ('Persist',W.DWORD),('AttributeCount',W.DWORD),('Attributes',C.c_void_p),('TargetAlias',W.LPWSTR),('UserName',W.LPWSTR)]
 
-def main(binary):
+def main(binary, guard=None):
     # A disposable hosted runner can trust the temporary test certificate in
     # its machine store without opening Windows' interactive user-root prompt.
     root=Path(tempfile.mkdtemp());app=None;server=None
@@ -83,9 +83,11 @@ def main(binary):
     cert=root/'cert.pem';key=root/'key.pem'
     subprocess.run(['openssl','req','-x509','-newkey','rsa:2048','-nodes','-keyout',key,'-out',cert,'-days','1','-subj','/CN=localhost','-addext','subjectAltName=DNS:localhost'],check=True)
     subprocess.run(['certutil','-f','-addstore','Root',cert],check=True,timeout=20)
+    requests_seen=[]
     failures=set()
     class Server(BaseHTTPRequestHandler):
         def do_POST(self):
+            requests_seen.append(self.path)
             data=urllib.parse.parse_qs(self.rfile.read(int(self.headers['Content-Length'])).decode())
             assert data['u']==['tester'] and data['t'][0]==hashlib.md5(('fixture'+data['s'][0]).encode()).hexdigest()
             if self.path.endswith('/getSong.view'):
@@ -109,6 +111,34 @@ def main(binary):
         app=subprocess.Popen([exe],cwd=exe.parent)
         mainwin=wait(lambda:ui.FindWindowW(None,'MANTRA   /   Local listening preview '+Path('releases/portable-version').read_text().strip()))
         code=Path('src/main.c').read_text(encoding='utf8').split('ID_OPEN_FLAC=100,')[1].split('}')[0].strip().split(',')
+        if guard:
+            # Exercise the extracted executable, including its DNS/WinHTTP callers.
+            # Only direct requests reaching the local HTTPS fixture are observed.
+            def if_index(command):
+                return subprocess.check_output(['powershell','-NoProfile','-Command',command],text=True).strip()
+            other=if_index("(Get-NetAdapter | Where-Object Status -eq 'Up' | Select-Object -First 1).ifIndex")
+            loop=if_index("(Get-NetIPAddress -IPAddress '127.0.0.1').InterfaceIndex")
+            assert other.isdecimal() and loop.isdecimal() and other!=loop
+            configure=lambda idx:subprocess.run([guard,exe,idx],check=True)
+            configure(other)
+            try:
+                click(mainwin,101+[v.strip() for v in code].index('EXPORT_PLAYLIST'))
+                h=wait(lambda:ui.FindWindowW('#32770','MANTRA · Album Forge'))
+                wait(lambda:enabled(h,2842))
+                field(h,2831,'Shield check');field(h,2832,root);select(h,2834,0)
+                offset=len(requests_seen)
+                click(h,2842);wait(lambda:enabled(h,2843))
+                assert len(requests_seen)==offset, 'An off-adapter HTTPS request reached the server'
+                assert not (root/'Shield check').exists()
+                configure(loop)
+                click(h,2843);wait(lambda:read(h,2840).startswith('Saved to'),45)
+                paths=requests_seen[offset:]
+                assert all(any(p.startswith('/'+base+'/') and p.endswith('/stream.view') for p in paths)
+                           for base in ('navidrome','ampache')), paths
+                click(h,2);wait(lambda:not ui.FindWindowW('#32770','MANTRA · Album Forge'))
+                print('Packaged MANTRA blocked both remote sources and completed export after restoring the route.',flush=True)
+            finally:
+                subprocess.run([guard,'remove'],check=True)
         for mode in [0,1,2,3,4,5,6]:
             print('Starting export mode',mode,flush=True)
             click(mainwin,101+[v.strip() for v in code].index('EXPORT_PLAYLIST'))
@@ -148,4 +178,4 @@ def main(binary):
         thumb=hashlib.sha1(ssl.PEM_cert_to_DER_cert(cert.read_text())).hexdigest()
         subprocess.run(['certutil','-delstore','Root',thumb],check=True,timeout=20)
         shutil.rmtree(root,ignore_errors=True)
-if __name__=='__main__':main(Path(sys.argv[1]).resolve())
+if __name__=='__main__':main(Path(sys.argv[1]).resolve(), Path(sys.argv[2]).resolve() if len(sys.argv)>2 else None)
