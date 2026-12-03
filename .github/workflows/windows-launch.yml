@@ -1,10 +1,13 @@
 name: Packaged Windows launch
 on:
   push:
-    branches: ['feature/album-forge-45']
+    branches: [main]
+    paths: ['releases/portable-version']
   pull_request:
     paths:
       - 'downloads/*.zip'
+      - 'releases/portable-version'
+      - 'tools/ffmpeg-windows.sh'
       - 'tests/forge*'
       - 'tools/package-windows.py'
       - 'tools/test-mix-window.ps1'
@@ -24,6 +27,9 @@ jobs:
           python -m pip install ziglang==0.14.1
           export ZIG="$(python -c 'import ziglang;from pathlib import Path;print(Path(ziglang.__file__).parent/"zig")')"
           sh build.sh
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends gcc-mingw-w64-x86-64-posix
+          sh tools/ffmpeg-windows.sh
           python -m pip install mutagen==1.47.0
           c++ -std=c++17 tests/forge_command.cpp -o /tmp/forge-command
           command -v ffmpeg >/dev/null || (sudo apt-get update -qq && sudo apt-get install -y ffmpeg)
@@ -34,6 +40,8 @@ jobs:
           path: |
             build/MANTRA.exe
             build/WebView2Loader.dll
+            build/ffmpeg.exe
+            build/ffmpeg-source/
   verify:
     needs: compile
     runs-on: windows-latest
@@ -58,6 +66,12 @@ jobs:
           path: build
       - name: Package the verified Windows executable
         run: python tools/package-windows.py candidate
+      - name: Exercise Album Forge with the bundled helper
+        shell: pwsh
+        run: |
+          python -m pip install imageio-ffmpeg==0.6.0 mutagen==1.47.0
+          Expand-Archive -LiteralPath (Get-ChildItem candidate/*.zip).FullName -DestinationPath extracted
+          python tools/test-forge-windows.py extracted/MANTRA.exe
       - name: Start the packaged player and close its main window
         shell: pwsh
         run: |
@@ -81,3 +95,22 @@ jobs:
         with:
           name: tested-portable-player
           path: candidate/*.zip
+
+  release:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: launch
+    permissions:
+      contents: write
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: tested-portable-player
+          path: candidate
+      - name: Publish the tested archive
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(cat releases/portable-version)
+          gh release create "v$version" "candidate/MANTRA-$version-Windows-x64.zip" --target "$GITHUB_SHA" --title "MANTRA $version" --notes "Portable Windows x64 build with FFmpeg included for Album Forge."

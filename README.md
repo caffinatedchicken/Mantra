@@ -5,7 +5,7 @@ When ListenBrainz rankings are unavailable, Mix Lab labels its fallback selectio
 
 ![MANTRA copper knot and record grooves](assets/mantra-logo.png)
 
-**Windows 11 x64 portable preview** · [Download MANTRA 0.45](https://github.com/caffinatedchicken/Mantra/raw/refs/heads/main/downloads/MANTRA-0.45-Windows-x64.zip)
+**Windows 11 x64 portable preview** · [Download MANTRA 0.46](https://github.com/caffinatedchicken/Mantra/releases/download/v0.46/MANTRA-0.46-Windows-x64.zip)
 
 Extract the ZIP, run MANTRA.exe and select a FLAC file. Each release includes the corresponding source and license. These are unsigned development previews.
 
@@ -13,6 +13,7 @@ For Ampache, choose **Sources → Ampache (HTTPS)**. Enter the server base URL (
 
 | Version | Change |
 |---|---|
+| [0.46](https://github.com/caffinatedchicken/Mantra/releases/download/v0.46/MANTRA-0.46-Windows-x64.zip) | Portable Album Forge with FFmpeg included |
 | [0.45](https://github.com/caffinatedchicken/Mantra/raw/refs/heads/main/downloads/MANTRA-0.45-Windows-x64.zip) | Rabbit Hole Mix, M3U8 and Album Forge compilation export |
 | [0.44](https://github.com/caffinatedchicken/Mantra/raw/refs/heads/main/downloads/MANTRA-0.44-Windows-x64.zip) | Automatic retry for busy MusicBrainz lookups |
 | [0.43](https://github.com/caffinatedchicken/Mantra/raw/refs/heads/main/downloads/MANTRA-0.43-Windows-x64.zip) | Keyless ListenBrainz discovery and selectable Last.fm |
@@ -120,6 +121,6 @@ In Rabbit Hole, open **Mix Lab**, select **Rabbit Hole Mix**, then choose seed t
 
 Choose **Playlist → Export Playlist** to export the current queue, or **Export mix** to export a Mix Lab selection. Choose the destination parent folder (Desktop or a USB drive, for example), enter a new compilation name, optionally select JPEG or PNG cover art, and click Export. The new folder contains numbered tracks and a relative M3U8, so it can move as a unit.
 
-Original quality copies the source audio packets and rewrites compilation tags. MP3 options are 320, 192 and 128 kbps. FLAC 16-bit / 44.1 kHz and custom MP3 or FLAC settings are also available. Converting MP3 to FLAC or increasing its rate cannot restore lost detail. FFmpeg handles metadata, artwork and conversion. Use a Windows ffmpeg.exe with libmp3lame alongside MANTRA.exe or choose it when prompted. FFmpeg is distributed separately.
+Original quality copies the source audio packets and rewrites compilation tags. MP3 options are 320, 192 and 128 kbps. FLAC 16-bit / 44.1 kHz and custom MP3 or FLAC settings are also available. Converting MP3 to FLAC or increasing its rate cannot restore lost detail. FFmpeg handles metadata, artwork and conversion. Extract the entire portable ZIP. It includes a dedicated ffmpeg.exe with FLAC, MP3 and JPEG/PNG cover support. The ffmpeg-source folder contains the corresponding sources, build recipe and licenses.
 
 The estimated audio size excludes artwork and uses an approximate compression ratio for FLAC. Unknown track sizes are marked. The background window shows each track’s status. Retry failed tracks to keep completed tracks in the job, or cancel to discard the staged folder. Each remote input is fetched individually through its saved HTTPS connection. Temporary downloads observe the configured per-track cache size limit.

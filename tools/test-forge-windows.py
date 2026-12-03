@@ -40,8 +40,9 @@ def main(binary):
     # A disposable hosted runner can trust the temporary test certificate in
     # its machine store without opening Windows' interactive user-root prompt.
     root=Path(tempfile.mkdtemp());app=None;server=None
-    exe=root/'MANTRA.exe';shutil.copy(binary,exe);shutil.copy(binary.parent/'WebView2Loader.dll',root)
-    ff=root/'ffmpeg.exe';shutil.copy(imageio_ffmpeg.get_ffmpeg_exe(),ff)
+    exe=binary
+    assert (exe.parent/'ffmpeg.exe').is_file(), 'Missing bundled FFmpeg'
+    ff=imageio_ffmpeg.get_ffmpeg_exe()  # Independent fixture generator and audio hash checker.
     def media(*args):return subprocess.check_output([ff,'-v','error','-nostdin',*args])
     src=root/'original.flac';src2=root/'remote.mp3';cover=root/'cover.png'
     media('-f','lavfi','-i','sine=duration=2:sample_rate=48000','-metadata','artist=Fixture Artist','-metadata','title=Quiet','-c:a','flac',src)
@@ -75,8 +76,8 @@ def main(binary):
             assert C.windll.advapi32.CredWriteW(C.byref(cred),0)
         queue=[str(src),f'nav://{ids[1]}/31\\Pulse.mp3',f'nav://{ids[0]}/31\\Quiet.flac']
         with winreg.CreateKey(winreg.HKEY_CURRENT_USER,r'Software\MANTRA\Phase1') as k:winreg.SetValueEx(k,'Playlist',0,winreg.REG_MULTI_SZ,queue)
-        app=subprocess.Popen([exe],cwd=root)
-        mainwin=wait(lambda:ui.FindWindowW(None,'MANTRA   /   Local listening preview 0.45'))
+        app=subprocess.Popen([exe],cwd=exe.parent)
+        mainwin=wait(lambda:ui.FindWindowW(None,'MANTRA   /   Local listening preview '+Path('releases/portable-version').read_text().strip()))
         code=Path('src/main.c').read_text(encoding='utf8').split('ID_OPEN_FLAC=100,')[1].split('}')[0].strip().split(',')
         for mode in [0,1,2,3,4,5,6]:
             print('Starting export mode',mode,flush=True)
