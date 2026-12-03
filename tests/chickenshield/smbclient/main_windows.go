@@ -19,7 +19,7 @@ import (
 )
 
 func check() error {
-    if len(os.Args) != 4 { return fmt.Errorf("expected interface index, numeric server address and share") }
+    if len(os.Args) != 5 { return fmt.Errorf("expected interface index, numeric server address, port and share") }
     index, err := strconv.Atoi(os.Args[1])
     if err != nil || index < 1 { return fmt.Errorf("invalid interface") }
     ip, err := netip.ParseAddr(os.Args[2])
@@ -43,7 +43,7 @@ func check() error {
     }}
     ctx,cancel := context.WithTimeout(context.Background(),8*time.Second)
     defer cancel()
-    conn, err := dialer.DialContext(ctx,network,net.JoinHostPort(ip.String(),"445"))
+    conn, err := dialer.DialContext(ctx,network,net.JoinHostPort(ip.String(),os.Args[3]))
     if err != nil { return fmt.Errorf("bound TCP connection failed: %w",err) }
     defer conn.Close()
     deadline,_ := ctx.Deadline()
@@ -56,7 +56,7 @@ func check() error {
     session,err := client.DialContext(ctx,conn)
     if err!=nil {return fmt.Errorf("SMB session: %w",err)}
     defer session.Logoff()
-    share,err:=session.WithContext(ctx).Mount(os.Args[3])
+    share,err:=session.WithContext(ctx).Mount(os.Args[4])
     if err!=nil{return fmt.Errorf("share mount: %w",err)}
     defer share.Umount()
     file,err:=share.Open("track.flac");if err!=nil{return err};defer file.Close()

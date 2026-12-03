@@ -12,7 +12,7 @@ $path="\\127.0.0.1\$share"
 $drive="${letter}:"
 $mapped=$false
 $shared=$false
-$userCreated=$false
+$smbServer=$null
 New-Item -ItemType Directory $dir | Out-Null
 Copy-Item tests/mix-silence.flac (Join-Path $dir 'track.flac')
 $env:MANTRA_TEST_TRACK_HASH=(Get-FileHash tests/mix-silence.flac).Hash.ToLowerInvariant()
@@ -20,11 +20,7 @@ $env:MANTRA_TEST_TRACK_HASH=(Get-FileHash tests/mix-silence.flac).Hash.ToLowerIn
 try {
     $identity=[Security.Principal.WindowsIdentity]::GetCurrent().Name
     $password='Mn!'+[guid]::NewGuid().ToString('N')+'9'
-    $testUser=New-LocalUser -Name 'MANTRAfixture' -Password (ConvertTo-SecureString $password -AsPlainText -Force) -ErrorAction Stop
-    $userCreated=$true
-    & icacls.exe $dir /grant "*$($testUser.SID):(OI)(CI)RX" | Out-Null
-    if ($LASTEXITCODE) { throw 'Test file permission failed' }
-    New-SmbShare -Name $share -Path $dir -ReadAccess @($identity,"$env:COMPUTERNAME\MANTRAfixture") -ErrorAction Stop | Out-Null
+    New-SmbShare -Name $share -Path $dir -ReadAccess $identity -ErrorAction Stop | Out-Null
     $shared=$true
     & net.exe use $drive $path /persistent:no
     if ($LASTEXITCODE) { throw 'Network drive mapping failed' }
@@ -43,6 +39,17 @@ try {
         elseif ($LASTEXITCODE -eq 5) { Write-Output "File unavailable with the process filter applied: $file" }
         else { throw "Unexpected SMB test client exit $LASTEXITCODE" }
     }
+    python -m pip install --quiet impacket==0.13.0
+    if ($LASTEXITCODE) { throw 'Isolated SMB server dependency failed' }
+    $python=(Get-Command python.exe).Source
+    $si=[Diagnostics.ProcessStartInfo]::new($python,"`"$PSScriptRoot/share_fixture.py`" `"$dir`" $share")
+    $si.UseShellExecute=$false
+    $si.RedirectStandardInput=$true
+    $si.RedirectStandardOutput=$true
+    $smbServer=[Diagnostics.Process]::Start($si)
+    $smbServer.StandardInput.WriteLine($password)
+    $ready=$smbServer.StandardOutput.ReadLineAsync()
+    if (!$ready.Wait(12000) -or $ready.Result -ne 'ready') { throw 'SMB test server did not start' }
     $bound=Join-Path $Root 'bound-smb.exe'
     Push-Location "$PSScriptRoot/smbclient"
     try {
@@ -52,16 +59,16 @@ try {
     $loop=(Get-NetIPAddress -IPAddress '127.0.0.1').InterfaceIndex
     & $Guard $bound $loop
     if ($LASTEXITCODE) { throw 'Could not restrict SMB client' }
-    $password | & $bound $loop '127.0.0.1' $share
+    $password | & $bound $loop '127.0.0.1' 1445 $share
     if ($LASTEXITCODE) { throw 'Private bound SMB client did not read expected bytes' }
     & $Guard $bound $OtherIndex
     if ($LASTEXITCODE) { throw 'Could not switch test policy' }
-    $password | & $bound $loop '127.0.0.1' $share
+    $password | & $bound $loop '127.0.0.1' 1445 $share
     if (!$LASTEXITCODE) { throw 'Private SMB read crossed the forbidden interface' }
     Write-Output 'Private SMB client read the test share on the allowed interface and failed under the alternate-interface policy.'
     & "$PSScriptRoot/wireguard.ps1" -Guard $Guard -Client $Client -Root $Root -Listeners $Listeners -Bound $bound -Password $password -Share $share
 } finally {
     if ($mapped) { & net.exe use $drive /delete /y }
     if ($shared) { Remove-SmbShare -Name $share -Force }
-    if ($userCreated) { Remove-LocalUser -Name MANTRAfixture }
+    if ($smbServer) { if (!$smbServer.HasExited) { $smbServer.Kill(); $smbServer.WaitForExit() }; $smbServer.Dispose() }
 }

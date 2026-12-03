@@ -60,7 +60,7 @@ try {
     Verify-OtherRoutesBlocked
     function Verify-TunnelRead($index,$shouldSucceed) {
         foreach ($ip in '192.0.2.78','fd37:97c3::78') {
-            $Password | & $Bound $index $ip $Share
+            $Password | & $Bound $index $ip 445 $Share
             if (($LASTEXITCODE -eq 0) -ne $shouldSucceed) { throw "Unexpected SMB result for $ip (expected success: $shouldSucceed)" }
         }
     }

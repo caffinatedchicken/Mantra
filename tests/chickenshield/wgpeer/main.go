@@ -27,7 +27,7 @@ func key(input *bufio.Scanner) []byte {
 }
 func bridge(in net.Conn) {
     defer in.Close()
-    out,err:=net.DialTimeout("tcp4","127.0.0.1:445",3*time.Second)
+    out,err:=net.DialTimeout("tcp4","127.0.0.1:1445",3*time.Second)
     if err!=nil {return}
     defer out.Close()
     deadline:=time.Now().Add(20*time.Second)
