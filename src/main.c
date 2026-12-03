@@ -898,9 +898,6 @@ static LRESULT CALLBACK wnd(HWND h,UINT msg,WPARAM wp,LPARAM lp){
     case WM_SHIELD_RESULT:
         if(probe_thread){WaitForSingleObject(probe_thread,INFINITE);CloseHandle(probe_thread);probe_thread=NULL;MessageBoxW(h,probe_data.result,L"Selected adapter test",MB_OK);}
         return 0;
-    case WM_INITMENUPOPUP:
-        if(center_menu && (HMENU)wp==center_menu)populate_status_center();
-        break;
     case WM_COMMAND:
         if(!lp && save_adapter_command(h,LOWORD(wp)))return 0;
         if(LOWORD(wp)>=SKIN_ROLL && LOWORD(wp)<=SKIN_DEFAULT){skin_command(LOWORD(wp));return 0;}
@@ -914,7 +911,9 @@ static LRESULT CALLBACK wnd(HWND h,UINT msg,WPARAM wp,LPARAM lp){
         if(cmd>=MENU_FIRST && cmd<MENU_LIMIT){
             RECT r;GetWindowRect(GetDlgItem(win,cmd),&r);
             heading_menu_open=TRUE;
-            TrackPopupMenuEx(GetSubMenu(player_menu,cmd-MENU_FIRST),TPM_LEFTALIGN|TPM_RIGHTBUTTON,r.left,r.bottom,win,NULL);
+            HMENU popup=GetSubMenu(player_menu,cmd-MENU_FIRST);
+            if(popup==center_menu)populate_status_center();
+            TrackPopupMenuEx(popup,TPM_LEFTALIGN|TPM_RIGHTBUTTON,r.left,r.bottom,win,NULL);
             heading_menu_open=FALSE;
             return 0;
         }
@@ -1007,7 +1006,7 @@ static LRESULT CALLBACK wnd(HWND h,UINT msg,WPARAM wp,LPARAM lp){
         return 0;
     case WM_AUDIO:{Notice *n=(Notice*)lp;if(n->generation==job.generation){status(n->text);if(wcsstr(n->text,L"Driver accepted:"))skin_playing(playing_path);}free(n);return 0;}
     case WM_CLOSE:{DWORD level=job.volume;RegSetKeyValueW(HKEY_CURRENT_USER,queue_key,L"Volume",REG_DWORD,&level,sizeof(level));}save_layout();for(int g=0;g<PANEL_COUNT;g++)if(floats[g])toggle_float(g);DestroyWindow(h);return 0;
-    case WM_DESTROY:free(adapter_ids);adapter_ids=NULL;adapter_count=0;forge_close();if(player_menu){DestroyMenu(player_menu);player_menu=NULL;}if(roulette_window)DestroyWindow(roulette_window);halt();free_playlist();PostQuitMessage(0);return 0;
+    case WM_DESTROY:forge_close();if(player_menu){DestroyMenu(player_menu);player_menu=NULL;}free_status_center();if(roulette_window)DestroyWindow(roulette_window);halt();free_playlist();PostQuitMessage(0);return 0;
     }
     return DefWindowProcW(h,msg,wp,lp);
 }

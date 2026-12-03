@@ -7,9 +7,39 @@ enum { STATUS_ADAPTER_FIRST=2000, STATUS_ADAPTER_LIMIT=9000, STATUS_CLEAR=9001, 
 static const wchar_t shield_key[]=L"Software\\MANTRA\\ChickenShield";
 #include "shield_probe.h"
 typedef void (*StatusPopulate)(HMENU);
-typedef struct {const wchar_t *title; StatusPopulate populate;} StatusModule;
-static HMENU center_menu;
 static GUID *adapter_ids;
+typedef enum { STATUS_DISABLED, STATUS_CHECKING, STATUS_FAILED, STATUS_VERIFIED } ModuleState;
+typedef struct {const wchar_t *title; StatusPopulate populate; ModuleState (*state)(void); const wchar_t *help;} StatusModule;
+static HBITMAP status_leds[4];
+static HBITMAP status_led(ModuleState state){
+    if(status_leds[state])return status_leds[state];
+    const COLORREF colors[]={RGB(133,133,133),RGB(223,170,54),RGB(213,73,68),RGB(65,166,97)};
+    HDC screen=GetDC(NULL),dc=CreateCompatibleDC(screen);
+    HBITMAP image=CreateCompatibleBitmap(screen,16,16);
+    if(dc && image){
+        HGDIOBJ old=SelectObject(dc,image);RECT r={0,0,16,16};
+        FillRect(dc,&r,GetSysColorBrush(COLOR_MENU));
+        SelectObject(dc,GetStockObject(DC_BRUSH));SetDCBrushColor(dc,colors[state]);
+        SelectObject(dc,GetStockObject(NULL_PEN));Ellipse(dc,3,3,13,13);
+        SelectObject(dc,old);status_leds[state]=image;
+    }else if(image)DeleteObject(image);
+    if(dc)DeleteDC(dc);ReleaseDC(NULL,screen);return status_leds[state];
+}
+static ModuleState shield_state(void){return STATUS_DISABLED;}
+static ModuleState server_state(void){
+    switch(stream_light_state()){
+        case LINK_OPENING:return STATUS_CHECKING;
+        case LINK_HTTPS:return STATUS_VERIFIED;
+        case LINK_FAILED:case LINK_HTTP_BLOCKED:case LINK_TLS_ERROR:return STATUS_FAILED;
+        default:return STATUS_DISABLED;
+    }
+}
+static void free_status_center(void){
+    free(adapter_ids);
+    for(size_t i=0;i<4;i++)if(status_leds[i])DeleteObject(status_leds[i]);
+}
+static HMENU center_menu;
+
 static size_t adapter_count;
 
 static void menu_note(HMENU menu,const wchar_t *label){
@@ -66,13 +96,23 @@ static void engine_status(HMENU menu){
 }
 static void populate_status_center(void){
     static const StatusModule modules[]={
-        {L"ChickenShield / Network",network_status},{L"Music servers",music_status},
-        {L"Metadata APIs",metadata_status},{L"Audio engine",engine_status}
+        {L"ChickenShield / Network",network_status,shield_state,L"Adapter preference and a user-triggered connection test"},
+        {L"Music servers",music_status,server_state,L"Indicator describes TLS on the current audio request"},
+        {L"Metadata APIs",metadata_status,NULL,L"Provider availability and discovery settings"},
+        {L"Audio engine",engine_status,NULL,L"Playback session and output details"}
     };
     while(GetMenuItemCount(center_menu)>0)DeleteMenu(center_menu,0,MF_BYPOSITION);
     for(size_t i=0;i<sizeof(modules)/sizeof(*modules);i++){
         HMENU details=CreatePopupMenu();
-        if(details){modules[i].populate(details);AppendMenuW(center_menu,MF_POPUP,(UINT_PTR)details,modules[i].title);}
+        if(!details)continue;
+        modules[i].populate(details);
+        AppendMenuW(details,MF_SEPARATOR,0,NULL);menu_note(details,modules[i].help);
+        if(!AppendMenuW(center_menu,MF_POPUP,(UINT_PTR)details,modules[i].title)){DestroyMenu(details);continue;}
+        if(modules[i].state){
+            MENUITEMINFOW info={0};info.cbSize=sizeof(info);info.fMask=MIIM_BITMAP;
+            info.hbmpItem=status_led(modules[i].state());
+            SetMenuItemInfoW(center_menu,GetMenuItemCount(center_menu)-1,TRUE,&info);
+        }
     }
 }
 static BOOL save_adapter_command(HWND owner,UINT cmd){
