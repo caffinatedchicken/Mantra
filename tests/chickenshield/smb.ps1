@@ -25,6 +25,11 @@ try {
     & net.exe use $drive $path /persistent:no
     if ($LASTEXITCODE) { throw 'Network drive mapping failed' }
     $mapped=$true
+    $classify=Join-Path $Root 'source-check.exe'
+    & cl.exe /nologo tests/chickenshield/source.c "/Fe:$classify"
+    if ($LASTEXITCODE) { throw 'Source classification check failed to compile' }
+    & $classify "$drive\track.flac" "$path\track.flac"
+    if ($LASTEXITCODE) { throw 'Source classification disagrees with Windows test mapping' }
     & $Guard remove
     if ($LASTEXITCODE) { throw 'Could not clear previous fixture policy' }
     foreach ($file in ("$drive\fixture.txt","$path\fixture.txt")) {

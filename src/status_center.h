@@ -6,6 +6,7 @@
 enum { STATUS_ADAPTER_FIRST=2000, STATUS_ADAPTER_LIMIT=9000, STATUS_CLEAR=9001, STATUS_PROBE };
 static const wchar_t shield_key[]=L"Software\\MANTRA\\ChickenShield";
 #include "shield_probe.h"
+#include "shield_source.h"
 typedef void (*StatusPopulate)(HMENU);
 static GUID *adapter_ids;
 typedef enum { STATUS_DISABLED, STATUS_CHECKING, STATUS_FAILED, STATUS_VERIFIED } ModuleState;
@@ -48,6 +49,12 @@ static void menu_note(HMENU menu,const wchar_t *label){
 static void network_status(HMENU menu){
     menu_note(menu,L"○ Disabled — protection unavailable in this preview");
 
+    switch(shield_source(thread ? playing_path : NULL)){
+        case SHIELD_UNC:menu_note(menu,L"Playing from a network share — VPN route unverified");break;
+        case SHIELD_NETWORK_DRIVE:menu_note(menu,L"Playing from a mapped network drive — VPN route unverified");break;
+        case SHIELD_SERVER:menu_note(menu,L"Music server — VPN route unverified");break;
+        default:break;
+    }
     HMENU choices=CreatePopupMenu();
     AppendMenuW(menu,MF_POPUP,(UINT_PTR)choices,L"Preferred adapter (selection only)");
     GUID preferred={0};DWORD bytes=sizeof(preferred);
