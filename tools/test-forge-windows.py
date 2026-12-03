@@ -37,6 +37,8 @@ class Credential(C.Structure):
               ('Persist',W.DWORD),('AttributeCount',W.DWORD),('Attributes',C.c_void_p),('TargetAlias',W.LPWSTR),('UserName',W.LPWSTR)]
 
 def main(binary):
+    # A disposable hosted runner can trust the temporary test certificate in
+    # its machine store without opening Windows' interactive user-root prompt.
     root=Path(tempfile.mkdtemp());app=None;server=None
     exe=root/'MANTRA.exe';shutil.copy(binary,exe);shutil.copy(binary.parent/'WebView2Loader.dll',root)
     ff=root/'ffmpeg.exe';shutil.copy(imageio_ffmpeg.get_ffmpeg_exe(),ff)
@@ -49,7 +51,7 @@ def main(binary):
     ids=['{ace00000-0000-0000-0000-000000000001}','{ace00000-0000-0000-0000-000000000002}']
     cert=root/'cert.pem';key=root/'key.pem'
     subprocess.run(['openssl','req','-x509','-newkey','rsa:2048','-nodes','-keyout',key,'-out',cert,'-days','1','-subj','/CN=localhost','-addext','subjectAltName=DNS:localhost'],check=True)
-    subprocess.run(['certutil','-user','-addstore','Root',cert],check=True)
+    subprocess.run(['certutil','-f','-addstore','Root',cert],check=True,timeout=20)
     failures=set()
     class Server(BaseHTTPRequestHandler):
         def do_POST(self):
@@ -77,6 +79,7 @@ def main(binary):
         mainwin=wait(lambda:ui.FindWindowW(None,'MANTRA   /   Local listening preview 0.45'))
         code=Path('src/main.c').read_text(encoding='utf8').split('ID_OPEN_FLAC=100,')[1].split('}')[0].strip().split(',')
         for mode in [0,1,2,3,4,5,6]:
+            print('Starting export mode',mode,flush=True)
             click(mainwin,101+[v.strip() for v in code].index('EXPORT_PLAYLIST'))
             h=wait(lambda:ui.FindWindowW('#32770','MANTRA · Album Forge'));wait(lambda:enabled(h,2842))
             name=f'Fitness Vol. {mode+1}';field(h,2831,name);field(h,2832,root);field(h,2844,cover);select(h,2834,min(mode,5))
@@ -111,6 +114,6 @@ def main(binary):
         server.shutdown();server.server_close()
         for id in ids:C.windll.advapi32.CredDeleteW('MANTRA/Navidrome/'+id,1,0)
         thumb=hashlib.sha1(ssl.PEM_cert_to_DER_cert(cert.read_text())).hexdigest()
-        subprocess.run(['certutil','-user','-delstore','Root',thumb],check=True)
+        subprocess.run(['certutil','-delstore','Root',thumb],check=True,timeout=20)
         shutil.rmtree(root,ignore_errors=True)
 if __name__=='__main__':main(Path(sys.argv[1]).resolve())
