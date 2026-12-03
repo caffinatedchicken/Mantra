@@ -13,6 +13,7 @@ import (
     "net/netip"
     "os"
     "time"
+    "strings"
 
     "golang.zx2c4.com/wireguard/conn"
     "golang.zx2c4.com/wireguard/device"
@@ -21,7 +22,7 @@ import (
 
 func key(input *bufio.Scanner) []byte {
     if !input.Scan() { log.Fatal("missing test key") }
-    data,err:=base64.StdEncoding.DecodeString(input.Text())
+    data,err:=base64.StdEncoding.DecodeString(strings.TrimPrefix(input.Text(),"\uFEFF"))
     if err!=nil || len(data)!=32 { log.Fatal("malformed test key") }
     return data
 }

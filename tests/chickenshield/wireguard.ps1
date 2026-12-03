@@ -8,16 +8,13 @@ $signature=Get-AuthenticodeSignature $msi
 if ($signature.Status -ne 'Valid' -or $signature.SignerCertificate.Subject -notmatch 'WireGuard') { throw 'Unexpected WireGuard signature' }
 $install=Start-Process msiexec.exe -ArgumentList "/i `"$msi`" /qn DO_NOT_LAUNCH=1 /norestart" -PassThru -Wait
 if ($install.ExitCode -notin 0,3010) { throw "WireGuard installation failed: $($install.ExitCode)" }
-$wg=Join-Path $env:ProgramFiles 'WireGuard/wg.exe'
 $manager=Join-Path $env:ProgramFiles 'WireGuard/wireguard.exe'
 $name='mantra-test'
 $conf=Join-Path $Root "$name.conf"
 $service='WireGuardTunnel$'+$name
-$key=& $wg genkey
-if ($LASTEXITCODE) { throw 'Could not generate disposable tunnel key' }
-$peerKey=& $wg genkey
-$peerPublic=$peerKey | & $wg pubkey
-$clientPublic=$key | & $wg pubkey
+$keys=@(python -c "from cryptography.hazmat.primitives.asymmetric.x25519 import X25519PrivateKey; import base64; keys=[X25519PrivateKey.generate() for _ in range(2)]; print(chr(10).join(base64.b64encode(v).decode() for k in keys for v in (k.private_bytes_raw(),k.public_key().public_bytes_raw())))")
+if ($LASTEXITCODE -or $keys.Count -ne 4) { throw 'Could not generate disposable test peer identities' }
+$key,$clientPublic,$peerKey,$peerPublic=$keys
 $peerExe=Join-Path $Root 'test-peer.exe'
 Push-Location "$PSScriptRoot/wgpeer"
 try {
