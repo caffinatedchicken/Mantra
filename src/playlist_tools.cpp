@@ -101,7 +101,7 @@ extern "C" bool add_m3u(const wchar_t *file,int (*append)(const wchar_t*)){
         wstring w(len,0);MultiByteToWideChar(CP_UTF8,MB_ERR_INVALID_CHARS,line.data(),line.size(),w.data(),len);
         NavRef ref;if(nav_ref(w,ref)){files.push_back(w);return true;}
         auto p=(fs::path(file).parent_path()/w).lexically_normal();
-        if(w.find(L"://")!=w.npos || _wcsicmp(p.extension().c_str(),L".flac") || p.native().size()>=32768)return false;
+        if(w.find(L"://")!=w.npos || (_wcsicmp(p.extension().c_str(),L".flac") && _wcsicmp(p.extension().c_str(),L".mp3")) || p.native().size()>=32768)return false;
         files.push_back(p.native());return true;
     });
     if(!valid)return false;

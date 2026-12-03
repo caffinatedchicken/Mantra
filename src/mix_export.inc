@@ -184,7 +184,7 @@ static INT_PTR CALLBACK progress(HWND h,UINT msg,WPARAM w,LPARAM l){
         for(unsigned i=0;i<job.tracks.size();i++){job.row(i,display_title(job.tracks[i]),L"Pending");SendDlgItemMessageW(h,2841,LB_ADDSTRING,0,(LPARAM)job.rows[i].c_str());}
         EnableWindow(GetDlgItem(h,2843),FALSE);EnableWindow(GetDlgItem(h,2842),FALSE);
         SetDlgItemTextW(h,2840,L"Reading track information…");
-        try{job.inspector=std::thread([&job]{try{inspect(job);}catch(...){}job.inspected=true;});}
+        try{job.inspector=std::thread([&job]{HRESULT hr=CoInitializeEx(nullptr,COINIT_MULTITHREADED);try{inspect(job);}catch(...){}if(SUCCEEDED(hr))CoUninitialize();job.inspected=true;});}
         catch(...){job.inspected=true;}
         SetTimer(h,1,200,nullptr);return TRUE;
     }
@@ -253,16 +253,13 @@ static void open(std::vector<MixTrack> tracks){
 }
 extern "C" bool write_mix_m3u(const wchar_t*,int,const wchar_t* const*);
 static void save_mix_dialog(HWND h,std::vector<MixTrack> tracks,bool portable){
-    namespace fs=std::filesystem;
     if(portable){mix_export::open(std::move(tracks));return;}
     wchar_t file[MAX_PATH]=L"Party Mix";OPENFILENAMEW dialog{};dialog.lStructSize=sizeof(dialog);dialog.hwndOwner=h;
-    dialog.lpstrTitle=portable?L"Name your MP3 mix folder":L"Save mix playlist";
+    dialog.lpstrTitle=L"Save mix playlist";
     dialog.lpstrFilter=L"UTF-8 playlist (*.m3u8)\0*.m3u8\0";
     dialog.lpstrFile=file;dialog.nMaxFile=MAX_PATH;dialog.lpstrDefExt=L"m3u8";dialog.nFilterIndex=1;
     dialog.Flags=OFN_NOCHANGEDIR|OFN_PATHMUSTEXIST|OFN_OVERWRITEPROMPT;
     if(!GetSaveFileNameW(&dialog))return;
-    if(!portable){
-        std::vector<const wchar_t*> paths;for(auto &track:tracks)paths.push_back(track.path.c_str());
-        SetDlgItemTextW(h,2805,write_mix_m3u(file,(int)paths.size(),paths.data())?L"Playlist saved.":L"Could not save the playlist.");return;
-    }
+    std::vector<const wchar_t*> paths;for(auto &track:tracks)paths.push_back(track.path.c_str());
+    SetDlgItemTextW(h,2805,write_mix_m3u(file,(int)paths.size(),paths.data())?L"Playlist saved.":L"Could not save the playlist.");
 }

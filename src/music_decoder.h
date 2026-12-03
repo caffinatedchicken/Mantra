@@ -21,6 +21,13 @@ static MusicDecoder *wrap_flac(drflac *flac) {
     return d;
 }
 
+static void describe_mp3(MusicDecoder *d){
+    d->channels=d->mp3->channels;d->sampleRate=d->mp3->sampleRate;
+    d->bitsPerSample=16; /* decoder output precision */
+    if (d->mp3->totalPCMFrameCount!=DRMP3_UINT64_MAX)
+        d->totalPCMFrameCount=drmp3_get_pcm_frame_count(d->mp3);
+}
+
 static MusicDecoder *open_mp3(drmp3_read_proc read,drmp3_seek_proc seek,void *stream) {
     MusicDecoder *d=calloc(1,sizeof(*d));
     if (!d) return NULL;
@@ -28,10 +35,7 @@ static MusicDecoder *open_mp3(drmp3_read_proc read,drmp3_seek_proc seek,void *st
     if (!d->mp3 || !drmp3_init(d->mp3,read,seek,NULL,NULL,stream,NULL)) {
         free(d->mp3);free(d);return NULL;
     }
-    d->channels=d->mp3->channels;d->sampleRate=d->mp3->sampleRate;
-    d->bitsPerSample=16; /* decoder output precision */
-    if (d->mp3->totalPCMFrameCount!=DRMP3_UINT64_MAX)
-        d->totalPCMFrameCount=drmp3_get_pcm_frame_count(d->mp3);
+    describe_mp3(d);
     return d;
 }
 
