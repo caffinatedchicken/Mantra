@@ -12,11 +12,17 @@ $path="\\127.0.0.1\$share"
 $drive="${letter}:"
 $mapped=$false
 $shared=$false
+$userCreated=$false
 New-Item -ItemType Directory $dir | Out-Null
 [IO.File]::WriteAllText((Join-Path $dir 'fixture.txt'),$expected)
 try {
     $identity=[Security.Principal.WindowsIdentity]::GetCurrent().Name
-    New-SmbShare -Name $share -Path $dir -ReadAccess $identity -ErrorAction Stop | Out-Null
+    $password='Mn!'+[guid]::NewGuid().ToString('N')+'9'
+    $testUser=New-LocalUser -Name 'MANTRAfixture' -Password (ConvertTo-SecureString $password -AsPlainText -Force) -ErrorAction Stop
+    $userCreated=$true
+    & icacls.exe $dir /grant "*$($testUser.SID):(OI)(CI)RX" | Out-Null
+    if ($LASTEXITCODE) { throw 'Test file permission failed' }
+    New-SmbShare -Name $share -Path $dir -ReadAccess @($identity,"$env:COMPUTERNAME\MANTRAfixture") -ErrorAction Stop | Out-Null
     $shared=$true
     & net.exe use $drive $path /persistent:no
     if ($LASTEXITCODE) { throw 'Network drive mapping failed' }
@@ -35,8 +41,24 @@ try {
         elseif ($LASTEXITCODE -eq 5) { Write-Output "File unavailable with the process filter applied: $file" }
         else { throw "Unexpected SMB test client exit $LASTEXITCODE" }
     }
-    Write-Output 'Local SMB observations alone cannot certify VPN-only remote share access.'
+    $bound=Join-Path $Root 'bound-smb.exe'
+    Push-Location "$PSScriptRoot/smbclient"
+    try {
+        go build -mod=mod -o $bound .
+        if ($LASTEXITCODE) { throw 'Bound SMB fixture build failed' }
+    } finally { Pop-Location }
+    $loop=(Get-NetIPAddress -IPAddress '127.0.0.1').InterfaceIndex
+    & $Guard $bound $loop
+    if ($LASTEXITCODE) { throw 'Could not restrict SMB client' }
+    $password | & $bound $loop '127.0.0.1' $share
+    if ($LASTEXITCODE) { throw 'Private bound SMB client did not read expected bytes' }
+    & $Guard $bound $OtherIndex
+    if ($LASTEXITCODE) { throw 'Could not switch test policy' }
+    $password | & $bound $loop '127.0.0.1' $share
+    if (!$LASTEXITCODE) { throw 'Private SMB read crossed the forbidden interface' }
+    Write-Output 'Private SMB client read the test share on the allowed interface and failed under the alternate-interface policy.' 
 } finally {
     if ($mapped) { & net.exe use $drive /delete /y }
     if ($shared) { Remove-SmbShare -Name $share -Force }
+    if ($userCreated) { Remove-LocalUser -Name MANTRAfixture }
 }
