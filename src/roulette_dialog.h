@@ -99,7 +99,7 @@ static INT_PTR CALLBACK roulette_dialog(HWND d,UINT msg,WPARAM wp,LPARAM lp){
         roulette_window=d;catalog=roulette_create();picked=-1;
         BOOL ok=catalog && nav_roulette_catalog(catalog);
         for(HTREEITEM p=TreeView_GetRoot(albums);ok && p;p=TreeView_GetNextSibling(albums,p))
-            if(folder_path(p))ok=roulette_root(catalog,folder_path(p));
+            if(folder_path(p) && !protected_share(folder_path(p)))ok=roulette_root(catalog,folder_path(p));
         for(int id=R_GENRE;id<=R_ADD;id++)if(id!=R_TITLE && id!=R_PATH)EnableWindow(GetDlgItem(d,id),FALSE);
         if(ok){
             roulette_retain(catalog);

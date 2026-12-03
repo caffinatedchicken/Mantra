@@ -539,7 +539,7 @@ static void drop_flac_files(HWND host,HDROP drop){
                 wchar_t *path=calloc(len+1,sizeof(*path));
                 if(!path)break;
                 if(DragQueryFileW(drop,i,path,len+1)==len && !_wcsicmp(path+len-5,L".flac")){
-                    DWORD attrs=GetFileAttributesW(path);
+                    DWORD attrs=protected_share(path)?FILE_ATTRIBUTE_NORMAL:GetFileAttributesW(path);
                     if(attrs!=INVALID_FILE_ATTRIBUTES && !(attrs&FILE_ATTRIBUTE_DIRECTORY))append_path(path);
                 }
                 free(path);
@@ -622,7 +622,7 @@ Roulette *rabbit_library(void){
     if(!r)return NULL;
     BOOL ok=nav_roulette_catalog(r);
     for(HTREEITEM h=TreeView_GetRoot(albums);ok && h;h=TreeView_GetNextSibling(albums,h)){
-        const wchar_t *path=folder_path(h);if(path)ok=roulette_root(r,path);
+        const wchar_t *path=folder_path(h);if(path && !protected_share(path))ok=roulette_root(r,path);
     }
     if(!ok){roulette_free(r);return NULL;}
     return r;
@@ -1029,15 +1029,15 @@ int WINAPI wWinMain(HINSTANCE instance,HINSTANCE previous,LPWSTR cmd,int show){
     if(!wcsncmp(cmd,L"--verify-share ",15)){
         int argc=0;wchar_t **argv=CommandLineToArgvW(GetCommandLineW(),&argc);
         int result=1;
-        if(argv && argc==4){
+        if(argv && (argc==4 || (argc==5 && !wcscmp(argv[4],L"hold")))){
             uintptr_t list=0;
             if(!open_share(argv[2],NULL,1,0,&list)){
                 wchar_t name[MAX_PATH];int directory;
                 while(ShieldNext(list,name,MAX_PATH,&directory)>0){
                     if(!directory && !_wcsicmp(name,argv[3])){
                         wchar_t *file=folder_join(argv[2],name);
-                        extern int verify_share_pcm(const wchar_t*);
-                        if(file){result=verify_share_pcm(file);free(file);}
+                        extern int verify_share_pcm(const wchar_t*,BOOL);
+                        if(file){result=verify_share_pcm(file,argc==5);free(file);}
                         break;
                     }
                 }

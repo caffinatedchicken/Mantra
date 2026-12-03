@@ -52,6 +52,24 @@ jobs:
             build/WebView2Loader.dll
             build/ffmpeg.exe
             build/ffmpeg-source/
+  share-player:
+    needs: compile
+    runs-on: windows-latest
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: unbundled-player
+          path: build
+      - uses: ilammy/msvc-dev-cmd@v1
+      - shell: powershell
+        run: |
+          python tools/package-windows.py candidate
+          if ($LASTEXITCODE) { throw 'Package failed' }
+          Expand-Archive -LiteralPath (Get-ChildItem candidate/*.zip).FullName -DestinationPath extracted
+          $env:MANTRA_PACKAGE_TEST=(Resolve-Path extracted/MANTRA.exe).Path
+          ./tests/chickenshield/direct.ps1
   verify:
     needs: compile
     runs-on: windows-latest
@@ -65,7 +83,7 @@ jobs:
       - run: python -m pip install imageio-ffmpeg==0.6.0 mutagen==1.47.0
       - run: python tools/test-forge-windows.py build/MANTRA.exe
   launch:
-    needs: verify
+    needs: [verify, share-player]
     runs-on: windows-latest
     timeout-minutes: 6
     steps:

@@ -6,6 +6,7 @@
 
 typedef struct {
     void *source;
+    int (*source_alive)(void*);
     void (*close_source)(void*);
     drflac *flac;
     drmp3 *mp3;
@@ -42,6 +43,7 @@ static MusicDecoder *open_mp3(drmp3_read_proc read,drmp3_seek_proc seek,void *st
 }
 
 static unsigned music_read(MusicDecoder *d,unsigned frames,void *out,int floating) {
+    if (d->source_alive && !d->source_alive(d->source))return 0;
     if (d->flac) return floating ? drflac_read_pcm_frames_f32(d->flac,frames,out)
                                 : drflac_read_pcm_frames_s32(d->flac,frames,out);
     if (floating) return drmp3_read_pcm_frames_f32(d->mp3,frames,out);

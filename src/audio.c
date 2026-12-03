@@ -78,6 +78,7 @@ static drflac_bool32 share_tell(void *stream,drflac_int64 *position){
 static drmp3_bool32 share_mp3_seek(void *stream,int offset,drmp3_seek_origin origin){
     return ShieldSeek((uintptr_t)stream,offset,origin)>=0;
 }
+static int share_alive(void *stream){return ShieldAlive((uintptr_t)stream);}
 static void share_close(void *stream){ShieldClose((uintptr_t)stream);}
 static MusicDecoder *open_share_track(const wchar_t *path,HWND owner,int prompt){
     uintptr_t id=0;
@@ -86,15 +87,21 @@ static MusicDecoder *open_share_track(const wchar_t *path,HWND owner,int prompt)
     MusicDecoder *d=mp3_path(path)?open_mp3(share_read,share_mp3_seek,stream):
         wrap_flac(drflac_open(share_read,share_seek,share_tell,stream,NULL));
     if(!d){share_close(stream);return NULL;}
-    d->source=stream;d->close_source=share_close;
+    d->source_alive=share_alive;d->source=stream;d->close_source=share_close;
     return d;
 }
 /* Package test uses the same decoder and file callbacks as playback. */
-int verify_share_pcm(const wchar_t *path){
+int verify_share_pcm(const wchar_t *path,BOOL hold){
     MusicDecoder *d=open_share_track(path,NULL,0);
     if(!d)return 1;
     int32_t frame[8];
     int ok=d->flac && d->channels<=8 && music_read(d,1,frame,0)==1;
+    if(ok && hold){
+        DWORD n;char token;
+        if(!WriteFile(GetStdHandle(STD_OUTPUT_HANDLE),"R",1,&n,NULL) || n!=1 ||
+           !ReadFile(GetStdHandle(STD_INPUT_HANDLE),&token,1,&n,NULL) || n!=1 || token!='R')ok=0;
+        else ok=music_read(d,1,frame,0)==1;
+    }
     music_close(d);
     return ok?0:1;
 }

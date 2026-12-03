@@ -28,7 +28,9 @@ func key(input *bufio.Scanner) []byte {
 }
 func bridge(in net.Conn) {
     defer in.Close()
-    out,err:=net.DialTimeout("tcp4","127.0.0.1:1445",3*time.Second)
+    backend:="127.0.0.1:1445"
+    if in.LocalAddr().(*net.TCPAddr).IP.String()=="192.0.2.79"{backend="127.0.0.1:445"}
+    out,err:=net.DialTimeout("tcp4",backend,3*time.Second)
     if err!=nil {return}
     defer out.Close()
     deadline:=time.Now().Add(20*time.Second)
@@ -40,7 +42,7 @@ func bridge(in net.Conn) {
 func main() {
     input:=bufio.NewScanner(os.Stdin)
     private,client:=key(input),key(input)
-    addresses:=[]netip.Addr{netip.MustParseAddr("192.0.2.78"),netip.MustParseAddr("fd37:97c3::78")}
+    addresses:=[]netip.Addr{netip.MustParseAddr("192.0.2.78"),netip.MustParseAddr("fd37:97c3::78"),netip.MustParseAddr("192.0.2.79")}
     tunnel,network,err:=netstack.CreateNetTUN(addresses,nil,1380)
     if err!=nil {log.Fatal(err)}
     peer:=device.NewDevice(tunnel,conn.NewDefaultBind(),device.NewLogger(device.LogLevelError,"peer: "))

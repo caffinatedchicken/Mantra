@@ -26,7 +26,7 @@ $peerStart.UseShellExecute=$false
 $peerStart.RedirectStandardInput=$true
 $peerStart.RedirectStandardOutput=$true
 $peer=$null
-Set-Content -Encoding ascii $conf "[Interface]`nPrivateKey = $key`nAddress = 192.0.2.77/32, fd37:97c3::77/128`n[Peer]`nPublicKey = $peerPublic`nEndpoint = 127.0.0.1:49179`nAllowedIPs = 192.0.2.78/32, fd37:97c3::78/128"
+Set-Content -Encoding ascii $conf "[Interface]`nPrivateKey = $key`nAddress = 192.0.2.77/32, fd37:97c3::77/128`n[Peer]`nPublicKey = $peerPublic`nEndpoint = 127.0.0.1:49179`nAllowedIPs = 192.0.2.78/32, 192.0.2.79/32, fd37:97c3::78/128"
 function Adapter {
     $until=[DateTime]::UtcNow.AddSeconds(25)
     do {
@@ -62,6 +62,9 @@ try {
         }
     }
     Verify-TunnelRead $first.ifIndex $true
+    if ($env:MANTRA_PACKAGE_TEST) {
+        & "$PSScriptRoot/package-share.ps1" -Player $env:MANTRA_PACKAGE_TEST -Adapter $first -Service $service -Root $Root
+    }
     Stop-Service -Name $service
     if ((Get-NetAdapter -Name $name -ErrorAction SilentlyContinue).Status -eq 'Up') { throw 'Tunnel still active' }
     Verify-OtherRoutesBlocked

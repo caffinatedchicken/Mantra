@@ -114,6 +114,11 @@ func ShieldOpen(path *C.WCHAR,guid *C.GUID,owner C.HWND,dir C.int,prompt C.int,h
     }
     return 1326
 }
+//export ShieldAlive
+func ShieldAlive(id C.uintptr_t) C.int {
+    if cgo.Handle(id).Value().(*access).usable(){return 1}
+    return 0
+}
 //export ShieldRead
 func ShieldRead(id C.uintptr_t,p unsafe.Pointer,n C.int) C.int{
     a:=cgo.Handle(id).Value().(*access)
