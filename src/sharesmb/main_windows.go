@@ -56,6 +56,7 @@ func rejected(err error)bool{
 func ShieldOpen(path *C.WCHAR,guid *C.GUID,owner C.HWND,dir C.int,prompt C.int,handle *C.uintptr_t) C.ulong {
     if path==nil || guid==nil || handle==nil{return 87}
     *handle=0
+    if C.selected_share_index(guid)==0{return 1231}
     login:=(*C.ShareLogin)(C.calloc(1,C.size_t(C.sizeof_ShareLogin)))
     if login==nil{return 8}
     defer C.free(unsafe.Pointer(login))
@@ -91,7 +92,7 @@ func ShieldOpen(path *C.WCHAR,guid *C.GUID,owner C.HWND,dir C.int,prompt C.int,h
         h:=md4.New();h.Write(unsafe.Slice((*byte)(unsafe.Pointer(&login.password[0])),n))
         hash:=h.Sum(nil);h.Reset()
         init:=&smb2.NTLMInitiator{User:name,Domain:domain,Hash:hash,TargetSPN:"cifs/"+parts[0]}
-        dial:=smb2.Dialer{Initiator:init}
+        dial:=smb2.Dialer{Negotiator:smb2.Negotiator{RequireMessageSigning:true},Initiator:init}
         a.session,err=dial.DialContext(ctx,conn)
         clear(hash);init.Hash=nil
         if err!=nil{

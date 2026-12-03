@@ -161,3 +161,9 @@ c++ -std=c++17 -pthread -O2 tests/cache_progress.cpp -o /tmp/mantra-progress-tes
 ```
 
 Windows verification remains open for both disk and RAM caches on a throttled Navidrome connection.
+
+### ChickenShield SMB development build
+
+The Windows cross-build also uses Go 1.23.0 or later and the x86-64 MinGW GCC compiler for the in-process SMB module. Keep MantraShare.dll beside MANTRA.exe. The portable package includes the module dependencies and their license files in share-source.zip.
+
+The share-player CI job uses a disposable Windows runner. It extracts the portable package, maps a drive under a second account, and exercises the packaged player's directory reader and FLAC decoder. The test pauses an open decoder, stops WireGuard while another adapter remains up, then reopens both path forms after reconnection. It does not require an audio endpoint. Run Windows acceptance fixtures only on a disposable machine because they create a local account, a share, a drive mapping and a test tunnel.

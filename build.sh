@@ -4,6 +4,7 @@ cd "$(dirname "$0")"
 mkdir -p build
 out="$PWD/build"
 (cd src/sharesmb && CGO_ENABLED=1 GOOS=windows GOARCH=amd64 CC=x86_64-w64-mingw32-gcc go build -mod=mod -trimpath -buildmode=c-shared -ldflags="-s -w -extldflags=-Wl,--out-implib,$out/libmantrashare.a" -o "$out/MantraShare.dll" .)
+python3 tools/share-source.py
 python3 tools/visual_assets.py
 "${ZIG:-zig}" c++ -std=c++17 -target x86_64-windows-gnu -Os -Ibuild -Isrc -c src/visual.cpp -o build/visual.o
 cp third_party/webview2/WebView2Loader.dll build/

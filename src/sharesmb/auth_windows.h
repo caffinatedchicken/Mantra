@@ -35,7 +35,8 @@ static DWORD share_resolve(ShareLogin *s, const WCHAR *input) {
     if(FAILED(StringCchCopyNW(s->root,32768,s->unc,end?(size_t)(end-s->unc):wcslen(s->unc))))return ERROR_BUFFER_OVERFLOW;
     DWORD size=ARRAYSIZE(s->expected);
     DWORD rc=WNetGetUserW(*drive?drive:s->root,s->expected,&size);
-    if(rc==ERROR_NOT_CONNECTED && !*drive)s->expected[0]=0;
+    if(!*drive && (rc==ERROR_NOT_CONNECTED || rc==ERROR_BAD_NET_NAME ||
+        rc==ERROR_NO_NET_OR_BAD_PATH || rc==ERROR_BAD_DEVICE))s->expected[0]=0;
     else if(rc)return rc;
     return FAILED(StringCchPrintfW(s->target,ARRAYSIZE(s->target),L"MANTRA/ChickenShield%ls",s->root))?ERROR_BUFFER_OVERFLOW:0;
 }
@@ -60,7 +61,8 @@ static BOOL share_credential(ShareLogin *s,const WCHAR *target,DWORD type) {
 static DWORD share_get_login(ShareLogin *s, HWND owner, BOOL prompt, BOOL rejected) {
     /* Domain passwords belong to Windows authentication packages. Only
        reuse a readable secret explicitly saved for this exact SMB share. */
-    if(!rejected && share_credential(s,s->target,CRED_TYPE_GENERIC))return 0;
+    if(!rejected && (share_credential(s,s->target,CRED_TYPE_GENERIC) ||
+        (*s->expected && share_credential(s,s->root,CRED_TYPE_GENERIC))))return 0;
     if(!prompt)return ERROR_NO_SUCH_LOGON_SESSION;
     SecureZeroMemory(s->password,sizeof(s->password));
     StringCchCopyW(s->user,ARRAYSIZE(s->user),s->expected);

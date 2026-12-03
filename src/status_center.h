@@ -56,7 +56,7 @@ static void network_status(HMENU menu){
         default:break;
     }
     HMENU choices=CreatePopupMenu();
-    AppendMenuW(menu,MF_POPUP,(UINT_PTR)choices,L"Preferred adapter (selection only)");
+    AppendMenuW(menu,MF_POPUP,(UINT_PTR)choices,L"Adapter for protected share reads");
     GUID preferred={0};DWORD bytes=sizeof(preferred);
     LSTATUS result=RegGetValueW(HKEY_CURRENT_USER,shield_key,L"Adapter",RRF_RT_REG_BINARY,NULL,&preferred,&bytes);
     BOOL saved=result==ERROR_SUCCESS && bytes==sizeof(preferred),found=FALSE;
@@ -103,7 +103,7 @@ static void engine_status(HMENU menu){
 }
 static void populate_status_center(void){
     static const StatusModule modules[]={
-        {L"ChickenShield / Network",network_status,shield_state,L"Adapter preference and a user-triggered connection test"},
+        {L"ChickenShield / Network",network_status,shield_state,L"Network-share adapter and a user-triggered connection test"},
         {L"Music servers",music_status,server_state,L"Indicator describes TLS on the current audio request"},
         {L"Metadata APIs",metadata_status,NULL,L"Provider availability and discovery settings"},
         {L"Audio engine",engine_status,NULL,L"Playback session and output details"}

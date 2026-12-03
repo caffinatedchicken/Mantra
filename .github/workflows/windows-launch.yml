@@ -47,6 +47,7 @@ jobs:
         with:
           name: unbundled-player
           path: |
+            build/share-source.zip
             build/MantraShare.dll
             build/MANTRA.exe
             build/WebView2Loader.dll
