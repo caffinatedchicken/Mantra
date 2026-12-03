@@ -16,7 +16,18 @@ using System.Net.Sockets;
 public class DirectClient {
     public static int Main(string[] args) {
         if (args.Length == 2 && args[0] == "read-file") {
-            return System.IO.File.ReadAllText(args[1]) == "MANTRA network drive fixture" ? 0 : 2;
+            try { return System.IO.File.ReadAllText(args[1]) == "MANTRA network drive fixture" ? 0 : 2; }
+            catch (System.IO.IOException e) { Console.Error.WriteLine(e.Message); return 5; }
+            catch (UnauthorizedAccessException e) { Console.Error.WriteLine(e.Message); return 5; }
+        }
+        if (args.Length == 3 && args[2] == "hold") {
+            using (var socket = new TcpClient(IPAddress.Parse(args[0]).AddressFamily)) {
+                socket.Connect(IPAddress.Parse(args[0]), int.Parse(args[1]));
+                Console.WriteLine("ready");
+                if (Console.ReadLine() != "send") return 2;
+                try { socket.GetStream().WriteByte(99); } catch (System.IO.IOException) {}
+                return 0;
+            }
         }
         if (args.Length == 3) {
             var start = new System.Diagnostics.ProcessStartInfo(args[2], args[0] + " " + args[1]);
@@ -59,6 +70,33 @@ public class DirectClient {
     python tests/chickenshield/probe.py $probe $loop
     if ($LASTEXITCODE) { throw 'Bound IP diagnostic failed' }
     Check-Clients 0
+    foreach ($listener in $listeners) {
+        Use-Adapter $loop
+        while ($listener.Pending()) { $listener.AcceptTcpClient().Close() }
+        $endpoint=$listener.LocalEndpoint
+        $start=[Diagnostics.ProcessStartInfo]::new($client,"$($endpoint.Address) $($endpoint.Port) hold")
+        $start.UseShellExecute=$false
+        $start.RedirectStandardInput=$true
+        $start.RedirectStandardOutput=$true
+        $active=[Diagnostics.Process]::Start($start)
+        $accepted=$null
+        try {
+            $ready=$active.StandardOutput.ReadLineAsync()
+            if (!$ready.Wait(5000) -or $ready.Result -ne 'ready') { throw 'Pre-existing connection did not open' }
+            $accepted=$listener.AcceptTcpClient()
+            Use-Adapter $other.ifIndex
+            $active.StandardInput.WriteLine('send')
+            if (!$active.WaitForExit(5000) -or $active.ExitCode) { throw 'Sender did not finish' }
+            $accepted.ReceiveTimeout=2500
+            $byte=-1
+            try { $byte=$accepted.GetStream().ReadByte() } catch [System.IO.IOException] {}
+            if ($byte -ge 0) { throw "Payload crossed existing off-interface connection at $endpoint" }
+        } finally {
+            if ($accepted) { $accepted.Close() }
+            if (!$active.HasExited) { $active.Kill() }
+            $active.Dispose()
+        }
+    }
     Use-Adapter $other.ifIndex
     Check-Clients 5
     $helper=Join-Path $root 'network-helper.exe'
