@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased · ChickenShield development branch
+
+Added a Status menu, adapter selection by stable Windows identity and an optional public IP diagnostic bound to that adapter. The application-wide kill switch remains under development.
+
+
 ## 0.47 · Album Forge destination picker
 
 Browse filesystem folders, right-click to create a subfolder, or use New folder. The export picker handles its own folder menu.

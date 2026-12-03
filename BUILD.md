@@ -1,5 +1,12 @@
 # Build and verification
 
+### ChickenShield development checks
+
+The Windows workflow builds the player, extracts the portable candidate and starts the extracted executable. The shield tests use disposable Windows runners with administrator rights. Only the runner installs the signed WireGuard MSI. The player has no WireGuard or driver installation step. Run the socket tests from a Visual Studio developer PowerShell in a disposable Windows environment with Python available. The entry point is `tests/chickenshield/direct.ps1`.
+
+The tests distinguish a denied socket, a timeout and an HTTPS request reaching the test server. A failing ordinary connection alone does not demonstrate a working block.
+
+
 0.46 builds the export helper from pinned FFmpeg, LAME and zlib source archives with tools/ffmpeg-windows.sh. Install gcc-mingw-w64-x86-64-posix, make and pkg-config on the Ubuntu builder. The Windows export checks run again from the extracted portable ZIP.
 
 0.45 uses the existing Zig toolchain. Album Forge uses FFmpeg for stream-copy tagging and optional encoding. MP3 encoding requires libmp3lame. The Windows export test uses imageio-ffmpeg, Mutagen, OpenSSL and disposable HTTPS fixtures for both server connections. The portable ZIP does not bundle FFmpeg.
