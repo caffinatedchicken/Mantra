@@ -1,9 +1,9 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-# The .79 peer forwards to the runner's signed SMB server through WireGuard.
+# The .79 peer forwards to the independent loopback SMB test server through WireGuard.
 param($Player,$Adapter,$Service,$Root)
 $ErrorActionPreference='Stop'
 $user="MnShare$PID"
-$account="$env:COMPUTERNAME\$user"
+$account="TESTNAS\$user"
 $share="MnMusic$PID"
 $unc="\\192.0.2.79\$share"
 $dir=Join-Path $Root 'package-audio'
@@ -19,24 +19,14 @@ public static class ShareFixture {
     public static extern uint ConfigureShare(string operation,string unc,string account,IntPtr password);
 }
 "@
-$secret=ConvertTo-SecureString ('Mn!'+[guid]::NewGuid().ToString('N')) -AsPlainText -Force
-$madeUser=$false
-$madeShare=$false
+$password='Mn!'+[guid]::NewGuid().ToString('N')
+$secret=ConvertTo-SecureString $password -AsPlainText -Force
+$nas=$null
 function Provision([string]$operation) {
     $ptr=[Runtime.InteropServices.Marshal]::SecureStringToGlobalAllocUnicode($secret)
     try {
         $code=[ShareFixture]::ConfigureShare($operation,$unc,$account,$ptr)
         if ($code) {
-            $events=Get-WinEvent -FilterHashtable @{LogName='Security';Id=4625;StartTime=(Get-Date).AddMinutes(-2)} -ErrorAction SilentlyContinue
-            foreach ($event in $events) {
-                $data=([xml]$event.ToXml()).Event.EventData.Data
-                if (($data | Where-Object Name -eq TargetUserName).'#text' -eq $user) {
-                    $status=($data | Where-Object Name -eq Status).'#text'
-                    $substatus=($data | Where-Object Name -eq SubStatus).'#text'
-                    Write-Output "Fixture logon status $status ($substatus)"
-                    break
-                }
-            }
             throw "Share $operation failed (Win32 $code)"
         }
     } finally { [Runtime.InteropServices.Marshal]::ZeroFreeGlobalAllocUnicode($ptr) }
@@ -49,14 +39,20 @@ function Read-Track($folder,[int]$expected) {
     } finally { $proc.Dispose() }
 }
 try {
-    New-LocalUser -Name $user -Password $secret | Out-Null
-    $madeUser=$true
     New-Item -ItemType Directory $dir | Out-Null
     Copy-Item tests/mix-silence.flac (Join-Path $dir 'track.flac')
-    & icacls.exe $dir /grant "${account}:(OI)(CI)RX" | Out-Null
-    if ($LASTEXITCODE) { throw 'Fixture ACL setup failed' }
-    New-SmbShare -Name $share -Path $dir -ReadAccess $account | Out-Null
-    $madeShare=$true
+    $bin=Join-Path $Root 'testnas'
+    dotnet build "$PSScriptRoot/testnas/TestNas.csproj" -c Release -o $bin
+    if ($LASTEXITCODE) { throw 'Independent SMB fixture build failed' }
+    $start=[Diagnostics.ProcessStartInfo]::new((Join-Path $bin 'TestNas.exe'),("`"{0}`" {1} {2}" -f $dir,$share,$user))
+    $start.UseShellExecute=$false
+    $start.RedirectStandardInput=$true
+    $start.RedirectStandardOutput=$true
+    $nas=[Diagnostics.Process]::Start($start)
+    $nas.StandardInput.WriteLine($password)
+    $password=$null
+    $line=$nas.StandardOutput.ReadLineAsync()
+    if (!$line.Wait(15000) -or $line.Result -ne 'ready') { throw 'Independent SMB fixture startup failed' }
     Provision 'map'
     $key=[Microsoft.Win32.Registry]::CurrentUser.CreateSubKey('Software\MANTRA\ChickenShield')
     try { $key.SetValue('Adapter',([guid]$Adapter.InterfaceGuid).ToByteArray(),[Microsoft.Win32.RegistryValueKind]::Binary) } finally { $key.Close() }
@@ -89,6 +85,9 @@ try {
     Write-Output 'Packaged MANTRA browsed and decoded mapped and UNC FLAC with the alternate account, stopped on tunnel loss and reopened after reconnect and application restart.'
 } finally {
     $null=[ShareFixture]::ConfigureShare('cleanup',$unc,$account,[IntPtr]::Zero)
-    if ($madeShare) { Remove-SmbShare -Name $share -Force }
-    if ($madeUser) { Remove-LocalUser -Name $user }
+    if ($nas) {
+        $nas.StandardInput.Close()
+        if (!$nas.WaitForExit(3000)) { $nas.Kill() }
+        $nas.Dispose()
+    }
 }

@@ -29,7 +29,7 @@ func key(input *bufio.Scanner) []byte {
 func bridge(in net.Conn) {
     defer in.Close()
     backend:="127.0.0.1:1445"
-    if in.LocalAddr().(*net.TCPAddr).IP.String()=="192.0.2.79"{backend="127.0.0.1:445"}
+    if in.LocalAddr().(*net.TCPAddr).IP.String()=="192.0.2.79"{backend="127.0.0.1:1446"}
     out,err:=net.DialTimeout("tcp4",backend,3*time.Second)
     if err!=nil {return}
     defer out.Close()
