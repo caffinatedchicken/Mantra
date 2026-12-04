@@ -1029,9 +1029,11 @@ int WINAPI wWinMain(HINSTANCE instance,HINSTANCE previous,LPWSTR cmd,int show){
     if(!wcsncmp(cmd,L"--verify-share ",15)){
         int argc=0;wchar_t **argv=CommandLineToArgvW(GetCommandLineW(),&argc);
         int result=1;
-        if(argv && (argc==4 || (argc==5 && !wcscmp(argv[4],L"hold")))){
+        BOOL hold=argv && argc==5 && !wcscmp(argv[4],L"hold");
+        BOOL prompt=argv && argc==5 && !wcscmp(argv[4],L"prompt");
+        if(argv && (argc==4 || hold || prompt)){
             uintptr_t list=0;
-            DWORD error=open_share(argv[2],NULL,1,0,&list);
+            DWORD error=open_share(argv[2],NULL,1,prompt,&list);
             if(error)fwprintf(stderr,L"Protected enumeration returned %lu\n",error);
             if(!error){
                 wchar_t name[MAX_PATH];int directory;
@@ -1039,7 +1041,7 @@ int WINAPI wWinMain(HINSTANCE instance,HINSTANCE previous,LPWSTR cmd,int show){
                     if(!directory && !_wcsicmp(name,argv[3])){
                         wchar_t *file=folder_join(argv[2],name);
                         extern int verify_share_pcm(const wchar_t*,BOOL);
-                        if(file){result=verify_share_pcm(file,argc==5);free(file);}
+                        if(file){result=verify_share_pcm(file,hold);free(file);}
                         break;
                     }
                 }

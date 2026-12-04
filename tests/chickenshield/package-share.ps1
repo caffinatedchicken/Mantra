@@ -50,7 +50,6 @@ try {
     $start.RedirectStandardOutput=$true
     $nas=[Diagnostics.Process]::Start($start)
     $nas.StandardInput.WriteLine($password)
-    $password=$null
     $line=$nas.StandardOutput.ReadLineAsync()
     if (!$line.Wait(15000) -or $line.Result -ne 'ready') { throw 'Independent SMB fixture startup failed' }
     Provision 'map'
@@ -60,7 +59,9 @@ try {
     # must still refuse it until a share-scoped credential is available.
     if (!(Test-Path 'Y:\track.flac')) { throw 'Windows mapping negative control is unavailable' }
     Read-Track 'Y:\' 1
-    Provision 'save'
+    $password | python "$PSScriptRoot/prompt-ui.py" $Player
+    $password=$null
+    if ($LASTEXITCODE) { throw 'Packaged share credential dialog check failed' }
     $secret.Dispose()
     Read-Track 'Y:\' 0
     Read-Track $unc 0
