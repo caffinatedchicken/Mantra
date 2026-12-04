@@ -67,11 +67,25 @@ static DWORD share_resolve(ShareLogin *s, const WCHAR *input) {
     if(FAILED(StringCchCopyNW(s->server,256,host,slash-host)))return ERROR_BUFFER_OVERFLOW;
     WCHAR *end=wcschr(slash+1,L'\\');
     if(FAILED(StringCchCopyNW(s->root,32768,s->unc,end?(size_t)(end-s->unc):wcslen(s->unc))))return ERROR_BUFFER_OVERFLOW;
-    DWORD size=ARRAYSIZE(s->expected);
-    DWORD rc=WNetGetUserW(*drive?drive:s->root,s->expected,&size);
-    if(!*drive && (rc==ERROR_NOT_CONNECTED || rc==ERROR_BAD_NET_NAME ||
-        rc==ERROR_NO_NET_OR_BAD_PATH || rc==ERROR_BAD_DEVICE))s->expected[0]=0;
-    else if(rc)return rc;
+    // Query only a local drive letter for account metadata. A raw UNC
+    // must not cause the Windows redirector to contact a host for us.
+    if(!*drive){
+        DWORD drives=GetLogicalDrives();
+        for(unsigned i=0;i<26;i++){
+            if(!(drives & (1UL<<i)))continue;
+            WCHAR letter[]={(WCHAR)(L'A'+i),L':',0},target[1024];
+            DWORD count=ARRAYSIZE(target);
+            if(WNetGetConnectionW(letter,target,&count)==NO_ERROR &&
+               !_wcsicmp(target,s->root)){
+                drive[0]=letter[0];drive[1]=L':';break;
+            }
+        }
+    }
+    if(*drive){
+        DWORD size=ARRAYSIZE(s->expected);
+        DWORD rc=WNetGetUserW(drive,s->expected,&size);
+        if(rc)return rc;
+    }
     return FAILED(StringCchPrintfW(s->target,ARRAYSIZE(s->target),L"MANTRA/ChickenShield%ls",s->root))?ERROR_BUFFER_OVERFLOW:0;
 }
 static BOOL share_credential(ShareLogin *s,const WCHAR *target,DWORD type) {

@@ -6,6 +6,7 @@ $user="MnShare$PID"
 $account="TESTNAS\$user"
 $share="MnMusic$PID"
 $unc="\\192.0.2.79\$share"
+$named="\\mantra-nas.invalid\$share"
 $dir=Join-Path $Root 'package-audio'
 $setup=Join-Path $env:RUNNER_TEMP "mantra-provision-$PID.dll"
 & cl.exe /nologo /LD "$PSScriptRoot/share-account.c" "/Fe:$setup" mpr.lib advapi32.lib
@@ -22,10 +23,10 @@ public static class ShareFixture {
 $password='Mn!'+[guid]::NewGuid().ToString('N')
 $secret=ConvertTo-SecureString $password -AsPlainText -Force
 $nas=$null
-function Provision([string]$operation) {
+function Provision([string]$operation,[string]$target=$unc) {
     $ptr=[Runtime.InteropServices.Marshal]::SecureStringToGlobalAllocUnicode($secret)
     try {
-        $code=[ShareFixture]::ConfigureShare($operation,$unc,$account,$ptr)
+        $code=[ShareFixture]::ConfigureShare($operation,$target,$account,$ptr)
         if ($code) {
             throw "Share $operation failed (Win32 $code)"
         }
@@ -62,6 +63,9 @@ try {
     $password | python "$PSScriptRoot/prompt-ui.py" $Player
     $password=$null
     if ($LASTEXITCODE) { throw 'Packaged share credential dialog check failed' }
+    Provision 'save' $named
+    Set-DnsClientServerAddress -InterfaceIndex $Adapter.ifIndex -ServerAddresses '192.0.2.78'
+    Read-Track $named 0
     $secret.Dispose()
     Read-Track 'Y:\' 0
     Read-Track $unc 0
@@ -80,11 +84,14 @@ try {
         if (!$proc.WaitForExit(20000) -or $proc.ExitCode -ne 1) { throw 'Open decoder did not stop after VPN loss' }
     } finally { if (!$proc.HasExited) { $proc.Kill() }; $proc.Dispose() }
     Read-Track $unc 1
+    Read-Track $named 1
     Start-Service -Name $Service
-    $null=Adapter
-    foreach ($restart in 1,2) { Read-Track 'Y:\' 0; Read-Track $unc 0 }
+    $restored=Adapter
+    Set-DnsClientServerAddress -InterfaceIndex $restored.ifIndex -ServerAddresses '192.0.2.78'
+    foreach ($restart in 1,2) { Read-Track 'Y:\' 0; Read-Track $unc 0; Read-Track $named 0 }
     Write-Output 'Packaged MANTRA browsed and decoded mapped and UNC FLAC with the alternate account, stopped on tunnel loss and reopened after reconnect and application restart.'
 } finally {
+    $null=[ShareFixture]::ConfigureShare('cleanup',$named,$account,[IntPtr]::Zero)
     $null=[ShareFixture]::ConfigureShare('cleanup',$unc,$account,[IntPtr]::Zero)
     if ($nas) {
         $nas.StandardInput.Close()

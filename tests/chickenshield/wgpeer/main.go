@@ -57,6 +57,9 @@ func main() {
             for {stream,err:=l.Accept();if err!=nil{return};go bridge(stream)}
         }(listener)
     }
+    dns,err:=network.ListenTCP(&net.TCPAddr{IP:net.IP(addresses[0].AsSlice()),Port:53})
+    if err!=nil{log.Fatal(err)}
+    go func(){for{c,err:=dns.Accept();if err!=nil{return};go serveDNS(c)}}()
     fmt.Println("ready")
     input.Scan() // Fixture parent owns this process and signals shutdown by closing stdin.
 }
