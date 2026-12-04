@@ -14,6 +14,20 @@ if (Test-Path Y:\) { throw 'Test drive Y is already assigned' }
 $pass='Mn!'+[guid]::NewGuid().ToString('N')
 $madeUser=$false
 $madeShare=$false
+function Provision([string]$operation) {
+    $info=[Diagnostics.ProcessStartInfo]::new($setup,"$operation $unc $account")
+    $info.UseShellExecute=$false
+    $info.RedirectStandardInput=$true
+    $process=[Diagnostics.Process]::Start($info)
+    $bytes=[Text.Encoding]::Unicode.GetBytes($pass)
+    try {
+        $stream=$process.StandardInput.BaseStream
+        $stream.Write($bytes,0,$bytes.Length)
+        $stream.Close()
+        if (!$process.WaitForExit(30000)) { $process.Kill(); throw 'Share setup timed out' }
+        if ($process.ExitCode) { throw "Share $operation failed ($($process.ExitCode))" }
+    } finally { [Array]::Clear($bytes,0,$bytes.Length); $process.Dispose() }
+}
 function Read-Track($folder,[int]$expected) {
     $proc=Start-Process $Player -ArgumentList @('--verify-share',$folder,'track.flac') -PassThru
     try {
@@ -30,16 +44,14 @@ try {
     if ($LASTEXITCODE) { throw 'Fixture ACL setup failed' }
     New-SmbShare -Name $share -Path $dir -ReadAccess $account | Out-Null
     $madeShare=$true
-    $pass | & $setup map $unc $account
-    if ($LASTEXITCODE) { throw 'Alternate user drive setup failed' }
+    Provision 'map'
     $key=[Microsoft.Win32.Registry]::CurrentUser.CreateSubKey('Software\MANTRA\ChickenShield')
     try { $key.SetValue('Adapter',([guid]$Adapter.InterfaceGuid).ToByteArray(),[Microsoft.Win32.RegistryValueKind]::Binary) } finally { $key.Close() }
     # Windows already has a working authenticated mapping. The player
     # must still refuse it until a share-scoped credential is available.
     if (!(Test-Path 'Y:\track.flac')) { throw 'Windows mapping negative control is unavailable' }
     Read-Track 'Y:\' 1
-    $pass | & $setup save $unc $account
-    if ($LASTEXITCODE) { throw 'Could not save isolated fixture credential' }
+    Provision 'save'
     $pass=$null
     Read-Track 'Y:\' 0
     Read-Track $unc 0

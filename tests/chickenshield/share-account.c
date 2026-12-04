@@ -15,8 +15,21 @@ int wmain(int argc,wchar_t **argv){
         WNetCancelConnection2W(argv[3],0,TRUE);
         return 0;
     }
-    if(!fgetws(password,128,stdin))return 2;
-    password[wcscspn(password,L"\r\n")]=0;
+    /* The provisioner writes a single BOM-free UTF-16LE value and closes
+       the pipe. Do not involve the runner's console encoding or C locale. */
+    DWORD used=0,n=0;
+    while(used<sizeof(password)-sizeof(WCHAR)){
+        if(!ReadFile(GetStdHandle(STD_INPUT_HANDLE),(BYTE*)password+used,
+                     sizeof(password)-sizeof(WCHAR)-used,&n,NULL)){
+            if(GetLastError()==ERROR_BROKEN_PIPE)break;
+            SecureZeroMemory(password,sizeof(password));return 2;
+        }
+        if(!n)break;
+        used+=n;
+    }
+    if(!used || used%sizeof(WCHAR) || used>=sizeof(password)-sizeof(WCHAR)){
+        SecureZeroMemory(password,sizeof(password));return 2;
+    }
     NETRESOURCEW resource={0};resource.dwType=RESOURCETYPE_DISK;
     resource.lpRemoteName=argv[2];resource.lpLocalName=L"Y:";
     BOOL map=!wcscmp(argv[1],L"map");
