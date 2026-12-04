@@ -66,7 +66,7 @@ static bool open_audio_request(Query &q,Request &r){
     }
     PCCERT_CONTEXT cert=nullptr;
     DWORD size=sizeof(cert);
-    bool has_cert=WinHttpQueryOption(r.req.h,WINHTTP_OPTION_SERVER_CERT_CONTEXT,&cert,&size) && cert;
+    bool has_cert=r.protected_handle || (WinHttpQueryOption(r.req.h,WINHTTP_OPTION_SERVER_CERT_CONTEXT,&cert,&size) && cert);
     playback_link=has_cert?LINK_HTTPS:LINK_UNKNOWN_TLS;
     if(cert)CertFreeCertificateContext(cert);
     return true;
@@ -87,7 +87,7 @@ struct Stream{
     size_t receive(unsigned char *dst,size_t size){
         DWORD got=0;
         if(WaitForSingleObject(stop,0)==WAIT_OBJECT_0)return 0;
-        if(!WinHttpReadData(request->req.h,dst,(DWORD)size,&got)){playback_link=LINK_FAILED;return 0;}
+        if(!request->read(dst,(DWORD)size,&got)){playback_link=LINK_FAILED;return 0;}
         if(size && !got)playback_link=LINK_DONE;
         return got;
     }

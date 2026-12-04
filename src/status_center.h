@@ -5,6 +5,7 @@
 
 enum { STATUS_ADAPTER_FIRST=2000, STATUS_ADAPTER_LIMIT=9000, STATUS_CLEAR=9001, STATUS_PROBE };
 static const wchar_t shield_key[]=L"Software\\MANTRA\\ChickenShield";
+#include "shield_web_policy.h"
 #include "shield_probe.h"
 #include "shield_source.h"
 typedef void (*StatusPopulate)(HMENU);
@@ -56,7 +57,7 @@ static void network_status(HMENU menu){
         default:break;
     }
     HMENU choices=CreatePopupMenu();
-    AppendMenuW(menu,MF_POPUP,(UINT_PTR)choices,L"Adapter for protected share reads");
+    AppendMenuW(menu,MF_POPUP,(UINT_PTR)choices,L"Adapter for protected network requests");
     GUID preferred={0};DWORD bytes=sizeof(preferred);
     LSTATUS result=RegGetValueW(HKEY_CURRENT_USER,shield_key,L"Adapter",RRF_RT_REG_BINARY,NULL,&preferred,&bytes);
     BOOL saved=result==ERROR_SUCCESS && bytes==sizeof(preferred),found=FALSE;
@@ -128,7 +129,8 @@ static BOOL save_adapter_command(HWND owner,UINT cmd){
         result=RegDeleteKeyValueW(HKEY_CURRENT_USER,shield_key,L"Adapter");
         if(result==ERROR_FILE_NOT_FOUND)result=ERROR_SUCCESS;
     }else if(cmd>=STATUS_ADAPTER_FIRST && cmd-STATUS_ADAPTER_FIRST<adapter_count){
-        result=RegSetKeyValueW(HKEY_CURRENT_USER,shield_key,L"Adapter",REG_BINARY,&adapter_ids[cmd-STATUS_ADAPTER_FIRST],sizeof(GUID));
+        result=select_shield_adapter(owner,&adapter_ids[cmd-STATUS_ADAPTER_FIRST]);
+        if(result==ERROR_BUSY)return TRUE;
     }else return FALSE;
     if(result!=ERROR_SUCCESS)MessageBoxW(owner,L"Windows could not save the adapter preference.",L"Network settings",MB_ICONERROR);
     return TRUE;

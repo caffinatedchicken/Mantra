@@ -2,28 +2,16 @@
 #include "brainz_retry.h"
 static bool brainz_json(const wchar_t *host,const wstring &path,picojson::value &doc,wstring &message,BrainzBusy *busy=nullptr){
     Request r;
-    r.session.h=WinHttpOpen(L"MANTRA/0.47 (https://github.com/caffinatedchicken/Mantra)",WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY,nullptr,nullptr,0);
     message=wstring(L"Could not reach ")+host+L". Try again later.";
-    if(!r.session.h)return false;
-    WinHttpSetTimeouts(r.session.h,5000,7000,7000,10000);
-    r.conn.h=WinHttpConnect(r.session.h,host,443,0);
-    if(!r.conn.h)return false;
-    r.req.h=WinHttpOpenRequest(r.conn.h,L"GET",path.c_str(),nullptr,nullptr,nullptr,WINHTTP_FLAG_SECURE);
-    DWORD redirects=WINHTTP_OPTION_REDIRECT_POLICY_NEVER;
-    if(!r.req.h || !WinHttpSetOption(r.req.h,WINHTTP_OPTION_REDIRECT_POLICY,&redirects,sizeof(redirects)) ||
-       !WinHttpSendRequest(r.req.h,L"Accept: application/json",-1,nullptr,0,0,0) || !WinHttpReceiveResponse(r.req.h,nullptr))return false;
-    DWORD status=0,size=sizeof(status);
-    if(!WinHttpQueryHeaders(r.req.h,WINHTTP_QUERY_STATUS_CODE|WINHTTP_QUERY_FLAG_NUMBER,nullptr,&status,&size,nullptr))return false;
+    if(!r.open(host,443,path.c_str()))return false;
+    auto status=r.status;
     if(busy && (status==503 || status==429)){
-        busy->status=status;
-        wchar_t value[128]{};DWORD bytes=sizeof(value);
-        if(WinHttpQueryHeaders(r.req.h,WINHTTP_QUERY_CUSTOM,L"Retry-After",value,&bytes,nullptr))
-            busy->retry_after=value;
+        busy->status=status;busy->retry_after=r.retry_after;
     }
     if(status!=200){message=wstring(host)+L" returned HTTP "+std::to_wstring(status)+L". Try again later.";return false;}
     string body;char chunk[8192];DWORD n=0;
     do{
-        if(!WinHttpReadData(r.req.h,chunk,sizeof(chunk),&n) || body.size()+n>1024*1024)return false;
+        if(!r.read(chunk,sizeof(chunk),&n) || body.size()+n>1024*1024)return false;
         body.append(chunk,n);
     }while(n);
     if(!picojson::parse(doc,body).empty()){message=wstring(host)+L" returned an unreadable response.";return false;}

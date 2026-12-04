@@ -30,13 +30,12 @@ static bool download_source(Export &job,const NavRef &ref,const fs::path &file){
     {std::lock_guard<std::mutex> guard(cache_guard);limit=options.mib*MiB;}
     uint64_t total=0;std::ofstream out(file,std::ios::binary);char data[32768];DWORD n=0;
     do{
-        if(job.cancel || !WinHttpReadData(request.req.h,data,sizeof(data),&n))return false;
+        if(job.cancel || !request.read(data,sizeof(data),&n))return false;
         total+=n;if(total>limit)return false;
         out.write(data,n);
     }while(n && out);
     out.close();
-    wchar_t len[32]{};DWORD bytes=sizeof(len);
-    if(WinHttpQueryHeaders(request.req.h,WINHTTP_QUERY_CONTENT_LENGTH,nullptr,len,&bytes,nullptr) && total!=wcstoull(len,nullptr,10))return false;
+    if(request.length>=0 && total!=(uint64_t)request.length)return false;
     return total && bool(out);
 }
 struct Stage{

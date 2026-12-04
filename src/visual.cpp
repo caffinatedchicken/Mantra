@@ -7,6 +7,7 @@
 #include <vector>
 #include <atomic>
 #include "WebView2.h"
+#include "shield_web.h"
 #include "visual_feed.h"
 static HWND window;
 static HMODULE loader;
@@ -62,7 +63,9 @@ static LRESULT CALLBACK proc(HWND h,UINT m,WPARAM w,LPARAM l){
     }
     return DefWindowProcW(h,m,w,l);
 }
+extern "C" void close_visual_for_shield(){if(window)DestroyWindow(window);}
 extern "C" void open_visual(HWND owner){
+    if(!shield_allow_web(owner))return;
     if(window){ShowWindow(window,SW_RESTORE);SetForegroundWindow(window);return;}
     HINSTANCE instance=GetModuleHandleW(nullptr);
     WNDCLASSW cls{};cls.lpfnWndProc=proc;cls.hInstance=instance;cls.lpszClassName=L"MantraMilkdrop";

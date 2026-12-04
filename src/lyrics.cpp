@@ -4,6 +4,7 @@
 #include <shlobj.h>
 #include <string>
 #include "WebView2.h"
+#include "shield_web.h"
 #include "app_theme.h"
 
 static HWND window;
@@ -61,7 +62,9 @@ static LRESULT CALLBACK proc(HWND h,UINT msg,WPARAM w,LPARAM l){
     }
     return DefWindowProcW(h,msg,w,l);
 }
+extern "C" void close_lyrics_for_shield(){if(window)DestroyWindow(window);}
 extern "C" void open_lyrics(HWND owner){
+    if(!shield_allow_web(owner))return;
     if(window){ShowWindow(window,SW_RESTORE);SetForegroundWindow(window);return;}
     WNDCLASSW cls{};cls.lpfnWndProc=proc;cls.hInstance=GetModuleHandleW(nullptr);
     cls.lpszClassName=L"MantraLyrics";cls.hCursor=LoadCursorW(nullptr,MAKEINTRESOURCEW(32512));

@@ -41,6 +41,41 @@ def labels(menu):
         result.append(buf.value)
     return result
 
+def verify_blocked_web(window, pid):
+    # Exercise the same WM_COMMAND handlers as the two player menu entries.
+    import re
+    source = Path("src/main.c").read_text(encoding="utf-8")
+    fields = re.search(r"enum \{ ID_OPEN_FLAC=100, (.*?) \};", source).group(1).split(",")
+    ids = {field.strip(): 101 + i for i, field in enumerate(fields)}
+    modules = c.WinDLL("psapi")
+    kernel = c.WinDLL("kernel32", use_last_error=True)
+    kernel.OpenProcess.argtypes = [w.DWORD, w.BOOL, w.DWORD]
+    kernel.OpenProcess.restype = w.HANDLE
+    kernel.CloseHandle.argtypes = [w.HANDLE]
+    modules.EnumProcessModules.argtypes = [w.HANDLE, c.POINTER(w.HMODULE), w.DWORD, c.POINTER(w.DWORD)]
+    modules.GetModuleBaseNameW.argtypes = [w.HANDLE, w.HMODULE, w.LPWSTR, w.DWORD]
+    process = kernel.OpenProcess(0x410, False, pid)
+    assert process
+    try:
+        for feature in ["LYRICS", "VISUALIZER"]:
+            post(window, 273, ids[feature], 0)
+            dialog = until(lambda: find("#32770", "ChickenShield"))
+            assert child(dialog, None, "Static", "This window is unavailable while ChickenShield protection is enabled or its settings cannot be verified.")
+            handles = (w.HMODULE * 1024)()
+            size = w.DWORD()
+            assert modules.EnumProcessModules(process, handles, c.sizeof(handles), c.byref(size))
+            assert 0 < size.value <= c.sizeof(handles)
+            names = []
+            for h in handles[:size.value // c.sizeof(w.HMODULE)]:
+                buf = c.create_unicode_buffer(260)
+                assert modules.GetModuleBaseNameW(process, h, buf, len(buf))
+                names.append(buf.value.lower())
+            assert "webview2loader.dll" not in names, feature
+            post(dialog, 273, 1, 0)
+            until(lambda: not find("#32770", "ChickenShield"))
+    finally:
+        kernel.CloseHandle(process)
+
 def main():
     key = r"Software\MANTRA\ChickenShield"
     version = Path("releases/portable-version").read_text().strip()
@@ -70,6 +105,7 @@ def main():
                 with winreg.OpenKey(winreg.HKEY_CURRENT_USER, key) as handle:
                     guid, typ = winreg.QueryValueEx(handle, "Adapter")
                     assert typ == winreg.REG_BINARY and len(guid) == 16
+            verify_blocked_web(window, app.pid)
             post(window, 16, 0, 0)
             assert app.wait(10) == 0
         finally:
