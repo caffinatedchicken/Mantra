@@ -15,7 +15,6 @@ import (
     "errors"
     "io"
     "net"
-    "net/netip"
     "os"
     "runtime/cgo"
     "strings"
@@ -65,21 +64,13 @@ func ShieldOpen(path *C.WCHAR,guid *C.GUID,owner C.HWND,dir C.int,prompt C.int,h
     root:=wide(&login.root[0]);unc:=wide(&login.unc[0])
     parts:=strings.SplitN(root[2:],"\\",2)
     if len(parts)!=2{return 67}
-    ip,err:=netip.ParseAddr(strings.Trim(parts[0],"[]"))
-    // Name resolution is outside this authentication step. Consume only
-    // addresses Windows already has cached; never issue a DNS query here.
-    if err!=nil {
-        var addr [64]C.WCHAR
-        if C.cached_share_ip(&login.server[0],&addr[0],64)==0{return 11001}
-        ip,err=netip.ParseAddr(wide(&addr[0]));if err!=nil{return 11001}
-    }
     for attempt:=0;attempt<2;attempt++{
         index:=int(C.selected_share_index(guid));if index==0{return 1231}
         var retry C.BOOL
         if attempt>0{retry=1}
         if rc:=C.share_get_login(login,owner,C.BOOL(prompt),retry);rc!=0{return C.ulong(rc)}
         ctx,cancel:=context.WithTimeout(context.Background(),10*time.Second)
-        conn,err:=bound.Dial(ctx,index,ip,"445")
+        conn,err:=bound.DialHost(ctx,index,func()bool{return int(C.selected_share_index(guid))==index},parts[0],"445")
         if err!=nil{cancel();return 1231}
         a:=&access{conn:conn,index:index,adapter:*guid}
         if !a.usable() || conn.SetDeadline(time.Now().Add(10*time.Second))!=nil{cancel();a.close();return 1231}

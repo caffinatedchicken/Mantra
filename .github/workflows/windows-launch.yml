@@ -44,6 +44,7 @@ jobs:
           export ZIG="$(python -c 'import ziglang;from pathlib import Path;print(Path(ziglang.__file__).parent/"zig")')"
           sudo apt-get update -qq
           sudo apt-get install -y --no-install-recommends gcc-mingw-w64-x86-64-posix
+          (cd src/sharesmb && go test -mod=mod ./bound)
           sh build.sh
           sh tools/ffmpeg-windows.sh
           python -m pip install mutagen==1.47.0

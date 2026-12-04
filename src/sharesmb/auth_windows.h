@@ -137,18 +137,3 @@ static NET_IFINDEX selected_share_index(const GUID *guid) {
        row.OperStatus!=IfOperStatusUp)return 0;
     return row.InterfaceIndex;
 }
-#include <windns.h>
-static BOOL cached_share_ip(const WCHAR *name,WCHAR *out,DWORD capacity){
-    WORD types[]={DNS_TYPE_A,DNS_TYPE_AAAA};
-    for(int i=0;i<2;i++){
-        PDNS_RECORDW records=NULL;
-        if(DnsQuery_W(name,types[i],DNS_QUERY_NO_WIRE_QUERY,NULL,&records,NULL))continue;
-        BOOL ok=FALSE;
-        for(PDNS_RECORDW p=records;p && !ok;p=p->pNext){
-            if(p->wType==types[i])ok=InetNtopW(i?AF_INET6:AF_INET,&p->Data,out,capacity)!=NULL;
-        }
-        DnsRecordListFree(records,DnsFreeRecordList);
-        if(ok)return TRUE;
-    }
-    return FALSE;
-}
