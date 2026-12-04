@@ -64,6 +64,9 @@ try {
     Verify-TunnelRead $first.ifIndex $true
     if ($env:MANTRA_PACKAGE_TEST) {
         & "$PSScriptRoot/package-share.ps1" -Player $env:MANTRA_PACKAGE_TEST -Adapter $first -Service $service -Root $Root
+        # The package test owns its disconnect and reconnect. The independent
+        # shield-fixture job below exercises the low-level dual-stack client.
+        return
     }
     Stop-Service -Name $service
     if ((Get-NetAdapter -Name $name -ErrorAction SilentlyContinue).Status -eq 'Up') { throw 'Tunnel still active' }
