@@ -1,5 +1,14 @@
 # Engineering queue
 
+### ChickenShield release blockers
+
+- Packaged SMB browse and decode have passed with a separate NAS credential over WireGuard for UNC and mapped paths, including refusal without a saved credential, tunnel interruption, reconnection and fresh player processes. Check interactive credential entry, save and cancel on a Windows desktop.
+- Constrain DNS and certificate-related network activity delegated to Windows services.
+- Apply policy before a network-capable helper starts, including WebView2 and an external encoder. Scope rules to MANTRA so other applications sharing a runtime can continue normally.
+- Reconcile persisted policy after adapter or executable identity changes and during a transfer. Verify automatic recovery through a functioning tunnel, IPv4 and IPv6 packet captures on the alternate interface, and local playback during a VPN outage.
+- Derive the protection light from verified coverage for all paths.
+
+
 Verify a portable mix on real Navidrome and Ampache servers with mixed bit depths and lossy sources.
 
 Verify discovery coverage for lesser-known artists and handling of artists sharing the same name.

@@ -5,6 +5,9 @@
 #include "../third_party/dr_mp3.h"
 
 typedef struct {
+    void *source;
+    int (*source_alive)(void*);
+    void (*close_source)(void*);
     drflac *flac;
     drmp3 *mp3;
     unsigned sampleRate, channels, bitsPerSample;
@@ -40,6 +43,7 @@ static MusicDecoder *open_mp3(drmp3_read_proc read,drmp3_seek_proc seek,void *st
 }
 
 static unsigned music_read(MusicDecoder *d,unsigned frames,void *out,int floating) {
+    if (d->source_alive && !d->source_alive(d->source))return 0;
     if (d->flac) return floating ? drflac_read_pcm_frames_f32(d->flac,frames,out)
                                 : drflac_read_pcm_frames_s32(d->flac,frames,out);
     if (floating) return drmp3_read_pcm_frames_f32(d->mp3,frames,out);
@@ -63,5 +67,6 @@ static void music_close(MusicDecoder *d) {
     if (!d) return;
     if (d->flac) drflac_close(d->flac);
     if (d->mp3) {drmp3_uninit(d->mp3);free(d->mp3);}
+    if(d->close_source)d->close_source(d->source);
     free(d);
 }

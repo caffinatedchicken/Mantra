@@ -145,7 +145,22 @@ static bool parse(Query &q,const std::vector<BYTE> &bytes){
     }
     stream->Release();return hr==S_FALSE && root && list;
 }
-struct Request{Internet session,conn,req;bool tls_error=false;};
+#include "https_request.h"
+// Packaged integration check through the same GET/POST and response reader
+// used by discovery and streaming. It accepts no credentials or arbitrary URL.
+extern "C" int verify_tunnel_https(const wchar_t *host){
+    for(bool post:{false,true}){
+        Request r;std::string form="fixture=1";
+        if(!r.open(host,8443,L"/test",post?&form:nullptr) || !r.protected_handle || r.status!=200)return 1;
+        std::string data;char buf[32];DWORD got=0;
+        do{
+            if(!r.read(buf,sizeof(buf),&got) || data.size()+got>32)return 1;
+            data.append(buf,got);
+        }while(got);
+        if(data!=(post?"MANTRA:POST":"MANTRA:GET"))return 1;
+    }
+    return 0;
+}
 static bool open_request(Query &q,Request &r){
     URL_COMPONENTS u{};u.dwStructSize=sizeof(u);u.dwHostNameLength=u.dwUrlPathLength=u.dwExtraInfoLength=u.dwUserNameLength=u.dwPasswordLength=(DWORD)-1;
     if(!WinHttpCrackUrl(q.url.c_str(),0,0,&u) || u.nScheme!=INTERNET_SCHEME_HTTPS || !u.dwHostNameLength || u.dwExtraInfoLength || u.dwUserNameLength || u.dwPasswordLength){
@@ -162,19 +177,10 @@ static bool open_request(Query &q,Request &r){
     else if(!q.song_id.empty())body+="&format=raw&id="+encoded(q.song_id);
     else if(!q.album_id.empty())body+="&id="+encoded(q.album_id);
     else body+="&type="+string(q.sync?"alphabeticalByName&size=200":"newest&size=50")+"&offset="+std::to_string(q.offset);
-    r.session.h=WinHttpOpen(L"MANTRA/0.25",WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY,nullptr,nullptr,0);
-    if(!r.session.h)return false;
-    WinHttpSetTimeouts(r.session.h,5000,8000,8000,10000);
-    r.conn.h=WinHttpConnect(r.session.h,host.c_str(),u.nPort,0);if(!r.conn.h)return false;
-    r.req.h=WinHttpOpenRequest(r.conn.h,L"POST",path.c_str(),nullptr,nullptr,nullptr,WINHTTP_FLAG_SECURE);
-    DWORD redirects=WINHTTP_OPTION_REDIRECT_POLICY_NEVER;
-    if(!r.req.h || !WinHttpSetOption(r.req.h,WINHTTP_OPTION_REDIRECT_POLICY,&redirects,sizeof(redirects)))return false;
-    q.status=L"Connection failed. Check the HTTPS address and certificate.";
-    if(!WinHttpSendRequest(r.req.h,L"Content-Type: application/x-www-form-urlencoded\r\n",(DWORD)-1,body.data(),body.size(),body.size(),0) || !WinHttpReceiveResponse(r.req.h,nullptr)){
-        r.tls_error=GetLastError()==ERROR_WINHTTP_SECURE_FAILURE;return false;
-    }
-    DWORD code=0,size=sizeof(code);
-    if(!WinHttpQueryHeaders(r.req.h,WINHTTP_QUERY_STATUS_CODE|WINHTTP_QUERY_FLAG_NUMBER,nullptr,&code,&size,nullptr) || code!=200){
+    q.status=L"Connection failed. Check the HTTPS address, certificate and selected adapter.";
+    if(!r.open(host.c_str(),u.nPort,path.c_str(),&body))return false;
+    auto code=r.status;
+    if(code!=200){
         q.status=L"Server returned HTTP "+std::to_wstring(code)+L". Check the server base URL.";return false;
     }
     return true;
@@ -183,7 +189,7 @@ static void fetch(Query &q){
     Request r;if(!open_request(q,r))return;
     std::vector<BYTE> bytes;BYTE chunk[8192];DWORD n;
     q.status=L"Could not read the album list.";
-    do{if(!WinHttpReadData(r.req.h,chunk,sizeof(chunk),&n) || bytes.size()+n>1024*1024)return;
+    do{if(!r.read(chunk,sizeof(chunk),&n) || bytes.size()+n>1024*1024)return;
        bytes.insert(bytes.end(),chunk,chunk+n);}while(n);
     q.ok=parse(q,bytes);
 }
@@ -195,7 +201,7 @@ extern "C" HBITMAP nav_cover(const wchar_t *key,const char *id){
     HBITMAP image=nullptr;Request r;
     if(q.ok && !q.cover_id.empty() && open_request(q,r)){
         std::vector<BYTE> bytes;BYTE piece[8192];DWORD got=0;
-        while(WinHttpReadData(r.req.h,piece,sizeof(piece),&got)){
+        while(r.read(piece,sizeof(piece),&got)){
             if(!got){if(!bytes.empty())image=cover_bytes(bytes.data(),(unsigned)bytes.size());break;}
             if(bytes.size()+got>2*1024*1024)break;
             bytes.insert(bytes.end(),piece,piece+got);
@@ -228,7 +234,7 @@ extern "C" bool nav_quality(const wchar_t *path,unsigned *bits,unsigned *rate,in
     Query q;q.key=ref.key;q.song_id=ref.id;Request req;
     if(load_login(q) && open_request(q,req)){
         auto read=[&](unsigned char *dst,size_t len){
-            while(len){DWORD n=0;if(!WinHttpReadData(req.req.h,dst,(DWORD)len,&n) || !n)return false;dst+=n;len-=n;}
+            while(len){DWORD n=0;if(!req.read(dst,(DWORD)len,&n) || !n)return false;dst+=n;len-=n;}
             return true;
         };
         string tag;NavQuality real=meta;

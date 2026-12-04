@@ -205,6 +205,7 @@ static void init_window_menu(void){
     AppendMenuW(sources,MF_STRING,CACHE_SETTINGS,L"Audio cache…");
     AppendMenuW(bar,MF_POPUP,(UINT_PTR)sources,L"&Sources");
     AppendMenuW(bar,MF_POPUP,(UINT_PTR)window_menu,L"&Windows");attach_skin_menu(bar);
+    center_menu=CreatePopupMenu();AppendMenuW(bar,MF_POPUP,(UINT_PTR)center_menu,L"&Status");
     HMENU help=CreatePopupMenu();AppendMenuW(help,MF_STRING,ABOUT_MANTRA,L"About MANTRA…");
     AppendMenuW(bar,MF_POPUP,(UINT_PTR)help,L"Help");
     int x=14;

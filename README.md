@@ -7,6 +7,11 @@ When ListenBrainz rankings are unavailable, Mix Lab labels its fallback selectio
 
 **Windows 11 x64 portable preview** · [Download MANTRA 0.47](https://github.com/caffinatedchicken/Mantra/releases/download/v0.47/MANTRA-0.47-Windows-x64.zip)
 
+### ChickenShield preview branch
+
+The **Status** menu lists network adapters, music servers, metadata and audio output. The public IP test contacts OpenDNS only when you invoke it and reports each address family separately. Selecting an adapter saves your preference. Application-wide VPN protection remains unavailable in this preview.
+
+
 Extract the ZIP, run MANTRA.exe and select a FLAC file. Each release includes the corresponding source and license. These are unsigned development previews.
 
 For Ampache, choose **Sources → Ampache (HTTPS)**. Enter the server base URL (including its installation subfolder), username and user API key or supported dedicated Subsonic password. Choose **Add / refresh library**. The server must expose its Subsonic backend. Live Ampache playback is pending verification.

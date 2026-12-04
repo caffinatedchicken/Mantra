@@ -75,10 +75,8 @@ static bool prepare_cache(Query &q,HANDLE stop,CachedInput &in,std::unique_ptr<R
         }
     }
     request=std::make_unique<Request>();if(!open_audio_request(q,*request)){request.reset();return false;}
-    wchar_t len[32]={};DWORD cb=sizeof(len);
-    if(!WinHttpQueryHeaders(request->req.h,WINHTTP_QUERY_CONTENT_LENGTH,nullptr,len,&cb,nullptr))return false;
-    wchar_t *end;uint64_t size=wcstoull(len,&end,10);
-    if(*end || size<42 || size>o.mib*MiB)return false;
+    if(request->length<42 || (uint64_t)request->length>o.mib*MiB)return false;
+    uint64_t size=(uint64_t)request->length;
     auto bytes=std::shared_ptr<Bytes>();
     if(o.ram){
         std::lock_guard<std::mutex> g(cache_guard);trim_memory(o.mib*MiB,size);
@@ -103,7 +101,7 @@ static bool prepare_cache(Query &q,HANDLE stop,CachedInput &in,std::unique_ptr<R
             while(total<size && !in.stopped()){
                 DWORD got=0;
                 DWORD want=(DWORD)std::min<uint64_t>(sizeof(block),size-total);
-                if(!WinHttpReadData(source->req.h,block,want,&got) || !got)break;
+                if(!source->read(block,want,&got) || !got)break;
                 if(total<4){
                     memcpy(prefix+total,block,std::min<uint64_t>(4-total,got));
                     if(total+got>=4 && !audio_prefix(prefix,entry.mp3))break;

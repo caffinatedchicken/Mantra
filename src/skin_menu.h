@@ -127,7 +127,7 @@ typedef struct {HWND owner;unsigned generation;wchar_t track[32768];} SkinArtJob
 static DWORD WINAPI skin_art_worker(void *arg){
     SkinArtJob *job=arg;HBITMAP bitmap=NULL;int hue=-1;
     if(!wcsncmp(job->track,L"nav://",6))bitmap=nav_track_cover(job->track);
-    else{
+    else if(!protected_share(job->track)){
         SkinPicture pic={0};
         drflac *f=drflac_open_file_with_metadata_w(job->track,skin_picture,&pic,NULL);
         if(f)drflac_close(f);

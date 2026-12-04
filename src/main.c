@@ -1,5 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 #define COBJMACROS
+#include <winsock2.h>
+#include "share_stream.h"
 #include <windows.h>
 #include <dwmapi.h>
 #include <mmdeviceapi.h>
@@ -267,6 +269,7 @@ static void show_album_info(void) {
     if(!wcsncmp(selected,L"nav://",6)){SetWindowTextW(album_info,mp3_path(selected)?L"Server · MP3":L"Server · original FLAC");return;}
     SetWindowTextW(album_info,L"");
     if(!selected[0]){if(TreeView_GetSelection(albums) && !folder_path(TreeView_GetSelection(albums)))SetWindowTextW(album_info,L"Server · select an album to see its tracks");return;}
+    if(protected_share(selected))return;
     AlbumTags tags={0};
     drflac *f=drflac_open_file_with_metadata_w(selected,album_tags,&tags,NULL);
     if(!f)return;
@@ -285,6 +288,19 @@ static void load_tracks(void) {
     selected[0]=0;album_selection=FALSE;
     nav_view(item);
     if(!folder)return;
+    if(protected_share(folder)){
+        uintptr_t list=0;
+        if(open_share(folder,win,1,1,&list)){status(L"Protected share unavailable.");return;}
+        wchar_t name[MAX_PATH];int directory,rc;
+        while((rc=ShieldNext(list,name,MAX_PATH,&directory))>0){
+            wchar_t *ext=wcsrchr(name,L'.');
+            if(!directory && ext && !_wcsicmp(ext,L".flac"))SendMessageW(tracks,LB_ADDSTRING,0,(LPARAM)name);
+        }
+        ShieldClose(list);
+        if(rc<0){SendMessageW(tracks,LB_RESETCONTENT,0,0);status(L"Protected share disconnected.");}
+        else SendMessageW(tracks,LB_SETCURSEL,0,0);
+        return;
+    }
     wchar_t *pattern=folder_join(folder,L"*.flac");
     if(!pattern)return;
     WIN32_FIND_DATAW ent;HANDLE h=FindFirstFileW(pattern,&ent);
@@ -523,7 +539,7 @@ static void drop_flac_files(HWND host,HDROP drop){
                 wchar_t *path=calloc(len+1,sizeof(*path));
                 if(!path)break;
                 if(DragQueryFileW(drop,i,path,len+1)==len && !_wcsicmp(path+len-5,L".flac")){
-                    DWORD attrs=GetFileAttributesW(path);
+                    DWORD attrs=protected_share(path)?FILE_ATTRIBUTE_NORMAL:GetFileAttributesW(path);
                     if(attrs!=INVALID_FILE_ATTRIBUTES && !(attrs&FILE_ATTRIBUTE_DIRECTORY))append_path(path);
                 }
                 free(path);
@@ -588,6 +604,7 @@ static LRESULT CALLBACK album_mouse(HWND h,UINT msg,WPARAM wp,LPARAM lp,UINT_PTR
     return DefSubclassProc(h,msg,wp,lp);
 }
 #include "roulette_dialog.h"
+#include "status_center.h"
 #include "panels.h"
 extern int rabbit_dialog_key(MSG*);
 extern void open_rabbit(HWND,const wchar_t*);
@@ -605,7 +622,7 @@ Roulette *rabbit_library(void){
     if(!r)return NULL;
     BOOL ok=nav_roulette_catalog(r);
     for(HTREEITEM h=TreeView_GetRoot(albums);ok && h;h=TreeView_GetNextSibling(albums,h)){
-        const wchar_t *path=folder_path(h);if(path)ok=roulette_root(r,path);
+        const wchar_t *path=folder_path(h);if(path && !protected_share(path))ok=roulette_root(r,path);
     }
     if(!ok){roulette_free(r);return NULL;}
     return r;
@@ -893,7 +910,11 @@ static LRESULT CALLBACK wnd(HWND h,UINT msg,WPARAM wp,LPARAM lp){
         }
         break;
     }
+    case WM_SHIELD_RESULT:
+        if(probe_thread){WaitForSingleObject(probe_thread,INFINITE);CloseHandle(probe_thread);probe_thread=NULL;MessageBoxW(h,probe_data.result,L"Selected adapter test",MB_OK);}
+        return 0;
     case WM_COMMAND:
+        if(!lp && save_adapter_command(h,LOWORD(wp)))return 0;
         if(LOWORD(wp)>=SKIN_ROLL && LOWORD(wp)<=SKIN_DEFAULT){skin_command(LOWORD(wp));return 0;}
         UINT cmd=LOWORD(wp);
         if(!lp && cmd>=OUTPUT_BASE && cmd-OUTPUT_BASE<output_count){
@@ -905,11 +926,14 @@ static LRESULT CALLBACK wnd(HWND h,UINT msg,WPARAM wp,LPARAM lp){
         if(cmd>=MENU_FIRST && cmd<MENU_LIMIT){
             RECT r;GetWindowRect(GetDlgItem(win,cmd),&r);
             heading_menu_open=TRUE;
-            TrackPopupMenuEx(GetSubMenu(player_menu,cmd-MENU_FIRST),TPM_LEFTALIGN|TPM_RIGHTBUTTON,r.left,r.bottom,win,NULL);
+            HMENU popup=GetSubMenu(player_menu,cmd-MENU_FIRST);
+            if(popup==center_menu)populate_status_center();
+            TrackPopupMenuEx(popup,TPM_LEFTALIGN|TPM_RIGHTBUTTON,r.left,r.bottom,win,NULL);
             heading_menu_open=FALSE;
             return 0;
         }
         switch(LOWORD(wp)){
+        case STATUS_PROBE:start_probe(h);return 0;
         case RABBIT:open_rabbit(win,display_artist);return 0;
         case LYRICS:open_lyrics(win);return 0;
         case ABOUT_MANTRA:
@@ -997,11 +1021,41 @@ static LRESULT CALLBACK wnd(HWND h,UINT msg,WPARAM wp,LPARAM lp){
         return 0;
     case WM_AUDIO:{Notice *n=(Notice*)lp;if(n->generation==job.generation){status(n->text);if(wcsstr(n->text,L"Driver accepted:"))skin_playing(playing_path);}free(n);return 0;}
     case WM_CLOSE:{DWORD level=job.volume;RegSetKeyValueW(HKEY_CURRENT_USER,queue_key,L"Volume",REG_DWORD,&level,sizeof(level));}save_layout();for(int g=0;g<PANEL_COUNT;g++)if(floats[g])toggle_float(g);DestroyWindow(h);return 0;
-    case WM_DESTROY:forge_close();if(player_menu){DestroyMenu(player_menu);player_menu=NULL;}if(roulette_window)DestroyWindow(roulette_window);halt();free_playlist();PostQuitMessage(0);return 0;
+    case WM_DESTROY:forge_close();if(player_menu){DestroyMenu(player_menu);player_menu=NULL;}free_status_center();if(roulette_window)DestroyWindow(roulette_window);halt();free_playlist();PostQuitMessage(0);return 0;
     }
     return DefWindowProcW(h,msg,wp,lp);
 }
 int WINAPI wWinMain(HINSTANCE instance,HINSTANCE previous,LPWSTR cmd,int show){
+    if(!wcsncmp(cmd,L"--verify-https ",15)){
+        extern int verify_tunnel_https(const wchar_t *);
+        const wchar_t *host=cmd+15;
+        if(wcscmp(host,L"mantra-nas.invalid") && wcscmp(host,L"fd37:97c3::78") && wcscmp(host,L"192.0.2.79"))return 2;
+        return verify_tunnel_https(host);
+    }
+    if(!wcsncmp(cmd,L"--verify-share ",15)){
+        int argc=0;wchar_t **argv=CommandLineToArgvW(GetCommandLineW(),&argc);
+        int result=1;
+        BOOL hold=argv && argc==5 && !wcscmp(argv[4],L"hold");
+        BOOL prompt=argv && argc==5 && !wcscmp(argv[4],L"prompt");
+        if(argv && (argc==4 || hold || prompt)){
+            uintptr_t list=0;
+            DWORD error=open_share(argv[2],NULL,1,prompt,&list);
+            if(error)fwprintf(stderr,L"Protected enumeration returned %lu\n",error);
+            if(!error){
+                wchar_t name[MAX_PATH];int directory;
+                while(ShieldNext(list,name,MAX_PATH,&directory)>0){
+                    if(!directory && !_wcsicmp(name,argv[3])){
+                        wchar_t *file=folder_join(argv[2],name);
+                        extern int verify_share_pcm(const wchar_t*,BOOL);
+                        if(file){result=verify_share_pcm(file,hold);free(file);}
+                        break;
+                    }
+                }
+                ShieldClose(list);
+            }
+        }
+        LocalFree(argv);return result;
+    }
     seed=GetTickCount()|1;
     (void)previous;(void)cmd;SetProcessDPIAware();
     if(FAILED(CoInitializeEx(NULL,COINIT_APARTMENTTHREADED)))return 1;

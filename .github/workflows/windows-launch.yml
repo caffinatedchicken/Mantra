@@ -9,6 +9,7 @@ on:
       - 'releases/portable-version'
       - 'tools/ffmpeg-windows.sh'
       - 'tests/forge*'
+      - 'tests/chickenshield/**'
       - 'tools/package-windows.py'
       - 'tools/test-mix-window.ps1'
       - 'tools/test-forge-windows.py'
@@ -19,6 +20,21 @@ on:
 permissions:
   contents: read
 jobs:
+  shield-fixture:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ilammy/msvc-dev-cmd@v1
+      - name: Check native credential dialog on the test desktop
+        shell: powershell
+        run: |
+          cl.exe /nologo tests/chickenshield/prompt-probe.c /Fe:prompt-probe.exe user32.lib credui.lib mpr.lib advapi32.lib bcrypt.lib ws2_32.lib dnsapi.lib iphlpapi.lib
+          if ($LASTEXITCODE) { throw 'Credential dialog fixture build failed' }
+          '' | python tests/chickenshield/prompt-ui.py ./prompt-probe.exe --cancel-only
+          if ($LASTEXITCODE) { throw 'Credential dialog cancel check failed' }
+      - name: Test persistent IPv4 and IPv6 socket filters
+        shell: powershell
+        run: tests/chickenshield/direct.ps1
   compile:
     runs-on: ubuntu-latest
     steps:
@@ -26,9 +42,10 @@ jobs:
       - run: |
           python -m pip install ziglang==0.14.1
           export ZIG="$(python -c 'import ziglang;from pathlib import Path;print(Path(ziglang.__file__).parent/"zig")')"
-          sh build.sh
           sudo apt-get update -qq
           sudo apt-get install -y --no-install-recommends gcc-mingw-w64-x86-64-posix
+          (cd src/sharesmb && go test -mod=mod ./bound)
+          sh build.sh
           sh tools/ffmpeg-windows.sh
           python -m pip install mutagen==1.47.0
           c++ -std=c++17 tests/forge_command.cpp -o /tmp/forge-command
@@ -38,10 +55,30 @@ jobs:
         with:
           name: unbundled-player
           path: |
+            build/share-source.zip
+            build/MantraShare.dll
             build/MANTRA.exe
             build/WebView2Loader.dll
             build/ffmpeg.exe
             build/ffmpeg-source/
+  share-player:
+    needs: compile
+    runs-on: windows-latest
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: unbundled-player
+          path: build
+      - uses: ilammy/msvc-dev-cmd@v1
+      - shell: powershell
+        run: |
+          python tools/package-windows.py candidate
+          if ($LASTEXITCODE) { throw 'Package failed' }
+          Expand-Archive -LiteralPath (Get-ChildItem candidate/*.zip).FullName -DestinationPath extracted
+          $env:MANTRA_PACKAGE_TEST=(Resolve-Path extracted/MANTRA.exe).Path
+          ./tests/chickenshield/direct.ps1
   verify:
     needs: compile
     runs-on: windows-latest
@@ -55,7 +92,7 @@ jobs:
       - run: python -m pip install imageio-ffmpeg==0.6.0 mutagen==1.47.0
       - run: python tools/test-forge-windows.py build/MANTRA.exe
   launch:
-    needs: verify
+    needs: [verify, share-player]
     runs-on: windows-latest
     timeout-minutes: 6
     steps:
@@ -66,12 +103,17 @@ jobs:
           path: build
       - name: Package the verified Windows executable
         run: python tools/package-windows.py candidate
+      - uses: ilammy/msvc-dev-cmd@v1
       - name: Exercise Album Forge with the bundled helper
         shell: pwsh
         run: |
           python -m pip install imageio-ffmpeg==0.6.0 mutagen==1.47.0
           Expand-Archive -LiteralPath (Get-ChildItem candidate/*.zip).FullName -DestinationPath extracted
-          python tools/test-forge-windows.py extracted/MANTRA.exe
+          python tests/chickenshield/status_ui.py extracted/MANTRA.exe
+          if ($LASTEXITCODE) { throw 'Status menu restart test failed' }
+          cl.exe /nologo /DUNICODE /D_UNICODE tests/chickenshield/guard.c /Fe:guard.exe fwpuclnt.lib iphlpapi.lib ws2_32.lib
+          if ($LASTEXITCODE) { throw 'WFP fixture build failed' }
+          python tools/test-forge-windows.py extracted/MANTRA.exe guard.exe
       - name: Start the packaged player and close its main window
         shell: pwsh
         run: |
@@ -98,7 +140,7 @@ jobs:
 
   release:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    needs: launch
+    needs: [launch, shield-fixture]
     permissions:
       contents: write
     runs-on: ubuntu-latest

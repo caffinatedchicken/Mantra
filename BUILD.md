@@ -1,5 +1,12 @@
 # Build and verification
 
+### ChickenShield development checks
+
+The Windows workflow builds the player, extracts the portable candidate and starts the extracted executable. The shield tests use disposable Windows runners with administrator rights. Only the runner installs the signed WireGuard MSI. The player has no WireGuard or driver installation step. Run the socket tests from a Visual Studio developer PowerShell in a disposable Windows environment with Python available. The entry point is `tests/chickenshield/direct.ps1`.
+
+The tests distinguish a denied socket, a timeout and an HTTPS request reaching the test server. A failing ordinary connection alone does not demonstrate a working block.
+
+
 0.46 builds the export helper from pinned FFmpeg, LAME and zlib source archives with tools/ffmpeg-windows.sh. Install gcc-mingw-w64-x86-64-posix, make and pkg-config on the Ubuntu builder. The Windows export checks run again from the extracted portable ZIP.
 
 0.45 uses the existing Zig toolchain. Album Forge uses FFmpeg for stream-copy tagging and optional encoding. MP3 encoding requires libmp3lame. The Windows export test uses imageio-ffmpeg, Mutagen, OpenSSL and disposable HTTPS fixtures for both server connections. The portable ZIP does not bundle FFmpeg.
@@ -154,3 +161,9 @@ c++ -std=c++17 -pthread -O2 tests/cache_progress.cpp -o /tmp/mantra-progress-tes
 ```
 
 Windows verification remains open for both disk and RAM caches on a throttled Navidrome connection.
+
+### ChickenShield SMB development build
+
+The Windows cross-build also uses Go 1.23.0 or later and the x86-64 MinGW GCC compiler for the in-process SMB module. Keep MantraShare.dll beside MANTRA.exe. The portable package includes the module dependencies and their license files in share-source.zip.
+
+The share-player CI job uses a disposable Windows runner. It extracts the portable package, maps a drive under a second account, and exercises the packaged player's directory reader and FLAC decoder. The test pauses an open decoder, stops WireGuard while another adapter remains up, then reopens both path forms after reconnection. It does not require an audio endpoint. Run Windows acceptance fixtures only on a disposable machine because they create a drive mapping and a test tunnel. The runner also starts a loopback-only SMBLibrary server with its own disposable NAS account. This test dependency is excluded from the player binaries.
