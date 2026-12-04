@@ -101,7 +101,7 @@ func ShieldOpen(path *C.WCHAR,guid *C.GUID,owner C.HWND,dir C.int,prompt C.int,h
             if attempt==0 && prompt!=0 && rejected(err){continue}
             return 1326
         }
-        a.share,err=a.session.WithContext(ctx).Mount(parts[1])
+        a.share,err=a.session.WithContext(ctx).Mount(root)
         if err!=nil{cancel();a.close();return 5}
         if rc:=C.share_finish_login(login,1);rc!=0{cancel();a.close();return C.ulong(rc)}
         a.share=a.share.WithContext(context.Background())

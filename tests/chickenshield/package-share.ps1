@@ -7,26 +7,39 @@ $account="$env:COMPUTERNAME\$user"
 $share="MnMusic$PID"
 $unc="\\192.0.2.79\$share"
 $dir=Join-Path $Root 'package-audio'
-$setup=Join-Path $Root 'provision-share.exe'
-& cl.exe /nologo "$PSScriptRoot/share-account.c" "/Fe:$setup" mpr.lib advapi32.lib
+$setup=Join-Path $env:RUNNER_TEMP "mantra-provision-$PID.dll"
+& cl.exe /nologo /LD "$PSScriptRoot/share-account.c" "/Fe:$setup" mpr.lib advapi32.lib
 if ($LASTEXITCODE) { throw 'Share account fixture build failed' }
 if (Test-Path Y:\) { throw 'Test drive Y is already assigned' }
-$pass='Mn!'+[guid]::NewGuid().ToString('N')
+Add-Type -TypeDefinition @"
+using System;
+using System.Runtime.InteropServices;
+public static class ShareFixture {
+    [DllImport(@"$setup", CharSet=CharSet.Unicode, ExactSpelling=true)]
+    public static extern uint ConfigureShare(string operation,string unc,string account,IntPtr password);
+}
+"@
+$secret=ConvertTo-SecureString ('Mn!'+[guid]::NewGuid().ToString('N')) -AsPlainText -Force
 $madeUser=$false
 $madeShare=$false
 function Provision([string]$operation) {
-    $info=[Diagnostics.ProcessStartInfo]::new($setup,"$operation $unc $account")
-    $info.UseShellExecute=$false
-    $info.RedirectStandardInput=$true
-    $process=[Diagnostics.Process]::Start($info)
-    $bytes=[Text.Encoding]::Unicode.GetBytes($pass)
+    $ptr=[Runtime.InteropServices.Marshal]::SecureStringToGlobalAllocUnicode($secret)
     try {
-        $stream=$process.StandardInput.BaseStream
-        $stream.Write($bytes,0,$bytes.Length)
-        $stream.Close()
-        if (!$process.WaitForExit(30000)) { $process.Kill(); throw 'Share setup timed out' }
-        if ($process.ExitCode) { throw "Share $operation failed ($($process.ExitCode))" }
-    } finally { [Array]::Clear($bytes,0,$bytes.Length); $process.Dispose() }
+        $code=[ShareFixture]::ConfigureShare($operation,$unc,$account,$ptr)
+        if ($code) {
+            $events=Get-WinEvent -FilterHashtable @{LogName='Security';Id=4625;StartTime=(Get-Date).AddMinutes(-2)} -ErrorAction SilentlyContinue
+            foreach ($event in $events) {
+                $data=([xml]$event.ToXml()).Event.EventData.Data
+                if (($data | Where-Object Name -eq TargetUserName).'#text' -eq $user) {
+                    $status=($data | Where-Object Name -eq Status).'#text'
+                    $substatus=($data | Where-Object Name -eq SubStatus).'#text'
+                    Write-Output "Fixture logon status $status ($substatus)"
+                    break
+                }
+            }
+            throw "Share $operation failed (Win32 $code)"
+        }
+    } finally { [Runtime.InteropServices.Marshal]::ZeroFreeGlobalAllocUnicode($ptr) }
 }
 function Read-Track($folder,[int]$expected) {
     $proc=Start-Process $Player -ArgumentList @('--verify-share',$folder,'track.flac') -PassThru
@@ -36,7 +49,7 @@ function Read-Track($folder,[int]$expected) {
     } finally { $proc.Dispose() }
 }
 try {
-    New-LocalUser -Name $user -Password (ConvertTo-SecureString $pass -AsPlainText -Force) | Out-Null
+    New-LocalUser -Name $user -Password $secret | Out-Null
     $madeUser=$true
     New-Item -ItemType Directory $dir | Out-Null
     Copy-Item tests/mix-silence.flac (Join-Path $dir 'track.flac')
@@ -52,7 +65,7 @@ try {
     if (!(Test-Path 'Y:\track.flac')) { throw 'Windows mapping negative control is unavailable' }
     Read-Track 'Y:\' 1
     Provision 'save'
-    $pass=$null
+    $secret.Dispose()
     Read-Track 'Y:\' 0
     Read-Track $unc 0
     $si=[Diagnostics.ProcessStartInfo]::new($Player,'--verify-share Y:\ track.flac hold')
@@ -75,7 +88,7 @@ try {
     foreach ($restart in 1,2) { Read-Track 'Y:\' 0; Read-Track $unc 0 }
     Write-Output 'Packaged MANTRA browsed and decoded mapped and UNC FLAC with the alternate account, stopped on tunnel loss and reopened after reconnect and application restart.'
 } finally {
-    & $setup cleanup $unc 'Y:'
+    $null=[ShareFixture]::ConfigureShare('cleanup',$unc,$account,[IntPtr]::Zero)
     if ($madeShare) { Remove-SmbShare -Name $share -Force }
     if ($madeUser) { Remove-LocalUser -Name $user }
 }
