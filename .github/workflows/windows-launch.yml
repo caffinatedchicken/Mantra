@@ -25,6 +25,13 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: ilammy/msvc-dev-cmd@v1
+      - name: Check native credential dialog on the test desktop
+        shell: powershell
+        run: |
+          cl.exe /nologo tests/chickenshield/prompt-probe.c /Fe:prompt-probe.exe credui.lib mpr.lib advapi32.lib bcrypt.lib ws2_32.lib dnsapi.lib iphlpapi.lib
+          if ($LASTEXITCODE) { throw 'Credential dialog fixture build failed' }
+          '' | python tests/chickenshield/prompt-ui.py ./prompt-probe.exe --cancel-only
+          if ($LASTEXITCODE) { throw 'Credential dialog cancel check failed' }
       - name: Test persistent IPv4 and IPv6 socket filters
         shell: powershell
         run: tests/chickenshield/direct.ps1

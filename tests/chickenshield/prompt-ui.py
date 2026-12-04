@@ -32,19 +32,21 @@ def collect(parent=None):
         enum(cb, 0)
     return rows
 
-def controls(pid):
+def controls(pid, diagnostic=False):
     for win in collect():
         owner = w.DWORD()
         thread_id(win, c.byref(owner))
         if owner.value != pid or not visible(win):
             continue
         found = {}
+        summary = []
         for child in collect(win):
             if not visible(child):
                 continue
             cls = c.create_unicode_buffer(128)
             class_name(child, cls, len(cls))
             bits = style(child, -16)
+            summary.append((cls.value, control_id(child), hex(bits & 0xffff)))
             if cls.value.lower() == "edit" and bits & 0x20:
                 found["password"] = child
             if cls.value.lower() == "button":
@@ -52,6 +54,8 @@ def controls(pid):
                     found["save"] = child
                 if control_id(child) in (1, 2):
                     found[control_id(child)] = child
+        if diagnostic:
+            print("Visible test-window controls (class, id, style):", summary)
         if all(key in found for key in ("password", "save", 1, 2)):
             return found
     return None
@@ -62,7 +66,8 @@ def main():
     command = [sys.argv[1], "--verify-share", "Y:\\", "track.flac"]
     password = c.create_unicode_buffer(sys.stdin.buffer.readline().decode("utf-8-sig").rstrip("\r\n"))
     try:
-        for save in (False, True):
+        probe = len(sys.argv)>2 and sys.argv[2]=="--cancel-only"
+        for save in ((False,) if probe else (False, True)):
             with subprocess.Popen(command + ["prompt"], stdin=subprocess.DEVNULL) as player:
                 try:
                     deadline = time.monotonic() + 15
@@ -72,6 +77,7 @@ def main():
                             break
                         time.sleep(.1)
                     else:
+                        controls(player.pid, diagnostic=True)
                         raise RuntimeError("Could not locate the packaged player's credential dialog")
                     if save:
                         if not send(found["password"], 0x000C, 0, c.addressof(password)):
@@ -87,6 +93,8 @@ def main():
                 finally:
                     if player.poll() is None:
                         player.kill()
+            if probe:
+                return
             fresh = subprocess.run(command, stdin=subprocess.DEVNULL, timeout=20)
             if fresh.returncode != expected:
                 raise RuntimeError("Unexpected saved login state after process restart")
