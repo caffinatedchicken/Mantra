@@ -4,6 +4,7 @@
 #include <winnetwk.h>
 #include <wincred.h>
 #include <strsafe.h>
+#include <bcrypt.h>
 
 typedef struct {
     WCHAR unc[32768], root[32768], server[256];
@@ -12,6 +13,39 @@ typedef struct {
     WCHAR password[CREDUI_MAX_PASSWORD_LENGTH+1];
     BOOL save;
 } ShareLogin;
+
+/* Keep the application-owned plaintext on dedicated pages. Exclude them
+   from normal Windows Error Reporting before requesting any credential. */
+typedef HRESULT (WINAPI *ShareExclude)(const void *,DWORD);
+typedef HRESULT (WINAPI *ShareUnexclude)(const void *);
+static ShareLogin *share_login_alloc(void){
+    HMODULE kernel=GetModuleHandleW(L"kernel32.dll");
+    ShareExclude exclude=(ShareExclude)GetProcAddress(kernel,"WerRegisterExcludedMemoryBlock");
+    ShareUnexclude undo=(ShareUnexclude)GetProcAddress(kernel,"WerUnregisterExcludedMemoryBlock");
+    if(!exclude || !undo)return NULL;
+    ShareLogin *s=VirtualAlloc(NULL,sizeof(*s),MEM_RESERVE|MEM_COMMIT,PAGE_READWRITE);
+    if(!s)return NULL;
+    if(FAILED(exclude(s,sizeof(*s)))){
+        VirtualFree(s,0,MEM_RELEASE);return NULL;
+    }
+    return s;
+}
+static void share_login_free(ShareLogin *s){
+    SecureZeroMemory(s,sizeof(*s));
+    ShareUnexclude undo=(ShareUnexclude)GetProcAddress(GetModuleHandleW(L"kernel32.dll"),
+                                                     "WerUnregisterExcludedMemoryBlock");
+    undo(s);
+    VirtualFree(s,0,MEM_RELEASE);
+}
+static BOOL share_nt_hash(ShareLogin *s,BYTE out[16]){
+    BCRYPT_ALG_HANDLE alg=NULL;
+    if(BCryptOpenAlgorithmProvider(&alg,BCRYPT_MD4_ALGORITHM,NULL,0)<0)return FALSE;
+    NTSTATUS rc=BCryptHash(alg,NULL,0,(BYTE*)s->password,
+                          (ULONG)(wcslen(s->password)*sizeof(WCHAR)),out,16);
+    BCryptCloseAlgorithmProvider(alg,0);
+    if(!s->save)SecureZeroMemory(s->password,sizeof(s->password));
+    return rc>=0;
+}
 
 static DWORD share_resolve(ShareLogin *s, const WCHAR *input) {
     if (!input || !*input) return ERROR_BAD_PATHNAME;

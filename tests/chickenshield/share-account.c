@@ -19,12 +19,13 @@ int wmain(int argc,wchar_t **argv){
     password[wcscspn(password,L"\r\n")]=0;
     NETRESOURCEW resource={0};resource.dwType=RESOURCETYPE_DISK;
     resource.lpRemoteName=argv[2];resource.lpLocalName=L"Y:";
-    DWORD rc=WNetAddConnection2W(&resource,password,argv[3],0);
+    BOOL map=!wcscmp(argv[1],L"map");
+    DWORD rc=map?WNetAddConnection2W(&resource,password,argv[3],0):0;
     if(!rc){
         DWORD count=512;rc=WNetGetUserW(L"Y:",user,&count);
         if(!rc && _wcsicmp(argv[3],user))rc=ERROR_INVALID_ACCOUNT_NAME;
     }
-    if(!rc){
+    if(!rc && !map){
         CREDENTIALW c={0};c.Type=CRED_TYPE_GENERIC;c.Persist=CRED_PERSIST_LOCAL_MACHINE;
         c.TargetName=target;c.UserName=user;c.CredentialBlob=(BYTE*)password;
         c.CredentialBlobSize=(DWORD)(wcslen(password)*sizeof(WCHAR));

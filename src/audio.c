@@ -82,7 +82,11 @@ static int share_alive(void *stream){return ShieldAlive((uintptr_t)stream);}
 static void share_close(void *stream){ShieldClose((uintptr_t)stream);}
 static MusicDecoder *open_share_track(const wchar_t *path,HWND owner,int prompt){
     uintptr_t id=0;
-    if(open_share(path,owner,0,prompt,&id))return NULL;
+    DWORD error=open_share(path,owner,0,prompt,&id);
+    if(error){
+        if(!prompt)fwprintf(stderr,L"Protected open returned %lu\n",error);
+        return NULL;
+    }
     void *stream=(void*)id;
     MusicDecoder *d=mp3_path(path)?open_mp3(share_read,share_mp3_seek,stream):
         wrap_flac(drflac_open(share_read,share_seek,share_tell,stream,NULL));
@@ -90,12 +94,23 @@ static MusicDecoder *open_share_track(const wchar_t *path,HWND owner,int prompt)
     d->source_alive=share_alive;d->source=stream;d->close_source=share_close;
     return d;
 }
+static MusicDecoder *open_local_track(const wchar_t *path,HWND owner,int prompt){
+    if(protected_share(path))return open_share_track(path,owner,prompt);
+    if(!mp3_path(path))return wrap_flac(drflac_open_file_w(path,NULL));
+    MusicDecoder *d=calloc(1,sizeof(*d));
+    if(!d)return NULL;
+    d->mp3=calloc(1,sizeof(*d->mp3));
+    if(!d->mp3 || !drmp3_init_file_w(d->mp3,path,NULL)){free(d->mp3);free(d);return NULL;}
+    describe_mp3(d);return d;
+}
+
 /* Package test uses the same decoder and file callbacks as playback. */
 int verify_share_pcm(const wchar_t *path,BOOL hold){
-    MusicDecoder *d=open_share_track(path,NULL,0);
+    if(!protected_share(path))return 1;
+    MusicDecoder *d=open_local_track(path,NULL,0);
     if(!d)return 1;
     int32_t frame[8];
-    int ok=d->flac && d->channels<=8 && music_read(d,1,frame,0)==1;
+    int ok=d->source && d->flac && d->channels<=8 && music_read(d,1,frame,0)==1;
     if(ok && hold){
         DWORD n;char token;
         if(!WriteFile(GetStdHandle(STD_OUTPUT_HANDLE),"R",1,&n,NULL) || n!=1 ||
@@ -106,22 +121,12 @@ int verify_share_pcm(const wchar_t *path,BOOL hold){
     return ok?0:1;
 }
 
-static MusicDecoder *open_local_track(const wchar_t *path,HWND owner){
-    if(protected_share(path))return open_share_track(path,owner,1);
-    if(!mp3_path(path))return wrap_flac(drflac_open_file_w(path,NULL));
-    MusicDecoder *d=calloc(1,sizeof(*d));
-    if(!d)return NULL;
-    d->mp3=calloc(1,sizeof(*d->mp3));
-    if(!d->mp3 || !drmp3_init_file_w(d->mp3,path,NULL)){free(d->mp3);free(d);return NULL;}
-    describe_mp3(d);return d;
-}
-
 static MusicDecoder *open_following(void *context,unsigned index) {
     Playback *p=context;
     index+=p->base_index+1;
     if(index>=p->following_count || WaitForSingleObject(p->stop,0)==WAIT_OBJECT_0)return NULL;
     if(!wcsncmp(p->following[index],L"nav://",6))return NULL;
-    return open_local_track(p->following[index],p->window);
+    return open_local_track(p->following[index],p->window,1);
 }
 
 static void progress(Playback *p,unsigned track,unsigned rate,ULONGLONG frame,ULONGLONG total) {
@@ -154,7 +159,7 @@ DWORD WINAPI play_audio(void *argument) {
         stage=L"Open original server audio (check HTTPS login)";
         remote=nav_stream(p->file,p->stop);
         if(remote)f=mp3_path(p->file)?open_mp3(nav_read,mp3_seek_bytes,remote):wrap_flac(drflac_open(nav_read,stream_seek,stream_tell,remote,NULL));
-    }else f=open_local_track(p->file,p->window);
+    }else f=open_local_track(p->file,p->window,1);
     if (!f) { hr=E_FAIL; goto done; }
     if(f->mp3)swprintf(source,128,L"MP3 (lossy) / %u Hz / %u ch / decoded to 16-bit PCM",f->sampleRate,f->channels);
     else swprintf(source,128,L"FLAC %u-bit / %u Hz / %u ch",f->bitsPerSample,f->sampleRate,f->channels);

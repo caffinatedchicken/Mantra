@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package main
 /*
-#cgo windows LDFLAGS: -lmpr -lcredui -ladvapi32 -liphlpapi -ldnsapi -lws2_32
+#cgo windows CFLAGS: -D_WIN32_WINNT=0x0A00 -DUNICODE -D_UNICODE
+#cgo windows LDFLAGS: -lbcrypt -lmpr -lcredui -ladvapi32 -liphlpapi -ldnsapi -lws2_32
 #include <winsock2.h>
 #include "auth_windows.h"
 #include <stdlib.h>
@@ -21,7 +22,6 @@ import (
     "time"
     "unsafe"
 
-    "golang.org/x/crypto/md4"
     "golang.org/x/sys/windows"
     "github.com/hirochachacha/go-smb2"
     "mantra/sharesmb/bound"
@@ -46,7 +46,7 @@ func(a *access)close(){
 }
 func(a *access)usable()bool{
     if int(C.selected_share_index(&a.adapter))!=a.index{a.conn.Close();return false}
-    return a.conn.SetDeadline(time.Now().Add(10*time.Second))==nil
+    return true
 }
 func rejected(err error)bool{
     var status *smb2.ResponseError
@@ -57,9 +57,9 @@ func ShieldOpen(path *C.WCHAR,guid *C.GUID,owner C.HWND,dir C.int,prompt C.int,h
     if path==nil || guid==nil || handle==nil{return 87}
     *handle=0
     if C.selected_share_index(guid)==0{return 1231}
-    login:=(*C.ShareLogin)(C.calloc(1,C.size_t(C.sizeof_ShareLogin)))
+    login:=C.share_login_alloc()
     if login==nil{return 8}
-    defer C.free(unsafe.Pointer(login))
+    defer C.share_login_free(login)
     defer C.share_finish_login(login,0)
     if rc:=C.share_resolve(login,path);rc!=0{return C.ulong(rc)}
     root:=wide(&login.root[0]);unc:=wide(&login.unc[0])
@@ -82,15 +82,16 @@ func ShieldOpen(path *C.WCHAR,guid *C.GUID,owner C.HWND,dir C.int,prompt C.int,h
         conn,err:=bound.Dial(ctx,index,ip,"445")
         if err!=nil{cancel();return 1231}
         a:=&access{conn:conn,index:index,adapter:*guid}
-        if !a.usable(){cancel();a.close();return 1231}
+        if !a.usable() || conn.SetDeadline(time.Now().Add(10*time.Second))!=nil{cancel();a.close();return 1231}
         user:=wide(&login.user[0])
         domain,name,qualified:=strings.Cut(user,"\\")
         if !qualified{domain,name="",user}
         // Hash UTF-16LE directly in the wipeable native buffer. Never create
         // an immutable Go string containing a password.
-        n:=int(C.wcslen(&login.password[0]))*2
-        h:=md4.New();h.Write(unsafe.Slice((*byte)(unsafe.Pointer(&login.password[0])),n))
-        hash:=h.Sum(nil);h.Reset()
+        hash:=make([]byte,16)
+        if C.share_nt_hash(login,(*C.BYTE)(unsafe.Pointer(&hash[0])))==0{
+            clear(hash);cancel();a.close();return 5
+        }
         init:=&smb2.NTLMInitiator{User:name,Domain:domain,Hash:hash,TargetSPN:"cifs/"+parts[0]}
         dial:=smb2.Dialer{Negotiator:smb2.Negotiator{RequireMessageSigning:true},Initiator:init}
         a.session,err=dial.DialContext(ctx,conn)
@@ -111,6 +112,7 @@ func ShieldOpen(path *C.WCHAR,guid *C.GUID,owner C.HWND,dir C.int,prompt C.int,h
         }else{a.file,err=a.share.Open(relative)}
         cancel()
         if err!=nil{a.close();return 5}
+        if conn.SetDeadline(time.Time{})!=nil{a.close();return 1231}
         *handle=C.uintptr_t(cgo.NewHandle(a));return 0
     }
     return 1326
@@ -124,12 +126,16 @@ func ShieldAlive(id C.uintptr_t) C.int {
 func ShieldRead(id C.uintptr_t,p unsafe.Pointer,n C.int) C.int{
     a:=cgo.Handle(id).Value().(*access)
     if n<0 || !a.usable(){return -1}
+    if a.conn.SetDeadline(time.Now().Add(10*time.Second))!=nil{return -1}
+    defer a.conn.SetDeadline(time.Time{})
     got,err:=a.file.Read(unsafe.Slice((*byte)(p),int(n)))
     if got==0 && err!=nil && err!=io.EOF{return -1};return C.int(got)
 }
 //export ShieldSeek
 func ShieldSeek(id C.uintptr_t,off C.longlong,origin C.int) C.longlong{
     a:=cgo.Handle(id).Value().(*access);if !a.usable(){return -1}
+    if a.conn.SetDeadline(time.Now().Add(10*time.Second))!=nil{return -1}
+    defer a.conn.SetDeadline(time.Time{})
     pos,err:=a.file.Seek(int64(off),int(origin));if err!=nil{return -1};return C.longlong(pos)
 }
 //export ShieldNext

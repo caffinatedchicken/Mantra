@@ -1031,7 +1031,9 @@ int WINAPI wWinMain(HINSTANCE instance,HINSTANCE previous,LPWSTR cmd,int show){
         int result=1;
         if(argv && (argc==4 || (argc==5 && !wcscmp(argv[4],L"hold")))){
             uintptr_t list=0;
-            if(!open_share(argv[2],NULL,1,0,&list)){
+            DWORD error=open_share(argv[2],NULL,1,0,&list);
+            if(error)fwprintf(stderr,L"Protected enumeration returned %lu\n",error);
+            if(!error){
                 wchar_t name[MAX_PATH];int directory;
                 while(ShieldNext(list,name,MAX_PATH,&directory)>0){
                     if(!directory && !_wcsicmp(name,argv[3])){

@@ -26,6 +26,7 @@ static BOOL protected_share(const WCHAR *path){
 
 static DWORD open_share(const WCHAR *path,HWND owner,int directory,int prompt,uintptr_t *out){
     GUID adapter;
+    if(!protected_share(path))return ERROR_BAD_NET_NAME;
     DWORD error=share_adapter(&adapter);
     return error?error:ShieldOpen(path,&adapter,owner,directory,prompt,out);
 }

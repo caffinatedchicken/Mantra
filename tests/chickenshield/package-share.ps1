@@ -30,10 +30,17 @@ try {
     if ($LASTEXITCODE) { throw 'Fixture ACL setup failed' }
     New-SmbShare -Name $share -Path $dir -ReadAccess $account | Out-Null
     $madeShare=$true
-    $pass | & $setup provision $unc $account
+    $pass | & $setup map $unc $account
     if ($LASTEXITCODE) { throw 'Alternate user drive setup failed' }
     $key=[Microsoft.Win32.Registry]::CurrentUser.CreateSubKey('Software\MANTRA\ChickenShield')
     try { $key.SetValue('Adapter',([guid]$Adapter.InterfaceGuid).ToByteArray(),[Microsoft.Win32.RegistryValueKind]::Binary) } finally { $key.Close() }
+    # Windows already has a working authenticated mapping. The player
+    # must still refuse it until a share-scoped credential is available.
+    if (!(Test-Path 'Y:\track.flac')) { throw 'Windows mapping negative control is unavailable' }
+    Read-Track 'Y:\' 1
+    $pass | & $setup save $unc $account
+    if ($LASTEXITCODE) { throw 'Could not save isolated fixture credential' }
+    $pass=$null
     Read-Track 'Y:\' 0
     Read-Track $unc 0
     $si=[Diagnostics.ProcessStartInfo]::new($Player,'--verify-share Y:\ track.flac hold')
