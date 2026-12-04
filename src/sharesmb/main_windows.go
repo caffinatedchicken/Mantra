@@ -2,7 +2,7 @@
 package main
 /*
 #cgo windows CFLAGS: -D_WIN32_WINNT=0x0A00 -DUNICODE -D_UNICODE
-#cgo windows LDFLAGS: -lbcrypt -lmpr -lcredui -ladvapi32 -liphlpapi -ldnsapi -lws2_32
+#cgo windows LDFLAGS: -luser32 -lbcrypt -lmpr -lcredui -ladvapi32 -liphlpapi -ldnsapi -lws2_32
 #include <winsock2.h>
 #include "auth_windows.h"
 #include <stdlib.h>

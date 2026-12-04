@@ -102,12 +102,18 @@ static DWORD share_get_login(ShareLogin *s, HWND owner, BOOL prompt, BOOL reject
     StringCchCopyW(s->user,ARRAYSIZE(s->user),s->expected);
     CREDUI_INFOW ui={sizeof(ui),owner,s->root,L"MANTRA network share",NULL};
     DWORD flags=CREDUI_FLAGS_GENERIC_CREDENTIALS|CREDUI_FLAGS_DO_NOT_PERSIST|
-                CREDUI_FLAGS_SHOW_SAVE_CHECK_BOX|CREDUI_FLAGS_ALWAYS_SHOW_UI;
+                CREDUI_FLAGS_ALWAYS_SHOW_UI;
     if(*s->expected)flags|=CREDUI_FLAGS_KEEP_USERNAME;
     s->save=FALSE;
     DWORD rc=CredUIPromptForCredentialsW(&ui,s->target,NULL,rejected?ERROR_LOGON_FAILURE:0,
               s->user,ARRAYSIZE(s->user),s->password,ARRAYSIZE(s->password),&s->save,flags);
     if(!rc && *s->expected && _wcsicmp(s->expected,s->user))rc=ERROR_INVALID_ACCOUNT_NAME;
+    if(!rc){
+        int choice=MessageBoxW(owner,
+            L"Remember this share login in Windows Credential Manager after it succeeds?",
+            s->root,MB_YESNO|MB_DEFBUTTON2|MB_ICONQUESTION);
+        s->save=(choice==IDYES);
+    }
     return rc;
 }
 static DWORD share_finish_login(ShareLogin *s,BOOL authenticated) {

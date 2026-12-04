@@ -32,7 +32,7 @@ def collect(parent=None):
         enum(cb, 0)
     return rows
 
-def controls(pid, diagnostic=False):
+def controls(pid, required, diagnostic=False):
     for win in collect():
         owner = w.DWORD()
         thread_id(win, c.byref(owner))
@@ -50,15 +50,23 @@ def controls(pid, diagnostic=False):
             if cls.value.lower() == "edit" and bits & 0x20:
                 found["password"] = child
             if cls.value.lower() == "button":
-                if bits & 15 in (2, 3):
-                    found["save"] = child
-                if control_id(child) in (1, 2):
+                if control_id(child) in (1, 2, 6, 7):
                     found[control_id(child)] = child
         if diagnostic:
             print("Visible test-window controls (class, id, style):", summary)
-        if all(key in found for key in ("password", "save", 1, 2)):
+        if all(key in found for key in required):
             return found
     return None
+
+def wait_controls(player, required):
+    deadline = time.monotonic() + 15
+    while player.poll() is None and time.monotonic() < deadline:
+        found = controls(player.pid, required)
+        if found:
+            return found
+        time.sleep(.1)
+    controls(player.pid, required, diagnostic=True)
+    raise RuntimeError(f"Dialog with controls {required} unavailable (exit {player.poll()})")
 
 def main():
     if os.environ.get("GITHUB_ACTIONS") != "true":
@@ -70,23 +78,15 @@ def main():
         for save in ((False,) if probe else (False, True)):
             with subprocess.Popen(command + ["prompt"], stdin=subprocess.DEVNULL) as player:
                 try:
-                    deadline = time.monotonic() + 15
-                    while player.poll() is None and time.monotonic() < deadline:
-                        found = controls(player.pid)
-                        if found:
-                            break
-                        time.sleep(.1)
-                    else:
-                        controls(player.pid, diagnostic=True)
-                        raise RuntimeError("Could not locate the packaged player's credential dialog")
+                    found = wait_controls(player, ("password", 1, 2))
                     if save:
                         if not send(found["password"], 0x000C, 0, c.addressof(password)):
                             raise RuntimeError("Fixture password field rejected input")
-                        if send(found["save"], 0x00F0, 0, 0) != 1:
-                            send(found["save"], 0x00F5, 0, 0)
-                        if send(found["save"], 0x00F0, 0, 0) != 1:
-                            raise RuntimeError("Could not select Save")
-                    post(found[1 if save else 2], 0x00F5, 0, 0)
+                        post(found[1], 0x00F5, 0, 0)
+                        remember = wait_controls(player, (6, 7))  # IDYES and IDNO
+                        post(remember[6], 0x00F5, 0, 0)
+                    else:
+                        post(found[2], 0x00F5, 0, 0)
                     expected = 0 if save else 1
                     if player.wait(timeout=20) != expected:
                         raise RuntimeError("Unexpected decoder result after credential prompt")

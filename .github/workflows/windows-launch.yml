@@ -28,7 +28,7 @@ jobs:
       - name: Check native credential dialog on the test desktop
         shell: powershell
         run: |
-          cl.exe /nologo tests/chickenshield/prompt-probe.c /Fe:prompt-probe.exe credui.lib mpr.lib advapi32.lib bcrypt.lib ws2_32.lib dnsapi.lib iphlpapi.lib
+          cl.exe /nologo tests/chickenshield/prompt-probe.c /Fe:prompt-probe.exe user32.lib credui.lib mpr.lib advapi32.lib bcrypt.lib ws2_32.lib dnsapi.lib iphlpapi.lib
           if ($LASTEXITCODE) { throw 'Credential dialog fixture build failed' }
           '' | python tests/chickenshield/prompt-ui.py ./prompt-probe.exe --cancel-only
           if ($LASTEXITCODE) { throw 'Credential dialog cancel check failed' }
