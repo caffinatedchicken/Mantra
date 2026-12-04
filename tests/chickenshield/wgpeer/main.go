@@ -60,6 +60,15 @@ func main() {
     dns,err:=network.ListenTCP(&net.TCPAddr{IP:net.IP(addresses[0].AsSlice()),Port:53})
     if err!=nil{log.Fatal(err)}
     go func(){for{c,err:=dns.Accept();if err!=nil{return};go serveDNS(c)}}()
+    if certFile:=os.Getenv("MANTRA_FIXTURE_CERT");certFile!=""{
+        var endpoints []net.Listener
+        for _,addr:=range addresses {
+            l,err:=network.ListenTCP(&net.TCPAddr{IP:net.IP(addr.AsSlice()),Port:8443})
+            if err!=nil{log.Fatal(err)}
+            endpoints=append(endpoints,l)
+        }
+        if err:=serveHTTPS(endpoints,certFile);err!=nil{log.Fatal(err)}
+    }
     fmt.Println("ready")
     input.Scan() // Fixture parent owns this process and signals shutdown by closing stdin.
 }

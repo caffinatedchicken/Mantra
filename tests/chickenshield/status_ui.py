@@ -41,12 +41,14 @@ def labels(menu):
         result.append(buf.value)
     return result
 
-def verify_blocked_web(window, pid):
-    # Exercise the same WM_COMMAND handlers as the two player menu entries.
+def commands():
     import re
     source = Path("src/main.c").read_text(encoding="utf-8")
     fields = re.search(r"enum \{ ID_OPEN_FLAC=100, (.*?) \};", source).group(1).split(",")
-    ids = {field.strip(): 101 + i for i, field in enumerate(fields)}
+    return {field.strip(): 101 + i for i, field in enumerate(fields)}
+
+def verify_blocked_web(window, pid):
+    ids = commands()
     modules = c.WinDLL("psapi")
     kernel = c.WinDLL("kernel32", use_last_error=True)
     kernel.OpenProcess.argtypes = [w.DWORD, w.BOOL, w.DWORD]
@@ -79,6 +81,39 @@ def verify_blocked_web(window, pid):
 def main():
     key = r"Software\MANTRA\ChickenShield"
     version = Path("releases/portable-version").read_text().strip()
+    # Open a real MANTRA WebView first. Attempting to enable the adapter
+    # must close it, explain the restart, and leave the preference unapplied.
+    app = subprocess.Popen([str(Path(sys.argv[1]).resolve())])
+    try:
+        window = until(lambda: find(None, "MANTRA   /   Local listening preview " + version))
+        post(window, 273, commands()["VISUALIZER"], 0)
+        until(lambda: find("MantraMilkdrop", None))
+        button = until(lambda: child(window, None, "BUTTON", "Status"))
+        post(window, 273, control_id(button), 0)
+        popup = until(lambda: find("#32768", None))
+        menu = until(lambda: send(popup, 0x1e1, 0, 0))
+        choices = submenu(submenu(menu, 0), 1)
+        cmd = command(choices, next(i for i, label in enumerate(labels(choices)) if label.endswith("(up)")))
+        post(window, 0x1f, 0, 0)
+        until(lambda: not find("#32768", None))
+        post(window, 273, cmd, 0)
+        dialog = until(lambda: find("#32770", "ChickenShield"))
+        assert not find("MantraMilkdrop", None)
+        try:
+            with winreg.OpenKey(winreg.HKEY_CURRENT_USER, key) as handle:
+                winreg.QueryValueEx(handle, "Adapter")
+        except FileNotFoundError:
+            pass
+        else:
+            raise AssertionError("Adapter applied during an unverified web session")
+        post(dialog, 273, 1, 0)
+        until(lambda: not find("#32770", "ChickenShield"))
+        post(window, 16, 0, 0)
+        assert app.wait(10) == 0
+    finally:
+        if app.poll() is None:
+            app.kill()
+            app.wait()
     for attempt in range(2):
         app = subprocess.Popen([str(Path(sys.argv[1]).resolve())])
         try:

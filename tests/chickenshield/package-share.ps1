@@ -39,6 +39,14 @@ function Read-Track($folder,[int]$expected) {
         if ($proc.ExitCode -ne $expected) { throw "Packaged read of $folder returned $($proc.ExitCode), expected $expected" }
     } finally { $proc.Dispose() }
 }
+function Check-Https([string]$name,[int]$expected) {
+    $p=Start-Process $Player -ArgumentList @('--verify-https',$name) -PassThru
+    try {
+        if (!$p.WaitForExit(30000)) { $p.Kill(); throw 'Protected HTTPS timed out' }
+        if ($p.ExitCode -ne $expected) { throw "Unexpected HTTPS result for $name ($($p.ExitCode))" }
+    } finally { $p.Dispose() }
+}
+$cert=$null
 try {
     New-Item -ItemType Directory $dir | Out-Null
     Copy-Item tests/mix-silence.flac (Join-Path $dir 'track.flac')
@@ -65,6 +73,11 @@ try {
     if ($LASTEXITCODE) { throw 'Packaged share credential dialog check failed' }
     Provision 'save' $named
     Set-DnsClientServerAddress -InterfaceIndex $Adapter.ifIndex -ServerAddresses '192.0.2.78'
+    Check-Https 'mantra-nas.invalid' 1
+    $cert=Import-Certificate -FilePath (Join-Path $Root 'test-tls.cer') -CertStoreLocation 'Cert:\CurrentUser\Root'
+    Check-Https 'mantra-nas.invalid' 0
+    Check-Https 'fd37:97c3::78' 0
+    Check-Https '192.0.2.79' 1
     Read-Track $named 0
     $secret.Dispose()
     Read-Track 'Y:\' 0
@@ -85,12 +98,17 @@ try {
     } finally { if (!$proc.HasExited) { $proc.Kill() }; $proc.Dispose() }
     Read-Track $unc 1
     Read-Track $named 1
+    Check-Https 'mantra-nas.invalid' 1
+    Check-Https 'fd37:97c3::78' 1
     Start-Service -Name $Service
     $restored=Adapter
     Set-DnsClientServerAddress -InterfaceIndex $restored.ifIndex -ServerAddresses '192.0.2.78'
+    Check-Https 'mantra-nas.invalid' 0
+    Check-Https 'fd37:97c3::78' 0
     foreach ($restart in 1,2) { Read-Track 'Y:\' 0; Read-Track $unc 0; Read-Track $named 0 }
     Write-Output 'Packaged MANTRA browsed and decoded mapped and UNC FLAC with the alternate account, stopped on tunnel loss and reopened after reconnect and application restart.'
 } finally {
+    if ($cert) { Remove-Item ("Cert:\CurrentUser\Root\"+$cert.Thumbprint) }
     $null=[ShareFixture]::ConfigureShare('cleanup',$named,$account,[IntPtr]::Zero)
     $null=[ShareFixture]::ConfigureShare('cleanup',$unc,$account,[IntPtr]::Zero)
     if ($nas) {

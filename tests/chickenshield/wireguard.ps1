@@ -23,6 +23,7 @@ try {
 } finally { Pop-Location }
 $peerStart=[Diagnostics.ProcessStartInfo]::new($peerExe)
 $peerStart.UseShellExecute=$false
+$peerStart.EnvironmentVariables['MANTRA_FIXTURE_CERT']=(Join-Path $Root 'test-tls.cer')
 $peerStart.RedirectStandardInput=$true
 $peerStart.RedirectStandardOutput=$true
 $peer=$null

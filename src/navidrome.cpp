@@ -146,6 +146,21 @@ static bool parse(Query &q,const std::vector<BYTE> &bytes){
     stream->Release();return hr==S_FALSE && root && list;
 }
 #include "https_request.h"
+// Packaged integration check through the same GET/POST and response reader
+// used by discovery and streaming. It accepts no credentials or arbitrary URL.
+extern "C" int verify_tunnel_https(const wchar_t *host){
+    for(bool post:{false,true}){
+        Request r;std::string form="fixture=1";
+        if(!r.open(host,8443,L"/test",post?&form:nullptr) || !r.protected_handle || r.status!=200)return 1;
+        std::string data;char buf[32];DWORD got=0;
+        do{
+            if(!r.read(buf,sizeof(buf),&got) || data.size()+got>32)return 1;
+            data.append(buf,got);
+        }while(got);
+        if(data!=(post?"MANTRA:POST":"MANTRA:GET"))return 1;
+    }
+    return 0;
+}
 static bool open_request(Query &q,Request &r){
     URL_COMPONENTS u{};u.dwStructSize=sizeof(u);u.dwHostNameLength=u.dwUrlPathLength=u.dwExtraInfoLength=u.dwUserNameLength=u.dwPasswordLength=(DWORD)-1;
     if(!WinHttpCrackUrl(q.url.c_str(),0,0,&u) || u.nScheme!=INTERNET_SCHEME_HTTPS || !u.dwHostNameLength || u.dwExtraInfoLength || u.dwUserNameLength || u.dwPasswordLength){
