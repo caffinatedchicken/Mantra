@@ -44,7 +44,13 @@ func adapterServers(index int)([]netip.Addr,error){
 // before every DNS connection and every attempt to connect to the target.
 func DialHost(ctx context.Context,index int,current func()bool,host,port string)(net.Conn,error){
     if !current(){return nil,errResolution}
-    if ip,err:=netip.ParseAddr(strings.Trim(host,"[]"));err==nil{return Dial(ctx,index,ip,port)}
+    if ip,err:=netip.ParseAddr(strings.Trim(host,"[]"));err==nil{
+        ip=ip.Unmap()
+        if ip.IsLoopback() || ip.IsMulticast() || ip.IsUnspecified(){return nil,errResolution}
+        if zone:=ip.Zone();zone!="" && zone!=strconv.Itoa(index){return nil,errResolution}
+        if ip.Is6() && ip.IsLinkLocalUnicast(){ip=ip.WithZone(strconv.Itoa(index))}
+        return Dial(ctx,index,ip,port)
+    }
     servers,err:=adapterServers(index)
     if err!=nil{return nil,err}
     for _,server:=range servers{

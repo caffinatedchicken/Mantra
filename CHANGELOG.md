@@ -2,7 +2,9 @@
 
 ## Unreleased · ChickenShield development branch
 
-Added adapter-bound DNS for named shares, a protected HTTPS transport for music and discovery, and a startup guard for both embedded web windows. The application-wide status remains grey pending full verification.
+- Status now distinguishes an unconfigured adapter, an unavailable adapter and a selected adapter awaiting full verification. The public IP test reports only its own connection.
+
+Added adapter-bound DNS for named shares, a protected HTTPS transport for music and discovery, and a startup guard for both embedded web windows.
 
 Added a Status menu, adapter selection by stable Windows identity and an optional public IP diagnostic bound to that adapter. The application-wide kill switch remains under development.
 

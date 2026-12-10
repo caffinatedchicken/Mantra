@@ -55,7 +55,7 @@ static DWORD WINAPI run_probe(void *arg){
         observe_endpoint(&probe->adapter,AF_INET6,L"2620:119:35::35",53,v6,64);
         WSACleanup();
     }
-    swprintf(probe->result,320,L"Public IP reported by OpenDNS\nIPv4: %ls\nIPv6: %ls\n\nThis tests only the diagnostic sockets. ChickenShield is disabled.",v4,v6);
+    swprintf(probe->result,320,L"Public IP reported by OpenDNS\nIPv4: %ls\nIPv6: %ls\n\nThis result covers the test connection only. Full traffic protection is unverified.",v4,v6);
     PostMessageW(probe->owner,WM_SHIELD_RESULT,0,0);return 0;
 }
 static void start_probe(HWND owner){

@@ -27,7 +27,15 @@ static HBITMAP status_led(ModuleState state){
     }else if(image)DeleteObject(image);
     if(dc)DeleteDC(dc);ReleaseDC(NULL,screen);return status_leds[state];
 }
-static ModuleState shield_state(void){return STATUS_DISABLED;}
+static ModuleState shield_state(void){
+    GUID adapter;
+    LONG rc=share_adapter(&adapter);
+    if(rc==ERROR_FILE_NOT_FOUND || rc==ERROR_PATH_NOT_FOUND)return STATUS_DISABLED;
+    MIB_IF_ROW2 row={0};
+    if(rc!=ERROR_SUCCESS || ConvertInterfaceGuidToLuid(&adapter,&row.InterfaceLuid)!=NO_ERROR ||
+       GetIfEntry2(&row)!=NO_ERROR || row.OperStatus!=IfOperStatusUp)return STATUS_FAILED;
+    return STATUS_CHECKING;
+}
 static ModuleState server_state(void){
     switch(stream_light_state()){
         case LINK_OPENING:return STATUS_CHECKING;
@@ -48,7 +56,11 @@ static void menu_note(HMENU menu,const wchar_t *label){
     AppendMenuW(menu,MF_STRING|MF_GRAYED,0,label);
 }
 static void network_status(HMENU menu){
-    menu_note(menu,L"Disabled — the application-wide kill switch is not verified");
+    switch(shield_state()){
+        case STATUS_DISABLED:menu_note(menu,L"Disabled — no adapter selected");break;
+        case STATUS_FAILED:menu_note(menu,L"Adapter unavailable — protected connections blocked");break;
+        default:menu_note(menu,L"Adapter selected — full traffic protection unverified");break;
+    }
 
     switch(shield_source(thread ? playing_path : NULL)){
         case SHIELD_UNC:menu_note(menu,L"Playing from a network share — VPN route unverified");break;

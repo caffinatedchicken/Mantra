@@ -125,7 +125,7 @@ def main():
             menu = until(lambda: send(popup, 0x1e1, 0, 0))
             assert labels(menu) == ["ChickenShield / Network","Music servers","Metadata APIs","Audio engine"]
             net = submenu(menu, 0)
-            assert "Disabled" in labels(net)[0]
+            assert ("unverified" if attempt else "Disabled") in labels(net)[0], labels(net)
             adapters = submenu(net, 1)
             rows = labels(adapters)
             pos = next(i for i, label in enumerate(rows) if label.endswith("(up)"))
