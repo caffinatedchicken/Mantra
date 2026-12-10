@@ -74,7 +74,7 @@ try {
     Provision 'save' $named
     Set-DnsClientServerAddress -InterfaceIndex $Adapter.ifIndex -ServerAddresses '192.0.2.78'
     Check-Https 'mantra-nas.invalid' 1
-    $cert=Import-Certificate -FilePath (Join-Path $Root 'test-tls.cer') -CertStoreLocation 'Cert:\CurrentUser\Root'
+    $cert=Import-Certificate -FilePath (Join-Path $Root 'test-tls.cer') -CertStoreLocation 'Cert:\LocalMachine\Root'
     Check-Https 'mantra-nas.invalid' 0
     Check-Https 'fd37:97c3::78' 0
     Check-Https '192.0.2.79' 1
@@ -108,7 +108,7 @@ try {
     foreach ($restart in 1,2) { Read-Track 'Y:\' 0; Read-Track $unc 0; Read-Track $named 0 }
     Write-Output 'Packaged MANTRA browsed and decoded mapped and UNC FLAC with the alternate account, stopped on tunnel loss and reopened after reconnect and application restart.'
 } finally {
-    if ($cert) { Remove-Item ("Cert:\CurrentUser\Root\"+$cert.Thumbprint) }
+    if ($cert) { Remove-Item ("Cert:\LocalMachine\Root\"+$cert.Thumbprint) }
     $null=[ShareFixture]::ConfigureShare('cleanup',$named,$account,[IntPtr]::Zero)
     $null=[ShareFixture]::ConfigureShare('cleanup',$unc,$account,[IntPtr]::Zero)
     if ($nas) {

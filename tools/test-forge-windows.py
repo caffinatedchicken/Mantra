@@ -171,6 +171,27 @@ def main(binary, guard=None):
             click(h,2);wait(lambda:not ui.FindWindowW('#32770','MANTRA · Album Forge'))
         assert before==[hashlib.sha256(p.read_bytes()).digest() for p in (src,src2)]
         ui.PostMessageW(mainwin,16,0,0);assert app.wait(10)==0
+        # The local encoder must work offline even with an unavailable adapter.
+        import uuid
+        with winreg.CreateKey(winreg.HKEY_CURRENT_USER,r'Software\MANTRA\ChickenShield') as k:
+            winreg.SetValueEx(k,'Adapter',0,winreg.REG_BINARY,uuid.uuid4().bytes_le)
+        try:
+            with winreg.CreateKey(winreg.HKEY_CURRENT_USER,r'Software\MANTRA\Phase1') as k:
+                winreg.SetValueEx(k,'Playlist',0,winreg.REG_MULTI_SZ,[str(src)])
+            app=subprocess.Popen([exe],cwd=exe.parent)
+            mainwin=wait(lambda:ui.FindWindowW(None,'MANTRA   /   Local listening preview '+Path('releases/portable-version').read_text().strip()))
+            click(mainwin,101+[v.strip() for v in code].index('EXPORT_PLAYLIST'))
+            h=wait(lambda:ui.FindWindowW('#32770','MANTRA · Album Forge'))
+            wait(lambda:enabled(h,2842))
+            field(h,2831,'Offline sandbox');field(h,2832,root);field(h,2844,cover);select(h,2834,1)
+            click(h,2842);wait(lambda:read(h,2840).startswith('Saved to'),60)
+            tracks=list((root/'Offline sandbox').glob('*.mp3'))
+            assert len(tracks)==1 and abs(MP3(tracks[0]).info.bitrate-320000)<1000
+            click(h,2)
+            ui.PostMessageW(mainwin,16,0,0);assert app.wait(10)==0
+        finally:
+            with winreg.OpenKey(winreg.HKEY_CURRENT_USER,r'Software\MANTRA\ChickenShield',0,winreg.KEY_SET_VALUE) as k:
+                winreg.DeleteValue(k,'Adapter')
     finally:
         if app and app.poll() is None:app.kill();app.wait()
         server.shutdown();server.server_close()
