@@ -56,6 +56,9 @@ function Check-Https([string]$name,[int]$expected) {
         }
     } finally { $p.Dispose() }
 }
+. "$PSScriptRoot/underlay.ps1"
+$capture=$null
+$captureComplete=$false
 $cert=$null
 try {
     New-Item -ItemType Directory $dir | Out-Null
@@ -83,6 +86,8 @@ try {
     if ($LASTEXITCODE) { throw 'Packaged share credential dialog check failed' }
     Provision 'save' $named
     Set-DnsClientServerAddress -InterfaceIndex $Adapter.ifIndex -ServerAddresses '192.0.2.78'
+    $capture=Start-UnderlayCapture $Root
+    Send-CaptureControl $capture 'before'
     Check-Https 'mantra-nas.invalid' 1
     $cert=Import-Certificate -FilePath (Join-Path $Root 'test-tls.cer') -CertStoreLocation 'Cert:\LocalMachine\Root'
     Check-Https 'mantra-nas.invalid' 0
@@ -102,6 +107,7 @@ try {
         $ready=$proc.StandardOutput.ReadAsync($buf,0,1)
         if (!$ready.Wait(30000) -or $ready.Result -ne 1 -or $buf[0] -ne 'R') { throw 'Packaged decoder did not read the initial PCM frame' }
         Stop-Service -Name $Service
+        Send-CaptureControl $capture 'down'
         if (!(Get-NetAdapter | Where-Object { $_.Status -eq 'Up' -and $_.ifIndex -ne $Adapter.ifIndex })) { throw 'Missing live alternate network' }
         $proc.StandardInput.Write('R');$proc.StandardInput.Flush()
         if (!$proc.WaitForExit(20000) -or $proc.ExitCode -ne 1) { throw 'Open decoder did not stop after VPN loss' }
@@ -116,14 +122,19 @@ try {
     Check-Https 'mantra-nas.invalid' 0
     Check-Https 'fd37:97c3::78' 0
     foreach ($restart in 1,2) { Read-Track 'Y:\' 0; Read-Track $unc 0; Read-Track $named 0 }
+    Send-CaptureControl $capture 'after'
+    Start-Sleep -Milliseconds 300
+    $captureComplete=$true
     Write-Output 'Packaged MANTRA browsed and decoded mapped and UNC FLAC with the alternate account, stopped on tunnel loss and reopened after reconnect and application restart.'
 } finally {
-    if ($cert) { Remove-Item ("Cert:\LocalMachine\Root\"+$cert.Thumbprint) }
-    $null=[ShareFixture]::ConfigureShare('cleanup',$named,$account,[IntPtr]::Zero)
-    $null=[ShareFixture]::ConfigureShare('cleanup',$unc,$account,[IntPtr]::Zero)
-    if ($nas) {
-        $nas.StandardInput.Close()
-        if (!$nas.WaitForExit(3000)) { $nas.Kill() }
-        $nas.Dispose()
+    try { if ($capture) { Stop-UnderlayCapture $capture $captureComplete } } finally {
+        if ($cert) { Remove-Item ("Cert:\LocalMachine\Root\"+$cert.Thumbprint) }
+        $null=[ShareFixture]::ConfigureShare('cleanup',$named,$account,[IntPtr]::Zero)
+        $null=[ShareFixture]::ConfigureShare('cleanup',$unc,$account,[IntPtr]::Zero)
+        if ($nas) {
+            $nas.StandardInput.Close()
+            if (!$nas.WaitForExit(3000)) { $nas.Kill() }
+            $nas.Dispose()
+        }
     }
 }

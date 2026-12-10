@@ -89,6 +89,7 @@ jobs:
           name: unbundled-player
           path: build
       - uses: ilammy/msvc-dev-cmd@v1
+      - run: python -m pip install scapy==2.6.1
       - shell: powershell
         run: |
           python tools/package-windows.py candidate
