@@ -62,7 +62,11 @@ static LONG local_web_tickets;
 BOOL shield_mark_runtime(WCHAR ticket[40]){
     GUID id;HKEY key;
     if(FAILED(CoCreateGuid(&id)) || !StringFromGUID2(&id,ticket,40))return FALSE;
-    if(RegCreateKeyExW(HKEY_CURRENT_USER,runtime_tickets,0,NULL,REG_OPTION_VOLATILE,KEY_SET_VALUE,NULL,&key,NULL))return FALSE;
+    HKEY parent;
+    if(RegCreateKeyExW(HKEY_CURRENT_USER,L"Software\\MANTRA\\ChickenShield",0,NULL,REG_OPTION_NON_VOLATILE,KEY_CREATE_SUB_KEY,NULL,&parent,NULL))return FALSE;
+    LONG created=RegCreateKeyExW(parent,L"PendingWebRuntimes",0,NULL,REG_OPTION_VOLATILE,KEY_SET_VALUE,NULL,&key,NULL);
+    RegCloseKey(parent);
+    if(created!=ERROR_SUCCESS)return FALSE;
     LONG rc=RegSetValueExW(key,ticket,0,REG_NONE,NULL,0);RegCloseKey(key);
     if(rc==ERROR_SUCCESS)++local_web_tickets;
     return rc==ERROR_SUCCESS;

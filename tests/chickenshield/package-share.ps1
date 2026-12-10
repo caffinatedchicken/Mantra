@@ -40,11 +40,17 @@ function Read-Track($folder,[int]$expected) {
     } finally { $proc.Dispose() }
 }
 function Check-Https([string]$name,[int]$expected) {
-    $p=Start-Process $Player -ArgumentList @('--verify-https',$name) -PassThru
+    $errorFile=Join-Path $Root 'fixture-https-stderr.txt'
+    $p=Start-Process $Player -ArgumentList @('--verify-https',$name) -PassThru -RedirectStandardError $errorFile
     try {
         if (!$p.WaitForExit(30000)) { $p.Kill(); throw 'Protected HTTPS timed out' }
-        if ($p.ExitCode -ne $expected) { throw "Unexpected HTTPS result for $name ($($p.ExitCode))" }
-    } finally { $p.Dispose() }
+        if ($p.ExitCode -ne $expected) {
+            # Print only the error category from this synthetic endpoint, never a request or a dump.
+            $category=Select-String -Path $errorFile -Pattern '^(panic:|fatal error:|runtime:)' | Select-Object -First 1
+            if ($category) { Write-Host ("Go runtime failure: "+$category.Matches[0].Value) }
+            throw "Unexpected HTTPS result for $name ($($p.ExitCode)), expected $expected"
+        }
+    } finally { $p.Dispose(); Remove-Item $errorFile -ErrorAction SilentlyContinue }
 }
 $cert=$null
 try {

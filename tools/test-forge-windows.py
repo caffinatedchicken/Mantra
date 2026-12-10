@@ -184,7 +184,13 @@ def main(binary, guard=None):
             h=wait(lambda:ui.FindWindowW('#32770','MANTRA · Album Forge'))
             wait(lambda:enabled(h,2842))
             field(h,2831,'Offline sandbox');field(h,2832,root);field(h,2844,cover);select(h,2834,1)
-            click(h,2842);wait(lambda:read(h,2840).startswith('Saved to'),60)
+            click(h,2842)
+            def sandbox_saved():
+                status=read(h,2840)
+                if enabled(h,2843) or enabled(h,2842) and status.startswith(('Choose','Enter','That folder')) or read(h,2)=='Close' and not status.startswith('Saved to'):
+                    raise AssertionError('Protected export: '+status)
+                return status.startswith('Saved to')
+            wait(sandbox_saved,60)
             tracks=list((root/'Offline sandbox').glob('*.mp3'))
             assert len(tracks)==1 and abs(MP3(tracks[0]).info.bitrate-320000)<1000
             click(h,2)

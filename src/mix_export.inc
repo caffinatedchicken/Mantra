@@ -251,7 +251,13 @@ static INT_PTR CALLBACK progress(HWND h,UINT msg,WPARAM w,LPARAM l){
             if(!pick(h,encoder,L"FFmpeg (ffmpeg.exe)\0ffmpeg.exe\0",L"Choose FFmpeg for tagging and conversion"))return TRUE;
             job.encoder=encoder;
         }
-        try{job.worker=std::thread([&job]{try{run(job);}catch(...){job.error=L"Could not finish the compilation. Check disk space and destination.";}job.done=true;});}
+        try{job.worker=std::thread([&job]{HRESULT hr=CoInitializeEx(nullptr,COINIT_MULTITHREADED);
+            if(FAILED(hr))job.error=L"Could not initialize the export worker.";
+            else{
+                try{run(job);}catch(...){job.error=L"Could not finish the compilation. Check disk space and destination.";}
+                CoUninitialize();
+            }
+            job.done=true;});}
         catch(...){SetDlgItemTextW(h,2840,L"Could not start export.");return TRUE;}
         job.started=true;EnableWindow(GetDlgItem(h,2844),FALSE);for(int id=2831;id<=2839;id++)EnableWindow(GetDlgItem(h,id),FALSE);
         EnableWindow(GetDlgItem(h,2842),FALSE);SetTimer(h,1,200,nullptr);return TRUE;

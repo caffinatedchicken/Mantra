@@ -23,7 +23,7 @@ count = bind("GetMenuItemCount", c.c_int, w.HMENU)
 command = bind("GetMenuItemID", w.UINT, w.HMENU, c.c_int)
 state = bind("GetMenuState", w.UINT, w.HMENU, w.UINT, w.UINT)
 menutext = bind("GetMenuStringW", c.c_int, w.HMENU, w.UINT, w.LPWSTR, c.c_int, w.UINT)
-get_item = bind("GetDlgItem", w.HWND, w.HWND, c.c_int)
+is_window = bind("IsWindow", w.BOOL, w.HWND)
 control_id = bind("GetDlgCtrlID", c.c_int, w.HWND)
 def until(fn):
     deadline = time.monotonic() + 10
@@ -74,8 +74,8 @@ def verify_blocked_web(window, pid):
                 assert modules.GetModuleBaseNameW(process, h, buf, len(buf))
                 names.append(buf.value.lower())
             assert "webview2loader.dll" not in names, feature
-            post(until(lambda: get_item(dialog, 1)), 0x00F5, 0, 0)  # BM_CLICK on the actual OK button
-            until(lambda: not find("#32770", "ChickenShield"))
+            assert post(dialog, 0x0010, 0, 0)  # WM_CLOSE, equivalent to closing the message box
+            until(lambda: not is_window(dialog))
     finally:
         kernel.CloseHandle(process)
 
@@ -107,8 +107,8 @@ def main():
             pass
         else:
             raise AssertionError("Adapter applied during an unverified web session")
-        post(until(lambda: get_item(dialog, 1)), 0x00F5, 0, 0)  # BM_CLICK on the actual OK button
-        until(lambda: not find("#32770", "ChickenShield"))
+        assert post(dialog, 0x0010, 0, 0)  # WM_CLOSE, equivalent to closing the message box
+        until(lambda: not is_window(dialog))
         post(window, 16, 0, 0)
         assert app.wait(10) == 0
     finally:

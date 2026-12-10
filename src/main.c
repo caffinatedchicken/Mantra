@@ -1028,9 +1028,14 @@ static LRESULT CALLBACK wnd(HWND h,UINT msg,WPARAM wp,LPARAM lp){
 int WINAPI wWinMain(HINSTANCE instance,HINSTANCE previous,LPWSTR cmd,int show){
     if(!wcsncmp(cmd,L"--verify-https ",15)){
         extern int verify_tunnel_https(const wchar_t *);
-        const wchar_t *host=cmd+15;
-        if(wcscmp(host,L"mantra-nas.invalid") && wcscmp(host,L"fd37:97c3::78") && wcscmp(host,L"192.0.2.79"))return 2;
-        return verify_tunnel_https(host);
+        int argc=0,result=64;
+        wchar_t **argv=CommandLineToArgvW(GetCommandLineW(),&argc);
+        if(argv && argc==3){
+            const wchar_t *host=argv[2];
+            if(!wcscmp(host,L"mantra-nas.invalid") || !wcscmp(host,L"fd37:97c3::78") || !wcscmp(host,L"192.0.2.79"))
+                result=verify_tunnel_https(host);
+        }
+        LocalFree(argv);return result;
     }
     if(!wcsncmp(cmd,L"--verify-share ",15)){
         int argc=0;wchar_t **argv=CommandLineToArgvW(GetCommandLineW(),&argc);
