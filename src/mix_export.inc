@@ -38,6 +38,28 @@ static bool download_source(Export &job,const NavRef &ref,const fs::path &file){
     if(request.length>=0 && total!=(uint64_t)request.length)return false;
     return total && bool(out);
 }
+// FFmpeg receives a staged local source for protected shares. Inspection
+// must also avoid ordinary filesystem metadata calls on the UNC path.
+struct ShareInput{
+    uintptr_t handle=0;
+    ~ShareInput(){if(handle)ShieldClose(handle);}
+};
+static bool stage_share(Export &job,const fs::path &path,const fs::path &dest){
+    ShareInput input;
+    if(open_share(path.c_str(),nullptr,0,0,&input.handle))return false;
+    init_cache();uint64_t limit;
+    {std::lock_guard<std::mutex> guard(cache_guard);limit=options.mib*MiB;}
+    std::ofstream out(dest,std::ios::binary);
+    char block[65536];uint64_t total=0;
+    while(out && !job.cancel){
+        int n=ShieldRead(input.handle,block,sizeof(block));
+        if(n<0)return false;
+        if(!n){out.close();return total>0 && bool(out);}
+        total+=(unsigned)n;if(total>limit)return false;
+        out.write(block,n);
+    }
+    return false;
+}
 struct Stage{
     fs::path path;
     ~Stage(){std::error_code ec;if(!path.empty())fs::remove_all(path,ec);}
@@ -53,6 +75,12 @@ static void inspect(Export &job){
             if(load_login(q))fetch(q);
             if(q.ok){if(!q.song_name.empty())t.title=q.song_name;if(!q.artist_name.empty())t.artist=q.artist_name;
                 job.sizes[i]=q.song_bytes;t.seconds=q.song_seconds;}
+        }else if(protected_share(t.path.c_str())){
+            ShareInput source;
+            if(!open_share(t.path.c_str(),nullptr,0,0,&source.handle)){
+                auto size=ShieldSeek(source.handle,0,2);
+                if(size>=0)job.sizes[i]=(uint64_t)size;
+            }
         }else{
             std::error_code ec;auto bytes=fs::file_size(t.path,ec);if(!ec)job.sizes[i]=bytes;
             if(!mp3_path(t.path.c_str())){
@@ -67,6 +95,7 @@ static void inspect(Export &job){
 }
 static void run(Export &job){
     fs::path target=job.dir/job.name;
+    if(protected_share(job.dir.c_str())){job.error=L"Choose a local or USB destination for protected exports.";return;}
     if(fs::exists(target)){job.error=L"That compilation folder already exists. Choose a new name.";return;}
     GUID guid{};wchar_t id[40]{};
     if(FAILED(CoCreateGuid(&guid)) || !StringFromGUID2(guid,id,40))throw std::runtime_error("temp name");
@@ -86,6 +115,12 @@ static void run(Export &job){
                 input=tmp/L"source.partial";
                 if(!download_source(job,ref,input)){
                     job.row(i,title,L"Failed to download (connection or cache limit)");continue;
+                }
+            }
+            else if(protected_share(t.path.c_str())){
+                input=tmp/L"source.partial";
+                if(!stage_share(job,t.path,input)){
+                    job.row(i,title,L"Could not read the protected share. Check the adapter, saved login and cache limit.");continue;
                 }
             }
             if(!t.mp3 && t.title.empty()){
@@ -203,6 +238,8 @@ static INT_PTR CALLBACK progress(HWND h,UINT msg,WPARAM w,LPARAM l){
     if(msg==WM_COMMAND && cmd==2842 && job.estimate_ready && !job.started){
         job.cover=field(h,2844);job.name=field(h,2831);job.dir=field(h,2832);job.settings=settings(h);
         std::error_code ec;
+        if(protected_share(job.dir.c_str()) || (!job.cover.empty() && protected_share(job.cover.c_str()))){
+            SetDlgItemTextW(h,2840,L"Choose a local or USB destination and cover while ChickenShield is configured.");return TRUE;}
         if(!job.cover.empty() && (!job.cover.is_absolute() || !fs::is_regular_file(job.cover,ec))){SetDlgItemTextW(h,2840,L"Choose a readable PNG or JPEG cover.");return TRUE;}
         if(!valid_name(job.name)|| !job.dir.is_absolute() || !fs::is_directory(job.dir,ec)){
             SetDlgItemTextW(h,2840,L"Enter a valid compilation name and destination folder.");return TRUE;}

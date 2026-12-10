@@ -44,7 +44,7 @@ func(a *access)close(){
     if a.session!=nil{a.session.Logoff()}
 }
 func(a *access)usable()bool{
-    if int(C.selected_share_index(&a.adapter))!=a.index{a.conn.Close();return false}
+    if !currentAdapter(&a.adapter,a.index){a.conn.Close();return false}
     return true
 }
 func rejected(err error)bool{
@@ -70,7 +70,7 @@ func ShieldOpen(path *C.WCHAR,guid *C.GUID,owner C.HWND,dir C.int,prompt C.int,h
         if attempt>0{retry=1}
         if rc:=C.share_get_login(login,owner,C.BOOL(prompt),retry);rc!=0{return C.ulong(rc)}
         ctx,cancel:=context.WithTimeout(context.Background(),10*time.Second)
-        conn,err:=bound.DialHost(ctx,index,func()bool{return int(C.selected_share_index(guid))==index},parts[0],"445")
+        conn,err:=bound.DialHost(ctx,index,func()bool{return currentAdapter(guid,index)},parts[0],"445")
         if err!=nil{cancel();return 1231}
         a:=&access{conn:conn,index:index,adapter:*guid}
         if !a.usable() || conn.SetDeadline(time.Now().Add(10*time.Second))!=nil{cancel();a.close();return 1231}
@@ -120,7 +120,7 @@ func ShieldRead(id C.uintptr_t,p unsafe.Pointer,n C.int) C.int{
     if a.conn.SetDeadline(time.Now().Add(10*time.Second))!=nil{return -1}
     defer a.conn.SetDeadline(time.Time{})
     got,err:=a.file.Read(unsafe.Slice((*byte)(p),int(n)))
-    if got==0 && err!=nil && err!=io.EOF{return -1};return C.int(got)
+    if !a.usable() || err!=nil && err!=io.EOF{return -1};return C.int(got)
 }
 //export ShieldSeek
 func ShieldSeek(id C.uintptr_t,off C.longlong,origin C.int) C.longlong{

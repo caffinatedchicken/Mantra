@@ -48,7 +48,7 @@ static void menu_note(HMENU menu,const wchar_t *label){
     AppendMenuW(menu,MF_STRING|MF_GRAYED,0,label);
 }
 static void network_status(HMENU menu){
-    menu_note(menu,L"○ Disabled — protection unavailable in this preview");
+    menu_note(menu,L"Disabled — the application-wide kill switch is not verified");
 
     switch(shield_source(thread ? playing_path : NULL)){
         case SHIELD_UNC:menu_note(menu,L"Playing from a network share — VPN route unverified");break;
@@ -62,6 +62,10 @@ static void network_status(HMENU menu){
     LSTATUS result=RegGetValueW(HKEY_CURRENT_USER,shield_key,L"Adapter",RRF_RT_REG_BINARY,NULL,&preferred,&bytes);
     BOOL saved=result==ERROR_SUCCESS && bytes==sizeof(preferred),found=FALSE;
     AppendMenuW(menu,MF_STRING|(saved && !probe_thread?0:MF_GRAYED),STATUS_PROBE,probe_thread?L"Testing selected adapter…":L"Test public IP via OpenDNS (UDP)…");
+    if(saved){
+        menu_note(menu,L"Selected adapter applies to SMB, DNS and native HTTPS requests.");
+        menu_note(menu,L"Lyrics and Psychedelic Mode are unavailable with an adapter selected.");
+    }
     if(result!=ERROR_FILE_NOT_FOUND && !saved)menu_note(choices,L"Could not read adapter preference");
     free(adapter_ids);adapter_ids=NULL;adapter_count=0;
     MIB_IF_TABLE2 *table=NULL;

@@ -2,12 +2,19 @@
 #pragma once
 #include "shield_source.h"
 #include <stdint.h>
+#ifdef __cplusplus
+extern "C" {
+#endif
 __declspec(dllimport) DWORD ShieldOpen(const WCHAR*,const GUID*,HWND,int,int,uintptr_t*);
 __declspec(dllimport) int ShieldNext(uintptr_t,WCHAR*,int,int*);
 __declspec(dllimport) int ShieldAlive(uintptr_t);
 __declspec(dllimport) int ShieldRead(uintptr_t,void*,int);
 __declspec(dllimport) long long ShieldSeek(uintptr_t,long long,int);
 __declspec(dllimport) void ShieldClose(uintptr_t);
+
+#ifdef __cplusplus
+}
+#endif
 
 static LONG share_adapter(GUID *adapter){
     DWORD size=sizeof(*adapter);

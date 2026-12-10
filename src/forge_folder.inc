@@ -15,6 +15,8 @@ static fs::path selected(HWND h,const State &s){
 }
 static bool navigate(HWND h,State &s,const fs::path &path){
     std::error_code ec;
+    if(protected_share(path.c_str())){
+        SetDlgItemTextW(h,Message,L"Choose a local or USB destination while ChickenShield is configured.");return false;}
     fs::directory_iterator it(path,ec),end;
     if(!path.is_absolute() || ec){
         SetDlgItemTextW(h,Message,L"Could not open that folder.");return false;
@@ -37,7 +39,7 @@ static INT_PTR CALLBACK new_folder(HWND h,UINT msg,WPARAM w,LPARAM l){
         if(!valid_name(name)){SetDlgItemTextW(h,Message,L"Enter a valid folder name.");return TRUE;}
         auto &path=*(fs::path*)GetWindowLongPtrW(h,DWLP_USER);
         auto child=path/name;std::error_code ec;
-        if(!fs::create_directory(child,ec)){SetDlgItemTextW(h,Message,L"Could not create that folder. Check the name and permissions.");return TRUE;}
+        if(protected_share(child.c_str()) || !fs::create_directory(child,ec)){SetDlgItemTextW(h,Message,L"Could not create that folder. Check the name and permissions.");return TRUE;}
         path=child;EndDialog(h,IDOK);return TRUE;
     }
     if(msg==WM_CLOSE || (msg==WM_COMMAND && LOWORD(w)==IDCANCEL)){EndDialog(h,IDCANCEL);return TRUE;}
@@ -93,7 +95,7 @@ static INT_PTR CALLBACK dialog(HWND h,UINT msg,WPARAM w,LPARAM l){
             if(DialogBoxParamW(GetModuleHandleW(nullptr),MAKEINTRESOURCEW(2860),h,new_folder,(LPARAM)&dest)==IDOK)navigate(h,*s,dest);
         }else{
             std::error_code ec;
-            if(!fs::is_directory(dest,ec)){SetDlgItemTextW(h,Message,L"That folder is unavailable.");break;}
+            if(protected_share(dest.c_str()) || !fs::is_directory(dest,ec)){SetDlgItemTextW(h,Message,L"That folder is unavailable.");break;}
             s->chosen=dest;EndDialog(h,IDOK);
         }
         break;}

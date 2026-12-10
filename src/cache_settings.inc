@@ -41,6 +41,7 @@ static void trim_memory(uint64_t limit,uint64_t incoming){
 struct DiskLock{
     HANDLE file=INVALID_HANDLE_VALUE;
     explicit DiskLock(const fs::path &dir){
+        if(protected_share(dir.c_str()))return;
         std::error_code ec;fs::create_directories(dir,ec);if(ec)return;
         file=CreateFileW((dir/L".mantra-lock").c_str(),GENERIC_READ|GENERIC_WRITE,0,nullptr,OPEN_ALWAYS,FILE_ATTRIBUTE_HIDDEN,nullptr);
     }
