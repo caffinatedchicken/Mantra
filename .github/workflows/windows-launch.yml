@@ -61,6 +61,23 @@ jobs:
             build/WebView2Loader.dll
             build/ffmpeg.exe
             build/ffmpeg-source/
+  web-policy:
+    needs: compile
+    runs-on: windows-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: unbundled-player
+          path: build
+      - shell: pwsh
+        run: |
+          python tools/package-windows.py candidate
+          if ($LASTEXITCODE) { throw 'Package failed' }
+          Expand-Archive -LiteralPath (Get-ChildItem candidate/*.zip).FullName -DestinationPath extracted
+          python tests/chickenshield/status_ui.py extracted/MANTRA.exe
+          if ($LASTEXITCODE) { throw 'Packaged web policy test failed' }
   share-player:
     needs: compile
     runs-on: windows-latest
@@ -92,7 +109,7 @@ jobs:
       - run: python -m pip install imageio-ffmpeg==0.6.0 mutagen==1.47.0
       - run: python tools/test-forge-windows.py build/MANTRA.exe
   launch:
-    needs: [verify, share-player]
+    needs: [verify, share-player, web-policy]
     runs-on: windows-latest
     timeout-minutes: 6
     steps:
@@ -109,8 +126,6 @@ jobs:
         run: |
           python -m pip install imageio-ffmpeg==0.6.0 mutagen==1.47.0
           Expand-Archive -LiteralPath (Get-ChildItem candidate/*.zip).FullName -DestinationPath extracted
-          python tests/chickenshield/status_ui.py extracted/MANTRA.exe
-          if ($LASTEXITCODE) { throw 'Status menu restart test failed' }
           cl.exe /nologo /DUNICODE /D_UNICODE tests/chickenshield/guard.c /Fe:guard.exe fwpuclnt.lib iphlpapi.lib ws2_32.lib
           if ($LASTEXITCODE) { throw 'WFP fixture build failed' }
           python tools/test-forge-windows.py extracted/MANTRA.exe guard.exe
