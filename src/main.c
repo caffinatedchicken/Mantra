@@ -2,6 +2,7 @@
 #define COBJMACROS
 #include <winsock2.h>
 #include "share_stream.h"
+#include "shield_picker.h"
 #include <windows.h>
 #include <dwmapi.h>
 #include <mmdeviceapi.h>
@@ -260,7 +261,7 @@ static void open_file(void) {
     wchar_t path[32768]=L"";
     OPENFILENAMEW o={0};o.lStructSize=sizeof(o);o.hwndOwner=win;o.lpstrFile=path;o.nMaxFile=32768;
     o.lpstrFilter=L"FLAC audio\0*.flac\0\0";o.Flags=OFN_FILEMUSTEXIST|OFN_PATHMUSTEXIST|OFN_NOCHANGEDIR|OFN_EXPLORER;
-    if(GetOpenFileNameW(&o)){queue_selected=FALSE;album_selection=FALSE;wcscpy(selected,path);play(0);}
+    if(shield_file_picker(&o,FALSE,TRUE)){queue_selected=FALSE;album_selection=FALSE;wcscpy(selected,path);play(0);}
 }
 #include "folders.h"
 
@@ -325,8 +326,7 @@ static void choose_track(void) {
 }
 static void add_album(void) {
     BROWSEINFOW b={0};b.hwndOwner=win;b.lpszTitle=L"Add a music folder to MANTRA";b.ulFlags=BIF_RETURNONLYFSDIRS|BIF_NEWDIALOGSTYLE;
-    PIDLIST_ABSOLUTE item=SHBrowseForFolderW(&b);if(!item)return;
-    wchar_t path[MAX_PATH];BOOL ok=SHGetPathFromIDListW(item,path);CoTaskMemFree(item);if(!ok)return;
+    wchar_t path[MAX_PATH];if(!shield_folder_picker(&b,path,TRUE))return;
     HTREEITEM root=TreeView_GetRoot(albums);
     while(root && (!folder_path(root) || _wcsicmp(folder_path(root),path)))root=TreeView_GetNextSibling(albums,root);
     if(!root){
@@ -569,7 +569,7 @@ static void named_playlist(BOOL save){
     dialog.lpstrFilter=L"UTF-8 playlist (*.m3u8)\0*.m3u8\0";
     dialog.lpstrDefExt=L"m3u8";
     dialog.Flags=OFN_NOCHANGEDIR|OFN_PATHMUSTEXIST|(save?OFN_OVERWRITEPROMPT:OFN_FILEMUSTEXIST);
-    if(!(save?GetSaveFileNameW(&dialog):GetOpenFileNameW(&dialog)))return;
+    if(!shield_file_picker(&dialog,save,FALSE))return;
     int count=(int)SendMessageW(playlist,LB_GETCOUNT,0,0);
     BOOL ok=save?write_m3u(file,count,queue_path):add_m3u(file,append_path);
     if(!save && ok)save_playlist();

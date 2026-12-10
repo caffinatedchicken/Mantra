@@ -66,8 +66,8 @@ static INT_PTR CALLBACK cache_dialog(HWND d,UINT m,WPARAM w,LPARAM){
     if(LOWORD(w)==2301){EnableWindow(GetDlgItem(d,2302),SendDlgItemMessageW(d,2301,CB_GETCURSEL,0,0)==4);return TRUE;}
     if(LOWORD(w)==2305){
         BROWSEINFOW b{};b.hwndOwner=d;b.lpszTitle=L"Choose a parent folder for the MANTRA audio cache";b.ulFlags=BIF_RETURNONLYFSDIRS|BIF_NEWDIALOGSTYLE;
-        auto item=SHBrowseForFolderW(&b);wchar_t path[MAX_PATH];
-        if(item){if(SHGetPathFromIDListW(item,path))SetDlgItemTextW(d,2304,path);CoTaskMemFree(item);}return TRUE;
+        wchar_t path[MAX_PATH];
+        if(shield_folder_picker(&b,path,FALSE))SetDlgItemTextW(d,2304,path);return TRUE;
     }
     if(LOWORD(w)==2306){
         std::lock_guard<std::mutex> lock(cache_guard);++epoch;memory_tracks.clear();

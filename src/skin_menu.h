@@ -70,7 +70,7 @@ static int skin_file(int writing){
     OPENFILENAMEW dialog={sizeof(dialog)};dialog.hwndOwner=win;dialog.lpstrFile=path;dialog.nMaxFile=MAX_PATH;
     dialog.lpstrFilter=L"MANTRA skin\0*.mantraskin\0\0";dialog.lpstrDefExt=L"mantraskin";
     dialog.Flags=OFN_NOCHANGEDIR|OFN_PATHMUSTEXIST|(writing?OFN_OVERWRITEPROMPT:OFN_FILEMUSTEXIST);
-    if(!(writing?GetSaveFileNameW(&dialog):GetOpenFileNameW(&dialog)))return 0;
+    if(!shield_file_picker(&dialog,writing,FALSE))return 0;
     FILE *file=_wfopen(path,writing?L"wb":L"rb");int ok=0;
     if(file){
         if(writing)ok=fprintf(file,"MANTRA-SKIN-2 %u %u %u %u\n",face_id,skin.bg,skin.display,skin.button)>0;

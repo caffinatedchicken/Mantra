@@ -161,7 +161,7 @@ static void choices(HWND h,int id,std::initializer_list<const wchar_t*> items,in
 static int index(HWND h,int id){return (int)SendDlgItemMessageW(h,id,CB_GETCURSEL,0,0);}
 static bool pick(HWND h,wchar_t *buf,const wchar_t *filter,const wchar_t *title){
     OPENFILENAMEW d{};d.lStructSize=sizeof(d);d.hwndOwner=h;d.lpstrFilter=filter;d.lpstrFile=buf;
-    d.nMaxFile=MAX_PATH;d.Flags=OFN_NOCHANGEDIR|OFN_FILEMUSTEXIST;d.lpstrTitle=title;return GetOpenFileNameW(&d);
+    d.nMaxFile=MAX_PATH;d.Flags=OFN_NOCHANGEDIR|OFN_FILEMUSTEXIST;d.lpstrTitle=title;return shield_file_picker(&d,FALSE,FALSE);
 }
 static forge::Settings settings(HWND h){
     int mode=index(h,2834);forge::Settings s;
@@ -298,7 +298,7 @@ static void save_mix_dialog(HWND h,std::vector<MixTrack> tracks,bool portable){
     dialog.lpstrFilter=L"UTF-8 playlist (*.m3u8)\0*.m3u8\0";
     dialog.lpstrFile=file;dialog.nMaxFile=MAX_PATH;dialog.lpstrDefExt=L"m3u8";dialog.nFilterIndex=1;
     dialog.Flags=OFN_NOCHANGEDIR|OFN_PATHMUSTEXIST|OFN_OVERWRITEPROMPT;
-    if(!GetSaveFileNameW(&dialog))return;
+    if(!shield_file_picker(&dialog,TRUE,FALSE))return;
     std::vector<const wchar_t*> paths;for(auto &track:tracks)paths.push_back(track.path.c_str());
     SetDlgItemTextW(h,2805,write_mix_m3u(file,(int)paths.size(),paths.data())?L"Playlist saved.":L"Could not save the playlist.");
 }

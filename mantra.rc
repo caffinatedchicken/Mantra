@@ -157,3 +157,14 @@ BEGIN
     DEFPUSHBUTTON "Create", 1, 81, 57, 78, 17
     PUSHBUTTON "Cancel", 2, 165, 57, 74, 17
 END
+
+2880 DIALOGEX 0, 0, 310, 77
+STYLE 0x80ca00c0
+CAPTION "MANTRA · Protected file access"
+FONT 9, "Segoe UI"
+BEGIN
+    LTEXT "Enter the full path", 2882, 8, 8, 292, 12
+    EDITTEXT 2881, 8, 23, 292, 14, 0x50810080
+    DEFPUSHBUTTON "OK", 1, 180, 51, 56, 16
+    PUSHBUTTON "Cancel", 2, 244, 51, 56, 16
+END
