@@ -60,7 +60,9 @@ struct Env:Handler<ICoreWebView2CreateCoreWebView2EnvironmentCompletedHandler>{
     HRESULT STDMETHODCALLTYPE Invoke(HRESULT hr,ICoreWebView2Environment *env) override{
         if(FAILED(hr)||!env){if(current())failure();return S_OK;}
         ICoreWebView2Environment5 *observed=nullptr;
-        if(FAILED(env->QueryInterface(__uuidof(ICoreWebView2Environment5),(void**)&observed))){
+        GUID environment5;
+        if(FAILED(CLSIDFromString(L"{319e423d-e0d7-4b8d-9254-ae9475de9b17}",&environment5)) ||
+           FAILED(env->QueryInterface(environment5,(void**)&observed))){
             if(current())failure();return S_OK;
         }
         auto exitHandler=new RuntimeExit(ticket,observed);
