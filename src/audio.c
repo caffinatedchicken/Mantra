@@ -21,6 +21,7 @@
 #define DR_MP3_IMPLEMENTATION
 #include "music_decoder.h"
 #include "share_stream.h"
+#include "shield_web.h"
 
 void visual_pcm(const BYTE*,unsigned,unsigned,unsigned,unsigned);
 static void report(Playback *p, const wchar_t *message) {
@@ -94,14 +95,29 @@ static MusicDecoder *open_share_track(const wchar_t *path,HWND owner,int prompt)
     d->source_alive=share_alive;d->source=stream;d->close_source=share_close;
     return d;
 }
-static MusicDecoder *open_local_track(const wchar_t *path,HWND owner,int prompt){
-    if(protected_share(path))return open_share_track(path,owner,prompt);
+static MusicDecoder *open_disk_track(const wchar_t *path){
     if(!mp3_path(path))return wrap_flac(drflac_open_file_w(path,NULL));
     MusicDecoder *d=calloc(1,sizeof(*d));
     if(!d)return NULL;
     d->mp3=calloc(1,sizeof(*d->mp3));
     if(!d->mp3 || !drmp3_init_file_w(d->mp3,path,NULL)){free(d->mp3);free(d);return NULL;}
     describe_mp3(d);return d;
+}
+
+static void close_disk_lease(void *lease){CloseHandle((HANDLE)lease);}
+static MusicDecoder *open_local_track(const wchar_t *path,HWND owner,int prompt){
+    if(shield_plain_local(path))return open_disk_track(path);
+    GUID adapter;
+    HANDLE lease=NULL;
+    if(shield_request_mode(&adapter,&lease)!=ERROR_SUCCESS)return NULL;
+    if(!lease)return open_share_track(path,owner,prompt);
+    // Keep an ordinary network file open only while the player remains
+    // unprotected. Adapter selection and this lease share the same lock.
+    MusicDecoder *decoder=open_disk_track(path);
+    if(!decoder){CloseHandle(lease);return NULL;}
+    decoder->source=lease;
+    decoder->close_source=close_disk_lease;
+    return decoder;
 }
 
 /* Package test uses the same decoder and file callbacks as playback. */
