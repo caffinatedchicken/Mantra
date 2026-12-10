@@ -48,6 +48,36 @@ LONG shield_request_mode(GUID *adapter,HANDLE *lease){
     web_policy_unlock(lock);
     return rc;
 }
+static const WCHAR runtime_tickets[]=L"Software\\MANTRA\\ChickenShield\\PendingWebRuntimes";
+static LONG pending_web_count(void){
+    HKEY key;DWORD count=0;
+    LONG rc=RegOpenKeyExW(HKEY_CURRENT_USER,runtime_tickets,0,KEY_QUERY_VALUE,&key);
+    if(rc==ERROR_FILE_NOT_FOUND || rc==ERROR_PATH_NOT_FOUND)return 0;
+    if(rc!=ERROR_SUCCESS)return -1;
+    rc=RegQueryInfoKeyW(key,NULL,NULL,NULL,NULL,NULL,NULL,&count,NULL,NULL,NULL,NULL);
+    RegCloseKey(key);
+    return rc==ERROR_SUCCESS?(LONG)count:-1;
+}
+static LONG local_web_tickets;
+BOOL shield_mark_runtime(WCHAR ticket[40]){
+    GUID id;HKEY key;
+    if(FAILED(CoCreateGuid(&id)) || !StringFromGUID2(&id,ticket,40))return FALSE;
+    if(RegCreateKeyExW(HKEY_CURRENT_USER,runtime_tickets,0,NULL,REG_OPTION_VOLATILE,KEY_SET_VALUE,NULL,&key,NULL))return FALSE;
+    LONG rc=RegSetValueExW(key,ticket,0,REG_NONE,NULL,0);RegCloseKey(key);
+    if(rc==ERROR_SUCCESS)++local_web_tickets;
+    return rc==ERROR_SUCCESS;
+}
+void shield_runtime_exited(const WCHAR *ticket){
+    if(RegDeleteKeyValueW(HKEY_CURRENT_USER,runtime_tickets,ticket)==ERROR_SUCCESS)--local_web_tickets;
+}
+static void finish_web_runtime_shutdown(void){
+    ULONGLONG until=GetTickCount64()+4000;
+    while(local_web_tickets>0 && GetTickCount64()<until){
+        MSG message;
+        if(PeekMessageW(&message,NULL,0,0,PM_REMOVE)){TranslateMessage(&message);DispatchMessageW(&message);}
+        else MsgWaitForMultipleObjects(0,NULL,FALSE,40,QS_ALLINPUT);
+    }
+}
 BOOL shield_allow_web(HWND owner){
     HANDLE lock=web_policy_lock();
     BOOL allowed=FALSE;
@@ -83,6 +113,12 @@ static LONG select_shield_adapter(HWND owner,const GUID *adapter){
                         L"ChickenShield",MB_OK|MB_ICONINFORMATION);
             return ERROR_BUSY;
         }
+    }
+    if(rc==ERROR_FILE_NOT_FOUND && pending_web_count()!=0){
+        web_policy_unlock(lock);
+        MessageBoxW(owner,L"Windows has not confirmed that MANTRA’s web runtime finished. Close MANTRA and retry. If it was forcibly closed, restart Windows before enabling protection.",
+                    L"ChickenShield",MB_OK|MB_ICONINFORMATION);
+        return ERROR_BUSY;
     }
     if(rc==ERROR_FILE_NOT_FOUND){
         rc=RegSetKeyValueW(HKEY_CURRENT_USER,shield_key,L"Adapter",REG_BINARY,adapter,sizeof(*adapter));

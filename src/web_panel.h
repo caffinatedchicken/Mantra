@@ -39,11 +39,35 @@ struct Ready:Handler<ICoreWebView2CreateCoreWebView2ControllerCompletedHandler>{
         on_ready();return S_OK;
     }
 };
+struct RuntimeExit:Handler<ICoreWebView2BrowserProcessExitedEventHandler>{
+    WCHAR ticket[40];
+    ICoreWebView2Environment5 *observed;
+    EventRegistrationToken token{};
+    RuntimeExit(const WCHAR *id,ICoreWebView2Environment5 *env):Handler(L"{fa504257-a216-4911-a860-fe8825712861}"),observed(env){
+        wcscpy(ticket,id);observed->AddRef();
+    }
+    ~RuntimeExit(){observed->Release();}
+    HRESULT STDMETHODCALLTYPE Invoke(ICoreWebView2Environment*,ICoreWebView2BrowserProcessExitedEventArgs*) override{
+        AddRef();
+        shield_runtime_exited(ticket);
+        observed->remove_BrowserProcessExited(token);
+        Release();return S_OK;
+    }
+};
 struct Env:Handler<ICoreWebView2CreateCoreWebView2EnvironmentCompletedHandler>{
-    Env():Handler(L"{4e8a3389-c9d8-4bd2-b6b5-124fee6cc14d}"){}
+    WCHAR ticket[40];
+    Env(const WCHAR *id):Handler(L"{4e8a3389-c9d8-4bd2-b6b5-124fee6cc14d}"){wcscpy(ticket,id);}
     HRESULT STDMETHODCALLTYPE Invoke(HRESULT hr,ICoreWebView2Environment *env) override{
+        if(FAILED(hr)||!env){if(current())failure();return S_OK;}
+        ICoreWebView2Environment5 *observed=nullptr;
+        if(FAILED(env->QueryInterface(__uuidof(ICoreWebView2Environment5),(void**)&observed))){
+            if(current())failure();return S_OK;
+        }
+        auto exitHandler=new RuntimeExit(ticket,observed);
+        hr=observed->add_BrowserProcessExited(exitHandler,&exitHandler->token);
+        exitHandler->Release();observed->Release();
+        if(FAILED(hr)){if(current())failure();return S_OK;}
         if(!current())return S_OK;
-        if(FAILED(hr)||!env){failure();return S_OK;}
         auto handler=new Ready;hr=env->CreateCoreWebView2Controller(window,handler);handler->Release();
         if(FAILED(hr))failure();return S_OK;
     }
@@ -56,6 +80,7 @@ static void start_web_panel(){
     using Create=decltype(&CreateCoreWebView2EnvironmentWithOptions);
     auto create=loader?(Create)GetProcAddress(loader,"CreateCoreWebView2EnvironmentWithOptions"):nullptr;
     if(!create || FAILED(SHGetFolderPathW(nullptr,CSIDL_LOCAL_APPDATA,nullptr,0,profile))){failure();return;}
-    auto handler=new Env;HRESULT hr=create(nullptr,(std::wstring(profile)+profile_folder).c_str(),nullptr,handler);handler->Release();if(FAILED(hr))failure();
+    WCHAR ticket[40];if(!shield_mark_runtime(ticket)){failure();return;}
+    auto handler=new Env(ticket);HRESULT hr=create(nullptr,(std::wstring(profile)+profile_folder).c_str(),nullptr,handler);handler->Release();if(FAILED(hr))failure();
 }
 }

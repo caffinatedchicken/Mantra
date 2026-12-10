@@ -1079,5 +1079,6 @@ int WINAPI wWinMain(HINSTANCE instance,HINSTANCE previous,LPWSTR cmd,int show){
             TranslateMessage(&m);DispatchMessageW(&m);
         }
     }
+    finish_web_runtime_shutdown();
     CoUninitialize();return 0;
 }
