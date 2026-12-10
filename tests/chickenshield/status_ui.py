@@ -137,7 +137,24 @@ def main():
             post(window, 0x1f, 0, 0)  # WM_CANCELMODE ends the menu loop.
             until(lambda: not find("#32768", None))
             if not attempt:
-                send(window, 273, cmd, 0)
+                assert post(window, 273, cmd, 0)
+                def adapter_saved():
+                    prompt=find("#32770", "ChickenShield")
+                    if prompt:
+                        control=child(prompt, None, "Static", None)
+                        while control:
+                            buf=c.create_unicode_buffer(512)
+                            send(control, 13, len(buf), c.addressof(buf))
+                            if buf.value:
+                                raise AssertionError("Adapter selection refused: "+buf.value)
+                            control=child(prompt, control, "Static", None)
+                        raise AssertionError("Unexpected policy dialog during adapter selection")
+                    try:
+                        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, key) as handle:
+                            return winreg.QueryValueEx(handle, "Adapter")
+                    except FileNotFoundError:
+                        return None
+                until(adapter_saved)
                 with winreg.OpenKey(winreg.HKEY_CURRENT_USER, key) as handle:
                     guid, typ = winreg.QueryValueEx(handle, "Adapter")
                     assert typ == winreg.REG_BINARY and len(guid) == 16

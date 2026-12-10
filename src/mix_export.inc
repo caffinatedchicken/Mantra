@@ -131,10 +131,11 @@ static void run(Export &job){
             bool mp3=job.settings.format==forge::Format::MP3 || (job.settings.format==forge::Format::Original && t.mp3);
             auto filename=forge::filename(i+1,job.tracks.size(),title,mp3);
             job.row(i,title,job.settings.format==forge::Format::Original?L"Copying audio and tagging":L"Encoding");
-            bool ok=forge::encode(job.encoder,input,tmp/filename,job.cover,job.settings,job.name,t,i+1,job.tracks.size(),job.cancel);
+            std::wstring failure=L"Failed to encode or tag";
+            bool ok=forge::encode(job.encoder,input,tmp/filename,job.cover,job.settings,job.name,t,i+1,job.tracks.size(),job.cancel,failure);
             if(input==tmp/L"source.partial")fs::remove(input);
             if(job.cancel)return;
-            if(!ok){fs::remove(tmp/filename);job.row(i,title,L"Failed to encode or tag");continue;}
+            if(!ok){fs::remove(tmp/filename);job.row(i,title,failure.c_str());continue;}
             names[i]=filename;job.row(i,title,L"Ready");job.current=++complete;
         }
         if(complete<names.size()){

@@ -188,7 +188,11 @@ def main(binary, guard=None):
             def sandbox_saved():
                 status=read(h,2840)
                 if enabled(h,2843) or enabled(h,2842) and status.startswith(('Choose','Enter','That folder')) or read(h,2)=='Close' and not status.startswith('Saved to'):
-                    raise AssertionError('Protected export: '+status)
+                    row=C.create_unicode_buffer(4096)
+                    length=ui.SendMessageW(ctl(h,2841),0x018a,0,0)  # LB_GETTEXTLEN
+                    if 0<=length<len(row):
+                        ui.SendMessageW(ctl(h,2841),0x0189,0,C.addressof(row))
+                    raise AssertionError(f'Protected export: {status} ({row.value})')
                 return status.startswith('Saved to')
             wait(sandbox_saved,60)
             tracks=list((root/'Offline sandbox').glob('*.mp3'))

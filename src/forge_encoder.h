@@ -19,11 +19,11 @@ inline std::wstring quote(const std::wstring &arg){
 }
 inline bool encode(const std::filesystem::path &encoder,const std::filesystem::path &input,const std::filesystem::path &output,
                    const std::filesystem::path &cover,const Settings &settings,const std::wstring &compilation,
-                   const MixTrack &t,unsigned index,size_t total,const std::atomic<bool> &cancel){
+                   const MixTrack &t,unsigned index,size_t total,const std::atomic<bool> &cancel,std::wstring &failure){
     GUID adapter{};
     struct Lease{HANDLE handle=nullptr;~Lease(){if(handle)CloseHandle(handle);}} lease;
     if(shield_request_mode(&adapter,&lease.handle)!=ERROR_SUCCESS)return false;
-    EncoderSandbox sandbox;
+    EncoderSandbox sandbox(failure);
     auto args=command(encoder,input,output,cover,settings,compilation,t,index,total);
     std::filesystem::path result;
     if(!lease.handle){
@@ -49,7 +49,8 @@ inline bool encode(const std::filesystem::path &encoder,const std::filesystem::p
         if(cancel){TerminateProcess(pi.hProcess,1);WaitForSingleObject(pi.hProcess,INFINITE);break;}
     }
     DWORD code=1;GetExitCodeProcess(pi.hProcess,&code);CloseHandle(pi.hProcess);
-    if(code || cancel)return false;
+    if(cancel)return false;
+    if(code){failure=L"Encoder exited with code "+std::to_wstring(code);return false;}
     return result.empty() || CopyFileW(result.c_str(),output.c_str(),TRUE);
 }
 }
