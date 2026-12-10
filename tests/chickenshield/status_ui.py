@@ -79,45 +79,7 @@ def verify_blocked_web(window, pid):
     finally:
         kernel.CloseHandle(process)
 
-def main():
-    key = r"Software\MANTRA\ChickenShield"
-    version = Path("releases/portable-version").read_text().strip()
-    # Open a real MANTRA WebView first. Attempting to enable the adapter
-    # must close it, explain the restart, and leave the preference unapplied.
-    app = subprocess.Popen([str(Path(sys.argv[1]).resolve())])
-    try:
-        window = until(lambda: find(None, "MANTRA   /   Local listening preview " + version))
-        post(window, 273, commands()["VISUALIZER"], 0)
-        visual=until(lambda: find("MantraMilkdrop", None))
-        # Creating the native frame precedes asynchronous WebView2 startup.
-        # Wait for the actual browser child before exercising a normal close.
-        until(lambda: child(visual, None, None, None))
-        button = until(lambda: child(window, None, "BUTTON", "Status"))
-        post(window, 273, control_id(button), 0)
-        popup = until(lambda: find("#32768", None))
-        menu = until(lambda: send(popup, 0x1e1, 0, 0))
-        choices = submenu(submenu(menu, 0), 1)
-        cmd = command(choices, next(i for i, label in enumerate(labels(choices)) if label.endswith("(up)")))
-        post(window, 0x1f, 0, 0)
-        until(lambda: not find("#32768", None))
-        post(window, 273, cmd, 0)
-        dialog = until(lambda: find("#32770", "ChickenShield"))
-        assert not find("MantraMilkdrop", None)
-        try:
-            with winreg.OpenKey(winreg.HKEY_CURRENT_USER, key) as handle:
-                winreg.QueryValueEx(handle, "Adapter")
-        except FileNotFoundError:
-            pass
-        else:
-            raise AssertionError("Adapter applied during an unverified web session")
-        assert post(dialog, 0x0010, 0, 0)  # WM_CLOSE, equivalent to closing the message box
-        until(lambda: not is_window(dialog))
-        post(window, 16, 0, 0)
-        assert app.wait(10) == 0
-    finally:
-        if app.poll() is None:
-            app.kill()
-            app.wait()
+def check_protected_entries(version,key):
     for attempt in range(2):
         app = subprocess.Popen([str(Path(sys.argv[1]).resolve())])
         try:
@@ -163,7 +125,7 @@ def main():
                     assert typ == winreg.REG_BINARY and len(guid) == 16
             verify_blocked_web(window, app.pid)
             post(window, 16, 0, 0)
-            assert app.wait(10) == 0
+            assert app.wait(25) == 0
         finally:
             if app.poll() is None:
                 app.kill()
@@ -172,7 +134,58 @@ def main():
     # independent test (Album Forge uses an ordinary localhost fixture).
     with winreg.OpenKey(winreg.HKEY_CURRENT_USER, key, 0, winreg.KEY_SET_VALUE) as handle:
         winreg.DeleteValue(handle, "Adapter")
-    print("Selected adapter persisted across packaged player restart; protection stayed disabled.")
+    print("Protected web entries blocked before loader startup across a packaged restart.",flush=True)
+
+def main():
+    key = r"Software\MANTRA\ChickenShield"
+    version = Path("releases/portable-version").read_text().strip()
+    check_protected_entries(version,key)
+    # Open a real MANTRA WebView first. Attempting to enable the adapter
+    # must close it, explain the restart, and leave the preference unapplied.
+    app = subprocess.Popen([str(Path(sys.argv[1]).resolve())])
+    try:
+        window = until(lambda: find(None, "MANTRA   /   Local listening preview " + version))
+        post(window, 273, commands()["VISUALIZER"], 0)
+        visual=until(lambda: find("MantraMilkdrop", None))
+        # Creating the native frame precedes asynchronous WebView2 startup.
+        # Wait for the actual browser child before exercising a normal close.
+        until(lambda: child(visual, None, None, None))
+        button = until(lambda: child(window, None, "BUTTON", "Status"))
+        post(window, 273, control_id(button), 0)
+        popup = until(lambda: find("#32768", None))
+        menu = until(lambda: send(popup, 0x1e1, 0, 0))
+        choices = submenu(submenu(menu, 0), 1)
+        cmd = command(choices, next(i for i, label in enumerate(labels(choices)) if label.endswith("(up)")))
+        post(window, 0x1f, 0, 0)
+        until(lambda: not find("#32768", None))
+        post(window, 273, cmd, 0)
+        dialog = until(lambda: find("#32770", "ChickenShield"))
+        assert not find("MantraMilkdrop", None)
+        try:
+            with winreg.OpenKey(winreg.HKEY_CURRENT_USER, key) as handle:
+                winreg.QueryValueEx(handle, "Adapter")
+        except FileNotFoundError:
+            pass
+        else:
+            raise AssertionError("Adapter applied during an unverified web session")
+        assert post(dialog, 0x0010, 0, 0)  # WM_CLOSE, equivalent to closing the message box
+        until(lambda: not is_window(dialog))
+        post(window, 16, 0, 0)
+        assert app.wait(25) == 0
+    finally:
+        if app.poll() is None:
+            app.kill()
+            app.wait()
+    # A clean restart after a real browser session must allow the user to
+    # select the adapter again. Only the player can retire a runtime ticket.
+    try:
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, key+r"\PendingWebRuntimes") as handle:
+            assert winreg.QueryInfoKey(handle)[1] == 0, "WebView2 exit remains unverified after clean shutdown"
+    except FileNotFoundError:
+        pass
+    check_protected_entries(version,key)
+    print("Normal shutdown retired the prior WebView2 runtime ticket.",flush=True)
+
 
 if __name__ == "__main__":
     main()

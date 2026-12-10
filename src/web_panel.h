@@ -26,7 +26,9 @@ struct Message:Handler<ICoreWebView2WebMessageReceivedEventHandler>{
 struct Ready:Handler<ICoreWebView2CreateCoreWebView2ControllerCompletedHandler>{
     Ready():Handler(L"{6c4819f3-c9b7-4260-8127-c9f5bde7f68c}"){}
     HRESULT STDMETHODCALLTYPE Invoke(HRESULT hr,ICoreWebView2Controller *c) override{
-        if(!current())return S_OK;
+        // The user can close the host while the async controller is starting.
+        // Explicitly close that late controller so its runtime can drain.
+        if(!current()){if(SUCCEEDED(hr) && c)c->Close();return S_OK;}
         if(FAILED(hr)|| !c || FAILED(c->get_CoreWebView2(&browser))){failure();return S_OK;}
         controller=c;c->AddRef();resize();c->put_IsVisible(TRUE);
         HRSRC res=FindResourceW(nullptr,MAKEINTRESOURCEW(page_resource),MAKEINTRESOURCEW(10));
