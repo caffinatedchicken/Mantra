@@ -67,7 +67,7 @@ struct EncoderSandbox {
         bool ok=UpdateProcThreadAttribute(attrs,0,PROC_THREAD_ATTRIBUTE_SECURITY_CAPABILITIES,&caps,sizeof(caps),nullptr,nullptr) &&
                 UpdateProcThreadAttribute(attrs,0,PROC_THREAD_ATTRIBUTE_CHILD_PROCESS_POLICY,&no_children,sizeof(no_children),nullptr,nullptr) &&
                 CreateProcessW((dir/L"ffmpeg.exe").c_str(),cmd.data(),nullptr,nullptr,FALSE,
-                               CREATE_NO_WINDOW|CREATE_SUSPENDED|EXTENDED_STARTUPINFO_PRESENT,nullptr,dir.c_str(),&si.StartupInfo,&pi);
+                               DETACHED_PROCESS|CREATE_SUSPENDED|EXTENDED_STARTUPINFO_PRESENT,nullptr,dir.c_str(),&si.StartupInfo,&pi);
         DWORD launchError=ok?ERROR_SUCCESS:GetLastError();
         DeleteProcThreadAttributeList(attrs);
         if(!ok)return failed(L"Could not start the isolated encoder",launchError);

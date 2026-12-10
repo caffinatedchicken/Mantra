@@ -88,7 +88,10 @@ def main():
     try:
         window = until(lambda: find(None, "MANTRA   /   Local listening preview " + version))
         post(window, 273, commands()["VISUALIZER"], 0)
-        until(lambda: find("MantraMilkdrop", None))
+        visual=until(lambda: find("MantraMilkdrop", None))
+        # Creating the native frame precedes asynchronous WebView2 startup.
+        # Wait for the actual browser child before exercising a normal close.
+        until(lambda: child(visual, None, None, None))
         button = until(lambda: child(window, None, "BUTTON", "Status"))
         post(window, 273, control_id(button), 0)
         popup = until(lambda: find("#32768", None))
