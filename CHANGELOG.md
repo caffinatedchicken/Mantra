@@ -2,6 +2,8 @@
 
 ## Unreleased · ChickenShield development branch
 
+Added adapter-bound DNS for named shares, a protected HTTPS transport for music and discovery, and a startup guard for both embedded web windows. The application-wide status remains grey pending full verification.
+
 Added a Status menu, adapter selection by stable Windows identity and an optional public IP diagnostic bound to that adapter. The application-wide kill switch remains under development.
 
 With an adapter selected, the player can browse a mapped drive or UNC share and decode FLAC through a signed, adapter-bound SMB connection. It checks the Windows share account and can prompt for a share-specific credential. The packaged decoder was exercised with a separate NAS account across tunnel loss, reconnection and player restart.

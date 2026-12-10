@@ -2,6 +2,8 @@
 
 ### ChickenShield release blockers
 
+Verify that the MANTRA-specific web runtime has finished shutting down after its host exits, including a forced close. Capture traffic at the alternate adapter during the final Windows integration run.
+
 - Packaged SMB browse and decode have passed with a separate NAS credential over WireGuard for UNC and mapped paths, including refusal without a saved credential, tunnel interruption, reconnection and fresh player processes. Check interactive credential entry, save and cancel on a Windows desktop.
 - Constrain DNS and certificate-related network activity delegated to Windows services.
 - Apply policy before a network-capable helper starts, including WebView2 and an external encoder. Scope rules to MANTRA so other applications sharing a runtime can continue normally.

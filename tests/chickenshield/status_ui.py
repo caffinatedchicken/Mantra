@@ -147,6 +147,10 @@ def main():
             if app.poll() is None:
                 app.kill()
                 app.wait()
+    # Leave the runner in its original, unconfigured state for the next
+    # independent test (Album Forge uses an ordinary localhost fixture).
+    with winreg.OpenKey(winreg.HKEY_CURRENT_USER, key, 0, winreg.KEY_SET_VALUE) as handle:
+        winreg.DeleteValue(handle, "Adapter")
     print("Selected adapter persisted across packaged player restart; protection stayed disabled.")
 
 if __name__ == "__main__":

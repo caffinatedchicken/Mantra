@@ -47,7 +47,7 @@ func main() {
     if err!=nil {log.Fatal(err)}
     peer:=device.NewDevice(tunnel,conn.NewDefaultBind(),device.NewLogger(device.LogLevelError,"peer: "))
     defer peer.Close()
-    config:=fmt.Sprintf("private_key=%x\nlisten_port=49179\npublic_key=%x\nallowed_ip=192.0.2.77/32\nallowed_ip=fd37:97c3::77/128\n",private,client)
+    config:=fmt.Sprintf("private_key=%x\nlisten_port=0\npublic_key=%x\nallowed_ip=192.0.2.77/32\nallowed_ip=fd37:97c3::77/128\n",private,client)
     if err=peer.IpcSet(config);err!=nil {log.Fatal("invalid tunnel configuration")}
     if err=peer.Up();err!=nil {log.Fatal(err)}
     for _,addr:=range addresses {
@@ -69,6 +69,13 @@ func main() {
         }
         if err:=serveHTTPS(endpoints,certFile);err!=nil{log.Fatal(err)}
     }
-    fmt.Println("ready")
+    state,err:=peer.IpcGet()
+    if err!=nil{log.Fatal("test tunnel status unavailable")}
+    port:=0
+    for _,line:=range strings.Split(state,"\n"){
+        if strings.HasPrefix(line,"listen_port="){fmt.Sscanf(line,"listen_port=%d",&port);break}
+    }
+    if port<1 || port>65535{log.Fatal("missing bound UDP port")}
+    fmt.Printf("ready %d\n",port)
     input.Scan() // Fixture parent owns this process and signals shutdown by closing stdin.
 }

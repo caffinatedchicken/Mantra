@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 #pragma once
 #include <stdint.h>
+#include "shield_web.h"
 
 extern "C" {
 __declspec(dllimport) int ShieldHTTPRequest(const GUID*,const WCHAR*,const WCHAR*,unsigned short,
@@ -10,6 +11,10 @@ __declspec(dllimport) void ShieldHTTPClose(uintptr_t);
 }
 
 struct Request{
+    struct ModeLease {
+        HANDLE handle=nullptr;
+        ~ModeLease(){if(handle)CloseHandle(handle);}
+    } lease; // Destroyed after the WinHTTP handles.
     Internet session,conn,req;
     bool tls_error=false;
     uintptr_t protected_handle=0;
@@ -22,11 +27,9 @@ struct Request{
     Request& operator=(const Request&)=delete;
 
     bool open(const wchar_t *host,INTERNET_PORT port,const wchar_t *path,std::string *body=nullptr){
-        GUID guid{};DWORD count=sizeof(guid);
-        LONG rc=RegGetValueW(HKEY_CURRENT_USER,L"Software\\MANTRA\\ChickenShield",L"Adapter",
-                              RRF_RT_REG_BINARY,nullptr,&guid,&count);
-        if(rc!=ERROR_FILE_NOT_FOUND && rc!=ERROR_PATH_NOT_FOUND){
-            if(rc || count!=sizeof(guid))return false;
+        GUID guid{};
+        if(shield_request_mode(&guid,&lease.handle)!=ERROR_SUCCESS)return false;
+        if(!lease.handle){
             return ShieldHTTPRequest(&guid,host,path,port,body?body->data():nullptr,body?(uint32_t)body->size():0,
                                      &protected_handle,&status,&length,retry_after,128)!=0;
         }

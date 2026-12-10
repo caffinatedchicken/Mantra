@@ -1,14 +1,31 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 #pragma once
 #include "shield_web.h"
+#include <sddl.h>
+#include <strsafe.h>
 
 // Serialize web startup and enabling protection across MANTRA instances in
 // this logon session. Keep the runtime marker even after its last window
 // closes: controller destruction does not prove browser-process exit.
-static const wchar_t web_marker[]=L"Local\\MANTRA-WebView2-in-use-v1";
+// The adapter preference is per user and spans logon sessions. Give our
+// coordination objects the same scope without touching shared runtimes.
+static BOOL policy_name(const wchar_t *suffix,wchar_t name[256]){
+    HANDLE token;
+    if(!OpenProcessToken(GetCurrentProcess(),TOKEN_QUERY,&token))return FALSE;
+    union { TOKEN_USER alignment; BYTE bytes[sizeof(TOKEN_USER)+SECURITY_MAX_SID_SIZE]; } info;
+    DWORD size=sizeof(info);LPWSTR sid=NULL;
+    BOOL ok=GetTokenInformation(token,TokenUser,&info,size,&size) &&
+            ConvertSidToStringSidW(((TOKEN_USER*)&info)->User.Sid,&sid);
+    CloseHandle(token);
+    if(ok)ok=SUCCEEDED(StringCchPrintfW(name,256,L"Global\\MANTRA-%ls-%ls",sid,suffix));
+    if(sid)LocalFree(sid);
+    return ok;
+}
 static HANDLE runtime_marker;
 static HANDLE web_policy_lock(void){
-    HANDLE lock=CreateMutexW(NULL,FALSE,L"Local\\MANTRA-WebView2-policy-v1");
+    wchar_t name[256];
+    if(!policy_name(L"network-mode-v1",name))return NULL;
+    HANDLE lock=CreateMutexW(NULL,FALSE,name);
     if(lock){
         DWORD rc=WaitForSingleObject(lock,3000);
         if(rc==WAIT_OBJECT_0 || rc==WAIT_ABANDONED)return lock;
@@ -17,6 +34,20 @@ static HANDLE web_policy_lock(void){
     return NULL;
 }
 static void web_policy_unlock(HANDLE lock){ReleaseMutex(lock);CloseHandle(lock);}
+LONG shield_request_mode(GUID *adapter,HANDLE *lease){
+    *lease=NULL;
+    HANDLE lock=web_policy_lock();
+    if(!lock)return ERROR_BUSY;
+    LONG rc=share_adapter(adapter);
+    if(rc==ERROR_FILE_NOT_FOUND || rc==ERROR_PATH_NOT_FOUND){
+        wchar_t name[256];
+        if(policy_name(L"native-network-active-v1",name))
+            *lease=CreateEventW(NULL,TRUE,FALSE,name);
+        rc=*lease?ERROR_SUCCESS:ERROR_ACCESS_DENIED;
+    }
+    web_policy_unlock(lock);
+    return rc;
+}
 BOOL shield_allow_web(HWND owner){
     HANDLE lock=web_policy_lock();
     BOOL allowed=FALSE;
@@ -24,7 +55,8 @@ BOOL shield_allow_web(HWND owner){
         GUID guid;
         LONG rc=share_adapter(&guid);
         if(rc==ERROR_FILE_NOT_FOUND || rc==ERROR_PATH_NOT_FOUND){
-            if(!runtime_marker)runtime_marker=CreateEventW(NULL,TRUE,FALSE,web_marker);
+            wchar_t name[256];
+            if(!runtime_marker && policy_name(L"web-runtime-used-v1",name))runtime_marker=CreateEventW(NULL,TRUE,FALSE,name);
             allowed=runtime_marker!=NULL;
         }
         web_policy_unlock(lock);
@@ -36,9 +68,22 @@ BOOL shield_allow_web(HWND owner){
 static LONG select_shield_adapter(HWND owner,const GUID *adapter){
     HANDLE lock=web_policy_lock();
     if(!lock)return ERROR_BUSY;
-    HANDLE marker=OpenEventW(SYNCHRONIZE,FALSE,web_marker);
+    wchar_t name[256];
+    if(!policy_name(L"web-runtime-used-v1",name)){web_policy_unlock(lock);return ERROR_ACCESS_DENIED;}
+    HANDLE marker=OpenEventW(SYNCHRONIZE,FALSE,name);
     DWORD rc=marker?ERROR_BUSY:GetLastError();
     if(marker)CloseHandle(marker);
+    if(rc==ERROR_FILE_NOT_FOUND){
+        if(!policy_name(L"native-network-active-v1",name)){web_policy_unlock(lock);return ERROR_ACCESS_DENIED;}
+        HANDLE active=OpenEventW(SYNCHRONIZE,FALSE,name);
+        rc=active?ERROR_BUSY:GetLastError();
+        if(active){
+            CloseHandle(active);web_policy_unlock(lock);
+            MessageBoxW(owner,L"A network request is still open. Stop streaming or let the request finish, then select the adapter again.",
+                        L"ChickenShield",MB_OK|MB_ICONINFORMATION);
+            return ERROR_BUSY;
+        }
+    }
     if(rc==ERROR_FILE_NOT_FOUND){
         rc=RegSetKeyValueW(HKEY_CURRENT_USER,shield_key,L"Adapter",REG_BINARY,adapter,sizeof(*adapter));
     }

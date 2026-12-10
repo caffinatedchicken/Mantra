@@ -27,7 +27,7 @@ $peerStart.EnvironmentVariables['MANTRA_FIXTURE_CERT']=(Join-Path $Root 'test-tl
 $peerStart.RedirectStandardInput=$true
 $peerStart.RedirectStandardOutput=$true
 $peer=$null
-Set-Content -Encoding ascii $conf "[Interface]`nPrivateKey = $key`nAddress = 192.0.2.77/32, fd37:97c3::77/128`n[Peer]`nPublicKey = $peerPublic`nEndpoint = 127.0.0.1:49179`nAllowedIPs = 192.0.2.78/32, 192.0.2.79/32, fd37:97c3::78/128"
+
 function Adapter {
     $until=[DateTime]::UtcNow.AddSeconds(25)
     do {
@@ -49,7 +49,9 @@ try {
     $peer.StandardInput.WriteLine($peerKey)
     $peer.StandardInput.WriteLine($clientPublic)
     $ready=$peer.StandardOutput.ReadLineAsync()
-    if (!$ready.Wait(12000) -or $ready.Result -ne 'ready') { throw 'Userspace tunnel peer did not start' }
+    if (!$ready.Wait(12000) -or $ready.Result -notmatch '^ready ([0-9]+)$') { throw 'Userspace tunnel peer did not start' }
+    $peerPort=[int]$ready.Result.Substring(6)
+    Set-Content -Encoding ascii $conf "[Interface]`nPrivateKey = $key`nAddress = 192.0.2.77/32, fd37:97c3::77/128`n[Peer]`nPublicKey = $peerPublic`nEndpoint = 127.0.0.1:$peerPort`nAllowedIPs = 192.0.2.78/32, 192.0.2.79/32, fd37:97c3::78/128"
     & $manager /installtunnelservice $conf
     if ($LASTEXITCODE) { throw 'Tunnel service installation failed' }
     $first=Adapter
