@@ -11,6 +11,7 @@
 #include <cwctype>
 #ifdef _WIN32
 #include <windows.h>
+#include "share_stream.h"
 #endif
 namespace fs=std::filesystem;
 struct Edition {std::wstring path,sample,server;uint64_t offset=0;unsigned bytes=0,bits=0,rate=0;std::string title,id;std::vector<int> genres;};
@@ -81,17 +82,23 @@ int roulette_scan(Roulette *r,int (*cancelled)()){
             if((cancelled && cancelled()) || r->cancelled.load())return 0;
             auto folder=std::move(pending.back());pending.pop_back();
             if(!visited.insert(key(folder)).second)continue;
+#ifdef _WIN32
+            if(protected_share(folder.c_str()))continue;
+#endif
             std::error_code ec;
             fs::path sample;
             for(fs::directory_iterator it(folder,fs::directory_options::skip_permission_denied,ec),end;!ec && it!=end;it.increment(ec)){
                 if((cancelled && cancelled()) || r->cancelled.load())return 0;
                 const auto &p=it->path();
                 std::error_code error;
-                if(it->is_directory(error)){
 #ifdef _WIN32
-                    DWORD attr=GetFileAttributesW(p.c_str());
-                    if(attr==INVALID_FILE_ATTRIBUTES || (attr&FILE_ATTRIBUTE_REPARSE_POINT))continue;
+                // Inspect the entry itself before asking filesystem to follow its target.
+                DWORD attr=GetFileAttributesW(p.c_str());
+                if(attr==INVALID_FILE_ATTRIBUTES)continue;
+                if((attr&FILE_ATTRIBUTE_REPARSE_POINT) &&
+                   ((attr&FILE_ATTRIBUTE_DIRECTORY) || protected_share(p.c_str())))continue;
 #endif
+                if(it->is_directory(error)){
                     if(!it->is_symlink(error))pending.push_back(p);
                 }else if(it->is_regular_file(error) && fold(p.extension().u8string())==".flac" &&
                          (sample.empty() || p.filename()<sample.filename()))sample=p;
@@ -100,6 +107,7 @@ int roulette_scan(Roulette *r,int (*cancelled)()){
             if(sample.empty())continue;
             EditionTags info;auto &tags=info.tags;
 #ifdef _WIN32
+            if(protected_share(sample.c_str()))continue;
             drflac *flac=drflac_open_file_with_metadata_w(sample.c_str(),edition_tags,&info,nullptr);
 #else
             drflac *flac=drflac_open_file_with_metadata(sample.c_str(),edition_tags,&info,nullptr);

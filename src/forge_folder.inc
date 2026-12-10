@@ -25,7 +25,7 @@ static bool navigate(HWND h,State &s,const fs::path &path){
     SetDlgItemTextW(h,PathBox,s.current.c_str());SendDlgItemMessageW(h,Folders,LB_RESETCONTENT,0,0);
     for(;it!=end && !ec;it.increment(ec)){
         std::error_code error;
-        if(it->is_directory(error))SendDlgItemMessageW(h,Folders,LB_ADDSTRING,0,(LPARAM)it->path().filename().c_str());
+        if(!protected_share(it->path().c_str()) && it->is_directory(error))SendDlgItemMessageW(h,Folders,LB_ADDSTRING,0,(LPARAM)it->path().filename().c_str());
     }
     SetDlgItemTextW(h,Message,ec?L"Some folders could not be listed.":L"");
     return true;

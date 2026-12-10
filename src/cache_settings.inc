@@ -43,7 +43,9 @@ struct DiskLock{
     explicit DiskLock(const fs::path &dir){
         if(protected_share(dir.c_str()))return;
         std::error_code ec;fs::create_directories(dir,ec);if(ec)return;
-        file=CreateFileW((dir/L".mantra-lock").c_str(),GENERIC_READ|GENERIC_WRITE,0,nullptr,OPEN_ALWAYS,FILE_ATTRIBUTE_HIDDEN,nullptr);
+        auto path=dir/L".mantra-lock";
+        if(protected_share(path.c_str()))return;
+        file=CreateFileW(path.c_str(),GENERIC_READ|GENERIC_WRITE,0,nullptr,OPEN_ALWAYS,FILE_ATTRIBUTE_HIDDEN,nullptr);
     }
     ~DiskLock(){if(file!=INVALID_HANDLE_VALUE)CloseHandle(file);}
     explicit operator bool()const{return file!=INVALID_HANDLE_VALUE;}

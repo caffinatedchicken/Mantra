@@ -19,6 +19,7 @@ struct CachedInput{
     ~CachedInput(){closing=true;if(worker.joinable())worker.join();if(file!=INVALID_HANDLE_VALUE)CloseHandle(file);}
     bool active()const{return ram || file!=INVALID_HANDLE_VALUE;}
     bool open(const fs::path &path){
+        if(protected_share(path.c_str()))return false;
         file=CreateFileW(path.c_str(),GENERIC_READ,FILE_SHARE_READ|FILE_SHARE_DELETE,nullptr,OPEN_EXISTING,FILE_ATTRIBUTE_NORMAL,nullptr);
         LARGE_INTEGER n;if(file!=INVALID_HANDLE_VALUE && GetFileSizeEx(file,&n) && n.QuadPart>=4){length=n.QuadPart;return true;}
         if(file!=INVALID_HANDLE_VALUE)CloseHandle(file);file=INVALID_HANDLE_VALUE;return false;
@@ -83,7 +84,9 @@ static bool prepare_cache(Query &q,HANDLE stop,CachedInput &in,std::unique_ptr<R
         try{bytes=std::make_shared<Bytes>((size_t)size);}catch(const std::bad_alloc&){return false;}
     }else{
         if(!trim_disk(disk->dir,o.mib*MiB,size))return false;
-        disk->partial=filename(disk->dir,entry);disk->partial.replace_extension(".partial");
+        auto partial=filename(disk->dir,entry);partial.replace_extension(".partial");
+        if(protected_share(partial.c_str()))return false;
+        disk->partial=partial;
         const DWORD share=FILE_SHARE_READ|FILE_SHARE_WRITE|FILE_SHARE_DELETE;
         disk->writer=CreateFileW(disk->partial.c_str(),GENERIC_WRITE,share,nullptr,CREATE_ALWAYS,FILE_ATTRIBUTE_NORMAL,nullptr);
         if(disk->writer==INVALID_HANDLE_VALUE)return false;
