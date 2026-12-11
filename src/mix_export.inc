@@ -68,6 +68,8 @@ static wstring display_title(const MixTrack &t){
     return t.title.empty()?fs::path(t.path).stem().wstring():t.title;
 }
 static void inspect(Export &job){
+    LocalStorageAccess access;
+    if(access.status!=ERROR_SUCCESS)return;
     for(size_t i=0;i<job.tracks.size() && !job.cancel;++i){
         auto &t=job.tracks[i];NavRef ref;
         if(nav_ref(t.path,ref)){
@@ -75,7 +77,7 @@ static void inspect(Export &job){
             if(load_login(q))fetch(q);
             if(q.ok){if(!q.song_name.empty())t.title=q.song_name;if(!q.artist_name.empty())t.artist=q.artist_name;
                 job.sizes[i]=q.song_bytes;t.seconds=q.song_seconds;}
-        }else if(protected_share(t.path.c_str())){
+        }else if(!access.allows(t.path)){
             ShareInput source;
             if(!open_share(t.path.c_str(),nullptr,0,0,&source.handle)){
                 auto size=ShieldSeek(source.handle,0,2);
@@ -95,12 +97,13 @@ static void inspect(Export &job){
 }
 static void run(Export &job){
     fs::path target=job.dir/job.name;
-    if(protected_share(job.dir.c_str())){job.error=L"Choose a local or USB destination for protected exports.";return;}
+    LocalStorageAccess access;
+    if(!access.allows(target) || (!job.cover.empty() && !access.allows(job.cover))){job.error=L"Choose a local or USB destination for protected exports.";return;}
     if(fs::exists(target)){job.error=L"That compilation folder already exists. Choose a new name.";return;}
     GUID guid{};wchar_t id[40]{};
     if(FAILED(CoCreateGuid(&guid)) || !StringFromGUID2(guid,id,40))throw std::runtime_error("temp name");
     auto tmp=job.dir/(wstring(L".mantra-")+id);
-    if(!fs::create_directory(tmp))throw std::runtime_error("temp folder");
+    if(!access.allows(tmp) || !fs::create_directory(tmp))throw std::runtime_error("temp folder");
     Stage stage{tmp};
     std::vector<wstring> names(job.tracks.size());
     size_t complete=0;
@@ -117,7 +120,7 @@ static void run(Export &job){
                     job.row(i,title,L"Failed to download (connection or cache limit)");continue;
                 }
             }
-            else if(protected_share(t.path.c_str())){
+            else if(!access.allows(t.path)){
                 input=tmp/L"source.partial";
                 if(!stage_share(job,t.path,input)){
                     job.row(i,title,L"Could not read the protected share. Check the adapter, saved login and cache limit.");continue;
