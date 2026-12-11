@@ -132,13 +132,15 @@ static void skin_picture(void *ctx,drflac_metadata *m){
 typedef struct {HWND owner;unsigned generation;wchar_t track[32768];} SkinArtJob;
 static DWORD WINAPI skin_art_worker(void *arg){
     SkinArtJob *job=arg;HBITMAP bitmap=NULL;int hue=-1;
+    HANDLE lease=NULL;
     if(!wcsncmp(job->track,L"nav://",6))bitmap=nav_track_cover(job->track);
-    else if(!protected_share(job->track)){
+    else if(native_file_access(job->track,&lease)){
         SkinPicture pic={0};
         drflac *f=drflac_open_file_with_metadata_w(job->track,skin_picture,&pic,NULL);
         if(f)drflac_close(f);
         bitmap=load_cover(job->track,pic.offset,pic.size);
     }
+    if(lease)CloseHandle(lease);
     if(bitmap){
         HDC dc=CreateCompatibleDC(NULL);HGDIOBJ old=SelectObject(dc,bitmap);
         int votes[24]={0};

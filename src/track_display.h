@@ -7,13 +7,14 @@ static struct {wchar_t path[32768],artist[512],album[512],title[512];} lookup_jo
 static HANDLE lookup_thread;
 static BOOL display_pending;
 static DWORD WINAPI lookup_track(void *unused){
+    HANDLE lease=NULL;
     if(!wcsncmp(lookup_job.path,L"nav://",6)){
         HRESULT hr=CoInitializeEx(NULL,COINIT_MULTITHREADED);
         if(SUCCEEDED(hr)){
             nav_describe_track(lookup_job.path,lookup_job.artist,lookup_job.album,lookup_job.title);
             CoUninitialize();
         }
-    }else if(!protected_share(lookup_job.path)){
+    }else if(native_file_access(lookup_job.path,&lease)){
         AlbumTags t={0};drflac *f=drflac_open_file_with_metadata_w(lookup_job.path,album_tags,&t,NULL);
         if(f){
             drflac_close(f);
@@ -22,6 +23,7 @@ static DWORD WINAPI lookup_track(void *unused){
             MultiByteToWideChar(CP_UTF8,0,t.title,-1,lookup_job.title,512);
         }
     }
+    if(lease)CloseHandle(lease);
     return 0;
 }
 static void poll_track_display(void){

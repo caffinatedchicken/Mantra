@@ -98,6 +98,12 @@ static HWND seek_bar, time_label;
 static unsigned shown_track;
 static BOOL dragging;
 #include "album_tags.h"
+// Keep ordinary file access and activation of adapter protection mutually exclusive.
+static BOOL native_file_access(const wchar_t *path,HANDLE *lease){
+    GUID adapter;
+    return shield_request_mode(&adapter,lease)==ERROR_SUCCESS &&
+           (*lease || shield_plain_local(path));
+}
 #include "track_display.h"
 #include "front_plate.h"
 #include "transport_icons.h"
@@ -270,16 +276,17 @@ static void show_album_info(void) {
     if(!wcsncmp(selected,L"nav://",6)){SetWindowTextW(album_info,mp3_path(selected)?L"Server · MP3":L"Server · original FLAC");return;}
     SetWindowTextW(album_info,L"");
     if(!selected[0]){if(TreeView_GetSelection(albums) && !folder_path(TreeView_GetSelection(albums)))SetWindowTextW(album_info,L"Server · select an album to see its tracks");return;}
-    if(protected_share(selected))return;
+    HANDLE lease=NULL;
+    if(!native_file_access(selected,&lease))return;
     AlbumTags tags={0};
     drflac *f=drflac_open_file_with_metadata_w(selected,album_tags,&tags,NULL);
-    if(!f)return;
+    if(!f){if(lease)CloseHandle(lease);return;}
     wchar_t artist[512]=L"",album[512]=L"",line[1200];
     MultiByteToWideChar(CP_UTF8,0,tags.artist,-1,artist,512);
     MultiByteToWideChar(CP_UTF8,0,tags.album,-1,album,512);
     swprintf(line,1200,L"%ls%ls%ls%lsFirst track: %u-bit / %u Hz",artist,
         *artist && *album ? L" — " : L"",album,*artist || *album ? L"   ·   " : L"",f->bitsPerSample,f->sampleRate);
-    drflac_close(f);SetWindowTextW(album_info,line);
+    drflac_close(f);if(lease)CloseHandle(lease);SetWindowTextW(album_info,line);
 }
 static void load_tracks(void) {
     HTREEITEM item=TreeView_GetSelection(albums);
@@ -289,7 +296,8 @@ static void load_tracks(void) {
     selected[0]=0;album_selection=FALSE;
     nav_view(item);
     if(!folder)return;
-    if(protected_share(folder)){
+    HANDLE lease=NULL;
+    if(!native_file_access(folder,&lease)){
         uintptr_t list=0;
         if(open_share(folder,win,1,1,&list)){status(L"Protected share unavailable.");return;}
         wchar_t name[MAX_PATH];int directory,rc;
@@ -303,13 +311,13 @@ static void load_tracks(void) {
         return;
     }
     wchar_t *pattern=folder_join(folder,L"*.flac");
-    if(!pattern)return;
+    if(!pattern){if(lease)CloseHandle(lease);return;}
     WIN32_FIND_DATAW ent;HANDLE h=FindFirstFileW(pattern,&ent);
     if(h!=INVALID_HANDLE_VALUE){
         do{if(!(ent.dwFileAttributes&FILE_ATTRIBUTE_DIRECTORY))SendMessageW(tracks,LB_ADDSTRING,0,(LPARAM)ent.cFileName);}while(FindNextFileW(h,&ent));
         FindClose(h);
     }
-    free(pattern);
+    free(pattern);if(lease)CloseHandle(lease);
     SendMessageW(tracks,LB_SETCURSEL,0,0);
 }
 static void choose_track(void) {
