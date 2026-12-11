@@ -39,13 +39,13 @@ static void trim_memory(uint64_t limit,uint64_t incoming){
 }
 // Serialise changes across portable copies using the same directory.
 struct DiskLock{
-    LocalStorageAccess access;
+    std::shared_ptr<LocalStorageAccess> access=std::make_shared<LocalStorageAccess>();
     HANDLE file=INVALID_HANDLE_VALUE;
     explicit DiskLock(const fs::path &dir){
-        if(!access.allows(dir))return;
+        if(!access->allows(dir))return;
         std::error_code ec;fs::create_directories(dir,ec);if(ec)return;
         auto path=dir/L".mantra-lock";
-        if(!access.allows(path))return;
+        if(!access->allows(path))return;
         file=CreateFileW(path.c_str(),GENERIC_READ|GENERIC_WRITE,0,nullptr,OPEN_ALWAYS,FILE_ATTRIBUTE_HIDDEN,nullptr);
     }
     ~DiskLock(){if(file!=INVALID_HANDLE_VALUE)CloseHandle(file);}

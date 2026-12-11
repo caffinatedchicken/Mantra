@@ -8,6 +8,8 @@ static bool audio_prefix(const unsigned char *data,bool mp3){
          (data[1]&0x18)!=8 && (data[2]&0xf0)!=0xf0 && (data[2]&0x0c)!=0x0c);
 }
 struct CachedInput{
+    // The file handle can outlive the download and its directory lock.
+    std::shared_ptr<LocalStorageAccess> storage;
     HANDLE file=INVALID_HANDLE_VALUE;
     std::shared_ptr<Bytes> ram;
     uint64_t length=0,pos=0;
@@ -19,7 +21,7 @@ struct CachedInput{
     ~CachedInput(){closing=true;if(worker.joinable())worker.join();if(file!=INVALID_HANDLE_VALUE)CloseHandle(file);}
     bool active()const{return ram || file!=INVALID_HANDLE_VALUE;}
     bool open(const fs::path &path){
-        if(protected_share(path.c_str()))return false;
+        if(!storage || !storage->allows(path))return false;
         file=CreateFileW(path.c_str(),GENERIC_READ,FILE_SHARE_READ|FILE_SHARE_DELETE,nullptr,OPEN_EXISTING,FILE_ATTRIBUTE_NORMAL,nullptr);
         LARGE_INTEGER n;if(file!=INVALID_HANDLE_VALUE && GetFileSizeEx(file,&n) && n.QuadPart>=4){length=n.QuadPart;return true;}
         if(file!=INVALID_HANDLE_VALUE)CloseHandle(file);file=INVALID_HANDLE_VALUE;return false;
@@ -70,6 +72,7 @@ static bool prepare_cache(Query &q,HANDLE stop,CachedInput &in,std::unique_ptr<R
         }else{
             disk->dir=cache_dir(o);disk->lock=std::make_unique<DiskLock>(disk->dir);
             if(!*disk->lock)return false;
+            in.storage=disk->lock->access;
             filling_disk=disk->dir;
             std::error_code ec;
             for(auto &e:disk_rows(disk->dir,ec))if(e.id==id && in.open(filename(disk->dir,e))){buffered=100;playback_link=LINK_CACHE;return true;}
@@ -85,7 +88,7 @@ static bool prepare_cache(Query &q,HANDLE stop,CachedInput &in,std::unique_ptr<R
     }else{
         if(!trim_disk(disk->dir,o.mib*MiB,size))return false;
         auto partial=filename(disk->dir,entry);partial.replace_extension(".partial");
-        if(protected_share(partial.c_str()))return false;
+        if(!in.storage->allows(partial))return false;
         disk->partial=partial;
         const DWORD share=FILE_SHARE_READ|FILE_SHARE_WRITE|FILE_SHARE_DELETE;
         disk->writer=CreateFileW(disk->partial.c_str(),GENERIC_WRITE,share,nullptr,CREATE_ALWAYS,FILE_ATTRIBUTE_NORMAL,nullptr);
