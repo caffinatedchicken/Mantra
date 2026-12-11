@@ -15,7 +15,8 @@ static fs::path selected(HWND h,const State &s){
 }
 static bool navigate(HWND h,State &s,const fs::path &path){
     std::error_code ec;
-    if(protected_share(path.c_str())){
+    LocalStorageAccess access;
+    if(!access.allows(path)){
         SetDlgItemTextW(h,Message,L"Choose a local or USB destination while ChickenShield is configured.");return false;}
     fs::directory_iterator it(path,ec),end;
     if(!path.is_absolute() || ec){
@@ -25,7 +26,7 @@ static bool navigate(HWND h,State &s,const fs::path &path){
     SetDlgItemTextW(h,PathBox,s.current.c_str());SendDlgItemMessageW(h,Folders,LB_RESETCONTENT,0,0);
     for(;it!=end && !ec;it.increment(ec)){
         std::error_code error;
-        if(!protected_share(it->path().c_str()) && it->is_directory(error))SendDlgItemMessageW(h,Folders,LB_ADDSTRING,0,(LPARAM)it->path().filename().c_str());
+        if(access.allows(it->path()) && it->is_directory(error))SendDlgItemMessageW(h,Folders,LB_ADDSTRING,0,(LPARAM)it->path().filename().c_str());
     }
     SetDlgItemTextW(h,Message,ec?L"Some folders could not be listed.":L"");
     return true;
@@ -39,7 +40,8 @@ static INT_PTR CALLBACK new_folder(HWND h,UINT msg,WPARAM w,LPARAM l){
         if(!valid_name(name)){SetDlgItemTextW(h,Message,L"Enter a valid folder name.");return TRUE;}
         auto &path=*(fs::path*)GetWindowLongPtrW(h,DWLP_USER);
         auto child=path/name;std::error_code ec;
-        if(protected_share(child.c_str()) || !fs::create_directory(child,ec)){SetDlgItemTextW(h,Message,L"Could not create that folder. Check the name and permissions.");return TRUE;}
+        LocalStorageAccess access;
+        if(!access.allows(child) || !fs::create_directory(child,ec)){SetDlgItemTextW(h,Message,L"Could not create that folder. Check the name and permissions.");return TRUE;}
         path=child;EndDialog(h,IDOK);return TRUE;
     }
     if(msg==WM_CLOSE || (msg==WM_COMMAND && LOWORD(w)==IDCANCEL)){EndDialog(h,IDCANCEL);return TRUE;}
@@ -81,7 +83,7 @@ static INT_PTR CALLBACK dialog(HWND h,UINT msg,WPARAM w,LPARAM l){
         break;
     case Desktop:{
         wchar_t desktop[MAX_PATH]{};
-        if(SUCCEEDED(SHGetFolderPathW(nullptr,CSIDL_DESKTOPDIRECTORY,nullptr,0,desktop)))navigate(h,*s,desktop);
+        if(SUCCEEDED(SHGetFolderPathW(nullptr,CSIDL_DESKTOPDIRECTORY|CSIDL_FLAG_DONT_VERIFY,nullptr,0,desktop)))navigate(h,*s,desktop);
         break;}
     case Up:navigate(h,*s,s->current.parent_path());break;
     case Folders:if(HIWORD(w)==LBN_DBLCLK)navigate(h,*s,selected(h,*s));break;
@@ -95,7 +97,8 @@ static INT_PTR CALLBACK dialog(HWND h,UINT msg,WPARAM w,LPARAM l){
             if(DialogBoxParamW(GetModuleHandleW(nullptr),MAKEINTRESOURCEW(2860),h,new_folder,(LPARAM)&dest)==IDOK)navigate(h,*s,dest);
         }else{
             std::error_code ec;
-            if(protected_share(dest.c_str()) || !fs::is_directory(dest,ec)){SetDlgItemTextW(h,Message,L"That folder is unavailable.");break;}
+            LocalStorageAccess access;
+            if(!access.allows(dest) || !fs::is_directory(dest,ec)){SetDlgItemTextW(h,Message,L"That folder is unavailable.");break;}
             s->chosen=dest;EndDialog(h,IDOK);
         }
         break;}

@@ -8,7 +8,7 @@ static HWND library_tree;
 static std::map<HTREEITEM,std::pair<wstring,string>> leaves;
 static fs::path catalog_dir(){
     wchar_t home[MAX_PATH];
-    if(FAILED(SHGetFolderPathW(nullptr,CSIDL_LOCAL_APPDATA,nullptr,0,home)))return {};
+    if(FAILED(SHGetFolderPathW(nullptr,CSIDL_LOCAL_APPDATA|CSIDL_FLAG_DONT_VERIFY,nullptr,0,home)))return {};
     return fs::path(home)/L"MANTRA"/L"Navidrome";
 }
 static wstring wide(const string &s){
@@ -82,9 +82,9 @@ static void mount(Source source){
     if(h){sources.emplace(h,std::move(source));if(!filter_terms.empty())TreeView_Expand(library_tree,h,TVE_EXPAND);}
 }
 extern "C" void nav_load(HWND tree){
-    library_tree=tree;std::error_code ec;auto dir=catalog_dir();if(dir.empty())return;
+    library_tree=tree;std::error_code ec;LocalStorageAccess access;auto dir=catalog_dir();if(!access.allows(dir))return;
     for(fs::directory_iterator it(dir,ec),end;!ec && it!=end;it.increment(ec)){
-        auto p=it->path();if(p.extension()!=L".catalog" || it->file_size(ec)>64*1024*1024)continue;
+        auto p=it->path();if(p.extension()!=L".catalog" || !access.allows(p) || it->file_size(ec)>64*1024*1024)continue;
         std::ifstream f(p,std::ios::binary);NavCatalog c;
         if(read_catalog(f,c))mount({p,std::move(c)});
     }
@@ -97,12 +97,13 @@ static void unmount(HTREEITEM h){
 }
 extern "C" bool nav_remove(HTREEITEM h){
     auto it=sources.find(h);if(it==sources.end())return false;
+    LocalStorageAccess access;if(!access.allows(it->second.file))return false;
     std::error_code ec;fs::remove(it->second.file,ec);if(ec)return false;
     CredDeleteW((L"MANTRA/Navidrome/"+it->second.file.stem().wstring()).c_str(),CRED_TYPE_GENERIC,0);
     unmount(h);return true;
 }
 static bool save_source(const Query &q){
-    auto dir=catalog_dir();if(dir.empty())return false;
+    LocalStorageAccess access;auto dir=catalog_dir();if(!access.allows(dir))return false;
     std::error_code ec;fs::create_directories(dir,ec);if(ec)return false;
     HTREEITEM old=nullptr;fs::path file;NavCatalog c{utf8(q.url),utf8(q.user),q.albums,q.ampache};
     while(c.url.size()>8 && c.url.back()=='/')c.url.pop_back();
@@ -110,6 +111,7 @@ static bool save_source(const Query &q){
     GUID id;wchar_t guid[40];
     if(FAILED(CoCreateGuid(&id)) || !StringFromGUID2(id,guid,40))return false;
     auto temp=dir/(wstring(guid)+L".tmp");if(file.empty())file=dir/(wstring(guid)+L".catalog");
+    if(!access.allows(temp) || !access.allows(file))return false;
     std::ofstream f(temp,std::ios::binary);write_catalog(f,c);
     auto size=f.tellp();f.close();
     if(!f || size>64*1024*1024 || !MoveFileExW(temp.c_str(),file.c_str(),MOVEFILE_REPLACE_EXISTING|MOVEFILE_WRITE_THROUGH)){

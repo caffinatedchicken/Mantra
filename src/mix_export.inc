@@ -211,7 +211,7 @@ static INT_PTR CALLBACK progress(HWND h,UINT msg,WPARAM w,LPARAM l){
     auto &job=*active;int cmd=LOWORD(w);
     if(msg==WM_INITDIALOG){
         theme_dialog(h);wchar_t desktop[MAX_PATH]{};
-        SHGetFolderPathW(nullptr,CSIDL_DESKTOPDIRECTORY,nullptr,0,desktop);
+        SHGetFolderPathW(nullptr,CSIDL_DESKTOPDIRECTORY|CSIDL_FLAG_DONT_VERIFY,nullptr,0,desktop);
         SetDlgItemTextW(h,2831,L"Party Mix Vol. 1");SetDlgItemTextW(h,2832,desktop);
         choices(h,2834,{L"Original quality (copy audio)",L"MP3 320 kbps",L"MP3 192 kbps",L"MP3 128 kbps",L"FLAC 16-bit / 44.1 kHz",L"Custom"});
         choices(h,2835,{L"MP3",L"FLAC"});choices(h,2836,{L"320 kbps",L"256 kbps",L"192 kbps",L"128 kbps",L"96 kbps"});

@@ -2,7 +2,7 @@
 
 ### ChickenShield release blockers
 
-Verify that the MANTRA-specific web runtime has finished shutting down after its host exits, including a forced close. The default IPv4 route capture has observed all three control markers across tunnel loss and recovery. Independently validate a usable alternate IPv6 route before declaring dual-stack leak protection.
+The packaged web-policy test passed both graceful and forced termination. After a forced exit with an outstanding web runtime, enabling ChickenShield remains blocked until Windows restarts. Validate the isolated encoder and the independent IPv6 route while the selected tunnel is offline. The IPv4 underlay capture previously observed all three control markers.
 
 - Packaged SMB browse and decode have passed with a separate NAS credential over WireGuard for UNC and mapped paths, including refusal without a saved credential, tunnel interruption, reconnection and fresh player processes. Windows CI also verified interactive credential cancellation and a saved credential in a fresh player process.
 - Constrain DNS and certificate-related network activity delegated to Windows services.

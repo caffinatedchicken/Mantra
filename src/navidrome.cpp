@@ -8,7 +8,7 @@
 #include "nav_catalog.h"
 #include "mix_match.h"
 #include "forge_encoder.h"
-#include "share_stream.h"
+#include "shield_storage.h"
 #include "shield_picker.h"
 #include "../third_party/picojson/picojson.h"
 #include "album_tags.h"
