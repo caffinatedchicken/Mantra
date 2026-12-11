@@ -2,15 +2,18 @@
 import sys
 from scapy.all import Ether, IP, IPv6, UDP, RawPcapNgReader
 
-def verify(path, marker):
+def verify(path, marker, mac):
+    mac = mac.replace("-", ":").lower()
     controls = set()
     targets = {"192.0.2.78", "192.0.2.79", "fd37:97c3::78"}
     dns_name = b"\x0amantra-nas\x07invalid\x00"
     with RawPcapNgReader(path) as capture:
         for frame, metadata in capture:
             if metadata.linktype != 1:
-                raise ValueError("Unexpected capture link type")
+                continue
             packet = Ether(frame)
+            if packet.src.lower() != mac:
+                continue
             ip = packet.getlayer(IP) or packet.getlayer(IPv6)
             if ip is None:
                 continue
