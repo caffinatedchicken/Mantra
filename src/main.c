@@ -1063,7 +1063,10 @@ int WINAPI wWinMain(HINSTANCE instance,HINSTANCE previous,LPWSTR cmd,int show){
         int result=1;
         BOOL hold=argv && argc==5 && !wcscmp(argv[4],L"hold");
         BOOL prompt=argv && argc==5 && !wcscmp(argv[4],L"prompt");
-        if(argv && (argc==4 || hold || prompt)){
+        if(argv && argc==5 && !wcscmp(argv[4],L"drop")){
+            extern int verify_album_files(const wchar_t*,const wchar_t*);
+            result=verify_album_files(argv[2],argv[3]);
+        }else if(argv && (argc==4 || hold || prompt)){
             uintptr_t list=0;
             DWORD error=open_share(argv[2],NULL,1,prompt,&list);
             if(error)fwprintf(stderr,L"Protected enumeration returned %lu\n",error);

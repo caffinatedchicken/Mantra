@@ -32,8 +32,10 @@ function Provision([string]$operation,[string]$target=$unc) {
         }
     } finally { [Runtime.InteropServices.Marshal]::ZeroFreeGlobalAllocUnicode($ptr) }
 }
-function Read-Track($folder,[int]$expected) {
-    $proc=Start-Process $Player -ArgumentList @('--verify-share',$folder,'track.flac') -PassThru
+function Read-Track($folder,[int]$expected,[string]$mode='') {
+    $arguments=@('--verify-share',$folder,'track.flac')
+    if ($mode) { $arguments+=$mode }
+    $proc=Start-Process $Player -ArgumentList $arguments -PassThru
     try {
         if (!$proc.WaitForExit(30000)) { $proc.Kill(); throw 'Packaged read timed out' }
         if ($proc.ExitCode -ne $expected) { throw "Packaged read of $folder returned $($proc.ExitCode), expected $expected" }
@@ -82,6 +84,7 @@ try {
     # must still refuse it until a share-scoped credential is available.
     if (!(Test-Path 'Y:\track.flac')) { throw 'Windows mapping negative control is unavailable' }
     Read-Track 'Y:\' 1
+    Read-Track 'Y:\' 1 'drop'
     $password | python "$PSScriptRoot/prompt-ui.py" $Player
     $password=$null
     if ($LASTEXITCODE) { throw 'Packaged share credential dialog check failed' }
@@ -103,6 +106,8 @@ try {
     $secret.Dispose()
     Read-Track 'Y:\' 0
     Read-Track $unc 0
+    Read-Track $unc 0 'drop'
+    Read-Track 'Y:\' 0 'drop'
     $si=[Diagnostics.ProcessStartInfo]::new($Player,'--verify-share Y:\ track.flac hold')
     $si.UseShellExecute=$false
     $si.RedirectStandardInput=$true
@@ -119,6 +124,7 @@ try {
         if (!$proc.WaitForExit(20000) -or $proc.ExitCode -ne 1) { throw 'Open decoder did not stop after VPN loss' }
     } finally { if (!$proc.HasExited) { $proc.Kill() }; $proc.Dispose() }
     Read-Track $unc 1
+    Read-Track $unc 1 'drop'
     Read-Track $named 1
     Check-Https 'mantra-nas.invalid' 1
     Check-Https 'fd37:97c3::78' 1
@@ -129,6 +135,7 @@ try {
     Check-Https 'mantra-nas.invalid' 0
     Check-Https 'fd37:97c3::78' 0
     foreach ($restart in 1,2) { Read-Track 'Y:\' 0; Read-Track $unc 0; Read-Track $named 0 }
+    Read-Track 'Y:\' 0 'drop'
     Send-CaptureControl $capture 'after'
     Start-Sleep -Milliseconds 300
     $captureComplete=$true
