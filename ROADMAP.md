@@ -2,7 +2,7 @@
 
 ### ChickenShield
 
-The development branch contains the Status menu, persistent adapter selection, bound IP diagnostics and Windows policy tests. Application-wide enforcement needs a protected DNS path, helper isolation and route-change verification during established transfers. Ship the kill switch after these checks pass on the packaged player.
+The development branch contains the Status menu, persistent adapter selection, bound IP diagnostics and Windows policy tests. Packaged Windows tests cover bound SMB and HTTPS, adapter DNS, WebView2 startup restrictions and offline Album Forge conversion. The release still needs complete leak coverage and a verified application-wide status indicator.
 
 
 0.45 adds related-artist mixes and a first local compilation export. Mix from exploration history and remote export destinations remain planned.
