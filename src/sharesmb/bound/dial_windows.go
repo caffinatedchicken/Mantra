@@ -21,7 +21,11 @@ func Dial(ctx context.Context,index int,ip netip.Addr,port string)(net.Conn,erro
         var optionError error
         err:=raw.Control(func(fd uintptr){
             const unicastInterface=31
-            optionError=syscall.SetsockoptInt(syscall.Handle(fd),level,unicastInterface,value)
+            handle:=syscall.Handle(fd)
+            if optionError=syscall.SetsockoptInt(handle,level,unicastInterface,value); optionError!=nil{return}
+            var accepted int
+            accepted,optionError=syscall.GetsockoptInt(handle,level,unicastInterface)
+            if optionError==nil && accepted!=index{optionError=syscall.EACCES}
         })
         if err!=nil{return err}
         return optionError
