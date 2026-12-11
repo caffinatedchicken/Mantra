@@ -45,9 +45,10 @@ func main() {
     addresses:=[]netip.Addr{netip.MustParseAddr("192.0.2.78"),netip.MustParseAddr("fd37:97c3::78"),netip.MustParseAddr("192.0.2.79")}
     tunnel,network,err:=netstack.CreateNetTUN(addresses,nil,1380)
     if err!=nil {log.Fatal(err)}
-    peer:=device.NewDevice(tunnel,conn.NewDefaultBind(),device.NewLogger(device.LogLevelError,"peer: "))
+    monitor:=&alternateMonitor{Device:tunnel}
+    peer:=device.NewDevice(monitor,conn.NewDefaultBind(),device.NewLogger(device.LogLevelError,"peer: "))
     defer peer.Close()
-    config:=fmt.Sprintf("private_key=%x\nlisten_port=0\npublic_key=%x\nallowed_ip=192.0.2.77/32\nallowed_ip=fd37:97c3::77/128\n",private,client)
+    config:=fmt.Sprintf("private_key=%x\nlisten_port=0\npublic_key=%x\nallowed_ip=192.0.2.77/32\nallowed_ip=fd37:97c3::77/128\nallowed_ip=fd37:97c3::89/128\n",private,client)
     if err=peer.IpcSet(config);err!=nil {log.Fatal("invalid tunnel configuration")}
     if err=peer.Up();err!=nil {log.Fatal(err)}
     for _,addr:=range addresses {
@@ -77,5 +78,7 @@ func main() {
     }
     if port<1 || port>65535{log.Fatal("missing bound UDP port")}
     fmt.Printf("ready %d\n",port)
-    input.Scan() // Fixture parent owns this process and signals shutdown by closing stdin.
+    for input.Scan(){
+        if input.Text()=="alternate-count"{fmt.Println(monitor.attempts.Load())}
+    }
 }

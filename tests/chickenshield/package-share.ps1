@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # The .79 peer forwards to the independent loopback SMB test server through WireGuard.
-param($Player,$Adapter,$Service,$Root)
+param($Player,$Adapter,$Service,$Root,$PrimaryConfig,$ManagerPath,$TestPeer)
 $ErrorActionPreference='Stop'
 $user="MnShare$PID"
 $account="TESTNAS\$user"
@@ -57,6 +57,7 @@ function Check-Https([string]$name,[int]$expected) {
     } finally { $p.Dispose() }
 }
 . "$PSScriptRoot/underlay.ps1"
+. "$PSScriptRoot/alternate-ipv6.ps1"
 $capture=$null
 $captureComplete=$false
 $cert=$null
@@ -121,6 +122,7 @@ try {
     Read-Track $named 1
     Check-Https 'mantra-nas.invalid' 1
     Check-Https 'fd37:97c3::78' 1
+    Test-AlternateIPv6 $PrimaryConfig $ManagerPath $TestPeer $Adapter.InterfaceGuid
     Start-Service -Name $Service
     $restored=Adapter
     Set-DnsClientServerAddress -InterfaceIndex $restored.ifIndex -ServerAddresses '192.0.2.78'

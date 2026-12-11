@@ -66,7 +66,7 @@ try {
     }
     Verify-TunnelRead $first.ifIndex $true
     if ($env:MANTRA_PACKAGE_TEST) {
-        & "$PSScriptRoot/package-share.ps1" -Player $env:MANTRA_PACKAGE_TEST -Adapter $first -Service $service -Root $Root
+        & "$PSScriptRoot/package-share.ps1" -Player $env:MANTRA_PACKAGE_TEST -Adapter $first -Service $service -Root $Root -PrimaryConfig $conf -ManagerPath $manager -TestPeer $peer
         # The package test owns its disconnect and reconnect. The independent
         # shield-fixture job below exercises the low-level dual-stack client.
         return

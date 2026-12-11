@@ -3,6 +3,7 @@
 #include <userenv.h>
 #include <sddl.h>
 #include <vector>
+#include <string>
 #include <fstream>
 
 // The profile is unique to this encoding operation. The original source,
