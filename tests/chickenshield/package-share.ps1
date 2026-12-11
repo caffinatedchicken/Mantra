@@ -86,6 +86,11 @@ try {
     if ($LASTEXITCODE) { throw 'Packaged share credential dialog check failed' }
     Provision 'save' $named
     Set-DnsClientServerAddress -InterfaceIndex $Adapter.ifIndex -ServerAddresses '192.0.2.78'
+    $encoderProbe=Join-Path $Root 'encoder-network.exe'
+    & cl.exe /nologo /std:c++17 /EHsc /MT /O2 /Gy /D_WIN32_WINNT=0x0A00 /DUNICODE /D_UNICODE "$PSScriptRoot/encoder-network.cpp" "/Fe:$encoderProbe" ws2_32.lib userenv.lib ole32.lib advapi32.lib
+    if ($LASTEXITCODE) { throw 'Could not build encoder isolation fixture' }
+    & $encoderProbe
+    if ($LASTEXITCODE) { throw 'Isolated encoder or its independent connectivity control failed' }
     $capture=Start-UnderlayCapture $Root
     Send-CaptureControl $capture 'before'
     Check-Https 'mantra-nas.invalid' 1
