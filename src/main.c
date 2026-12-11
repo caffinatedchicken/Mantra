@@ -774,6 +774,7 @@ static void refresh_menu_strip(HWND h){
     row.left=0;row.right=client.right;
     RedrawWindow(h,&row,NULL,RDW_INVALIDATE|RDW_ERASE|RDW_ALLCHILDREN|RDW_UPDATENOW);
 }
+static ULONGLONG web_shutdown_deadline;
 static LRESULT CALLBACK wnd(HWND h,UINT msg,WPARAM wp,LPARAM lp){
     if(track_drag_msg && msg==track_drag_msg){
         DRAGLISTINFO *d=(DRAGLISTINFO*)lp;
@@ -821,6 +822,12 @@ static LRESULT CALLBACK wnd(HWND h,UINT msg,WPARAM wp,LPARAM lp){
         SetTextColor(dc,SKIN_INK);SetBkColor(dc,box?SKIN_PANEL:SKIN_BG);return (LRESULT)(box?panel:dark);}
     case WM_ERASEBKGND:{RECT r;GetClientRect(h,&r);FillRect((HDC)wp,&r,dark);return 1;}
     case WM_TIMER:{
+        if(web_shutdown_deadline){
+            if(wp==4 && (!local_web_tickets || GetTickCount64()>=web_shutdown_deadline)){
+                KillTimer(h,4);DestroyWindow(h);
+            }
+            return 0;
+        }
         if(wp==3){wchar_t query[257];KillTimer(win,3);GetWindowTextW(nav_search_box,query,257);nav_search(query);return 0;}
         static int last_cache=-1;
         int percent=cache_percent();
@@ -1020,7 +1027,21 @@ static LRESULT CALLBACK wnd(HWND h,UINT msg,WPARAM wp,LPARAM lp){
         if(wp==job.generation)move_track(1,TRUE);
         return 0;
     case WM_AUDIO:{Notice *n=(Notice*)lp;if(n->generation==job.generation){status(n->text);if(wcsstr(n->text,L"Driver accepted:"))skin_playing(playing_path);}free(n);return 0;}
-    case WM_CLOSE:{DWORD level=job.volume;RegSetKeyValueW(HKEY_CURRENT_USER,queue_key,L"Volume",REG_DWORD,&level,sizeof(level));}save_layout();for(int g=0;g<PANEL_COUNT;g++)if(floats[g])toggle_float(g);DestroyWindow(h);return 0;
+    case WM_CLOSE:{
+        if(web_shutdown_deadline)return 0;
+        DWORD level=job.volume;
+        RegSetKeyValueW(HKEY_CURRENT_USER,queue_key,L"Volume",REG_DWORD,&level,sizeof(level));
+        save_layout();
+        for(int g=0;g<PANEL_COUNT;g++)if(floats[g])toggle_float(g);
+        close_visual_for_shield();close_lyrics_for_shield();
+        if(local_web_tickets && SetTimer(h,4,50,NULL)){
+            // Keep the original STA pump and its owner window alive for the
+            // runtime exit notification. A timeout never clears a ticket.
+            web_shutdown_deadline=GetTickCount64()+15000;
+            halt();EnableWindow(h,FALSE);ShowWindow(h,SW_HIDE);
+        }else DestroyWindow(h);
+        return 0;
+    }
     case WM_DESTROY:forge_close();if(player_menu){DestroyMenu(player_menu);player_menu=NULL;}free_status_center();if(roulette_window)DestroyWindow(roulette_window);halt();free_playlist();PostQuitMessage(0);return 0;
     }
     return DefWindowProcW(h,msg,wp,lp);
@@ -1084,6 +1105,5 @@ int WINAPI wWinMain(HINSTANCE instance,HINSTANCE previous,LPWSTR cmd,int show){
             TranslateMessage(&m);DispatchMessageW(&m);
         }
     }
-    finish_web_runtime_shutdown();
     CoUninitialize();return 0;
 }

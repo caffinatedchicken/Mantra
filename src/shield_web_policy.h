@@ -74,14 +74,6 @@ BOOL shield_mark_runtime(WCHAR ticket[40]){
 void shield_runtime_exited(const WCHAR *ticket){
     if(RegDeleteKeyValueW(HKEY_CURRENT_USER,runtime_tickets,ticket)==ERROR_SUCCESS)--local_web_tickets;
 }
-static void finish_web_runtime_shutdown(void){
-    ULONGLONG until=GetTickCount64()+15000;
-    while(local_web_tickets>0 && GetTickCount64()<until){
-        MSG message;
-        if(PeekMessageW(&message,NULL,0,0,PM_REMOVE)){TranslateMessage(&message);DispatchMessageW(&message);}
-        else MsgWaitForMultipleObjects(0,NULL,FALSE,40,QS_ALLINPUT);
-    }
-}
 BOOL shield_allow_web(HWND owner){
     HANDLE lock=web_policy_lock();
     BOOL allowed=FALSE;
