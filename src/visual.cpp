@@ -53,6 +53,7 @@ static void on_ready(){
 }
 #include "web_panel.h"
 static LRESULT CALLBACK proc(HWND h,UINT m,WPARAM w,LPARAM l){
+    if(m==WM_CLOSE){request_web_close();return 0;}
     switch(m){
     case WM_TIMER:send_frame();return 0;
     case WM_SIZE:resize();return 0;
@@ -63,9 +64,10 @@ static LRESULT CALLBACK proc(HWND h,UINT m,WPARAM w,LPARAM l){
     }
     return DefWindowProcW(h,m,w,l);
 }
-extern "C" void close_visual_for_shield(){if(window)DestroyWindow(window);}
+extern "C" void close_visual_for_shield(){request_web_close();}
 extern "C" void open_visual(HWND owner){
     if(!shield_allow_web(owner))return;
+    if(window && close_requested)return;
     if(window){ShowWindow(window,SW_RESTORE);SetForegroundWindow(window);return;}
     HINSTANCE instance=GetModuleHandleW(nullptr);
     WNDCLASSW cls{};cls.lpfnWndProc=proc;cls.hInstance=instance;cls.lpszClassName=L"MantraMilkdrop";

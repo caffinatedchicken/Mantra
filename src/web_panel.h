@@ -1,6 +1,19 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Private WebView2 host shared by the visualizer and lyrics translation units.
 namespace {
+static bool controller_pending=false, close_requested=false;
+static void request_web_close(){
+    if(!window)return;
+    if(controller_pending){
+        close_requested=true;
+        ShowWindow(window,SW_HIDE);
+    }else DestroyWindow(window);
+}
+static void startup_failed(){
+    controller_pending=false;
+    if(close_requested){if(window)DestroyWindow(window);}
+    else failure();
+}
 template<class Interface> struct Handler:Interface{
     ULONG refs=1;unsigned epoch=generation;GUID iid{};
     Handler(const wchar_t *guid){CLSIDFromString(guid,&iid);}
@@ -30,7 +43,13 @@ struct Ready:Handler<ICoreWebView2CreateCoreWebView2ControllerCompletedHandler>{
         // The user can close the host while the async controller is starting.
         // Explicitly close that late controller so its runtime can drain.
         if(!current()){if(SUCCEEDED(hr) && c)c->Close();return S_OK;}
-        if(FAILED(hr)|| !c || FAILED(c->get_CoreWebView2(&browser))){failure();return S_OK;}
+        controller_pending=false;
+        if(close_requested){
+            if(SUCCEEDED(hr) && c)c->Close();
+            DestroyWindow(window);
+            return S_OK;
+        }
+        if(FAILED(hr)|| !c || FAILED(c->get_CoreWebView2(&browser))){startup_failed();return S_OK;}
         controller=c;c->AddRef();resize();c->put_IsVisible(TRUE);
         HRSRC res=FindResourceW(nullptr,MAKEINTRESOURCEW(page_resource),MAKEINTRESOURCEW(10));
         if(!res){failure();return S_OK;}
@@ -62,24 +81,25 @@ struct Env:Handler<ICoreWebView2CreateCoreWebView2EnvironmentCompletedHandler>{
     Env(const WCHAR *id):Handler(L"{4e8a3389-c9d8-4bd2-b6b5-124fee6cc14d}"){wcscpy(ticket,id);}
     HRESULT STDMETHODCALLTYPE Invoke(HRESULT hr,ICoreWebView2Environment *env) override{
         shield_trace_web("environment callback",hr);
-        if(FAILED(hr)||!env){if(current())failure();return S_OK;}
+        if(FAILED(hr)||!env){if(current())startup_failed();return S_OK;}
         ICoreWebView2Environment5 *observed=nullptr;
         GUID environment5;
         if(FAILED(CLSIDFromString(L"{319e423d-e0d7-4b8d-9254-ae9475de9b17}",&environment5)) ||
            FAILED(env->QueryInterface(environment5,(void**)&observed))){
-            if(current())failure();return S_OK;
+            if(current())startup_failed();return S_OK;
         }
         auto exitHandler=new RuntimeExit(ticket,observed);
         hr=observed->add_BrowserProcessExited(exitHandler,&exitHandler->token);
         shield_trace_web("exit observer registration",hr);
         exitHandler->Release();observed->Release();
-        if(FAILED(hr)){if(current())failure();return S_OK;}
+        if(FAILED(hr)){if(current())startup_failed();return S_OK;}
         if(!current())return S_OK;
         auto handler=new Ready;hr=env->CreateCoreWebView2Controller(window,handler);handler->Release();
-        if(FAILED(hr))failure();return S_OK;
+        if(FAILED(hr))startup_failed();return S_OK;
     }
 };
 static void start_web_panel(){
+    close_requested=false;controller_pending=false;
     wchar_t path[32768],profile[MAX_PATH];
     DWORD len=GetModuleFileNameW(nullptr,path,32768);if(!len || len>=32768 || !wcsrchr(path,L'\\')){failure();return;}
     std::wstring dll(path,wcsrchr(path,L'\\')-path+1);dll+=L"WebView2Loader.dll";
@@ -88,6 +108,7 @@ static void start_web_panel(){
     auto create=loader?(Create)GetProcAddress(loader,"CreateCoreWebView2EnvironmentWithOptions"):nullptr;
     if(!create || FAILED(SHGetFolderPathW(nullptr,CSIDL_LOCAL_APPDATA,nullptr,0,profile))){failure();return;}
     WCHAR ticket[40];if(!shield_mark_runtime(ticket)){failure();return;}
-    auto handler=new Env(ticket);HRESULT hr=create(nullptr,(std::wstring(profile)+profile_folder).c_str(),nullptr,handler);handler->Release();if(FAILED(hr))failure();
+    controller_pending=true;
+    auto handler=new Env(ticket);HRESULT hr=create(nullptr,(std::wstring(profile)+profile_folder).c_str(),nullptr,handler);handler->Release();if(FAILED(hr))startup_failed();
 }
 }

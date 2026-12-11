@@ -19,7 +19,12 @@ function Send-CaptureControl($capture,[string]$phase) {
     $s=[Net.Sockets.UdpClient]::new($local)
     try {
         $data=[Text.Encoding]::ASCII.GetBytes($capture.Marker+$phase)
-        $null=$s.Send($data,$data.Length,$capture.Gateway,9)
+        # A newly started capture or an unresolved gateway neighbor can miss
+        # the first datagram. Each phase still needs its own observed marker.
+        foreach ($attempt in 1..4) {
+            $null=$s.Send($data,$data.Length,$capture.Gateway,9)
+            Start-Sleep -Milliseconds 200
+        }
     } finally { $s.Dispose() }
 }
 function Stop-UnderlayCapture($capture,[bool]$verify) {

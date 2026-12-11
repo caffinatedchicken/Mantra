@@ -53,6 +53,7 @@ extern "C" void lyrics_position(const wchar_t *artist,const wchar_t *album,const
     if(last!=ms || changed){last=ms;browser->PostWebMessageAsString(std::to_wstring(ms).c_str());}
 }
 static LRESULT CALLBACK proc(HWND h,UINT msg,WPARAM w,LPARAM l){
+    if(msg==WM_CLOSE){request_web_close();return 0;}
     if(msg==WM_SIZE){resize();return 0;}
     if(msg==WM_DESTROY){
         ready=false;previous.clear();++generation;window=nullptr;
@@ -62,9 +63,10 @@ static LRESULT CALLBACK proc(HWND h,UINT msg,WPARAM w,LPARAM l){
     }
     return DefWindowProcW(h,msg,w,l);
 }
-extern "C" void close_lyrics_for_shield(){if(window)DestroyWindow(window);}
+extern "C" void close_lyrics_for_shield(){request_web_close();}
 extern "C" void open_lyrics(HWND owner){
     if(!shield_allow_web(owner))return;
+    if(window && close_requested)return;
     if(window){ShowWindow(window,SW_RESTORE);SetForegroundWindow(window);return;}
     WNDCLASSW cls{};cls.lpfnWndProc=proc;cls.hInstance=GetModuleHandleW(nullptr);
     cls.lpszClassName=L"MantraLyrics";cls.hCursor=LoadCursorW(nullptr,MAKEINTRESOURCEW(32512));

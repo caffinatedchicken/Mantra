@@ -25,6 +25,7 @@ command = bind("GetMenuItemID", w.UINT, w.HMENU, c.c_int)
 state = bind("GetMenuState", w.UINT, w.HMENU, w.UINT, w.UINT)
 menutext = bind("GetMenuStringW", c.c_int, w.HMENU, w.UINT, w.LPWSTR, c.c_int, w.UINT)
 is_window = bind("IsWindow", w.BOOL, w.HWND)
+visible = bind("IsWindowVisible", w.BOOL, w.HWND)
 control_id = bind("GetDlgCtrlID", c.c_int, w.HWND)
 def until(fn):
     deadline = time.monotonic() + 10
@@ -162,7 +163,7 @@ def main():
         until(lambda: not find("#32768", None))
         post(window, 273, cmd, 0)
         dialog = until(lambda: find("#32770", "ChickenShield"))
-        assert not find("MantraMilkdrop", None)
+        assert not visible(visual)
         try:
             with winreg.OpenKey(winreg.HKEY_CURRENT_USER, key) as handle:
                 winreg.QueryValueEx(handle, "Adapter")
@@ -172,6 +173,7 @@ def main():
             raise AssertionError("Adapter applied during an unverified web session")
         assert post(dialog, 0x0010, 0, 0)  # WM_CLOSE, equivalent to closing the message box
         until(lambda: not is_window(dialog))
+        until(lambda: not is_window(visual))
         post(window, 16, 0, 0)
         assert app.wait(25) == 0
     finally:
