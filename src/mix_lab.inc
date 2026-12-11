@@ -40,9 +40,14 @@ static void generate_artist(MixRun &mix,const std::atomic<bool> &stop){
             }
         }else{
             namespace fs=std::filesystem;std::error_code ec;
-            for(fs::directory_iterator it(roulette_path(r,i),ec),end;!ec && it!=end;it.increment(ec)){
+            // A Rabbit Hole snapshot can predate an adapter change.
+            LocalStorageAccess access;
+            const fs::path folder=roulette_path(r,i);
+            if(!access.allows(folder)){++unavailable;continue;}
+            for(fs::directory_iterator it(folder,ec),end;!ec && it!=end;it.increment(ec)){
                 if(stop)return;
-                auto path=it->path();if(normal(path.extension().wstring())!=L".flac")continue;
+                auto path=it->path();
+                if(normal(path.extension().wstring())!=L".flac" || !access.allows(path))continue;
                 AlbumTags tags{};auto f=drflac_open_file_with_metadata_w(path.c_str(),album_tags,&tags,nullptr);
                 if(!f)continue;
                 unsigned bits=f->bitsPerSample,rate=f->sampleRate,seconds=rate?(unsigned)(f->totalPCMFrameCount/rate):0;
