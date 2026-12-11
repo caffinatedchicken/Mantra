@@ -26,6 +26,7 @@ struct Message:Handler<ICoreWebView2WebMessageReceivedEventHandler>{
 struct Ready:Handler<ICoreWebView2CreateCoreWebView2ControllerCompletedHandler>{
     Ready():Handler(L"{6c4819f3-c9b7-4260-8127-c9f5bde7f68c}"){}
     HRESULT STDMETHODCALLTYPE Invoke(HRESULT hr,ICoreWebView2Controller *c) override{
+        shield_trace_web("controller callback",hr);
         // The user can close the host while the async controller is starting.
         // Explicitly close that late controller so its runtime can drain.
         if(!current()){if(SUCCEEDED(hr) && c)c->Close();return S_OK;}
@@ -60,6 +61,7 @@ struct Env:Handler<ICoreWebView2CreateCoreWebView2EnvironmentCompletedHandler>{
     WCHAR ticket[40];
     Env(const WCHAR *id):Handler(L"{4e8a3389-c9d8-4bd2-b6b5-124fee6cc14d}"){wcscpy(ticket,id);}
     HRESULT STDMETHODCALLTYPE Invoke(HRESULT hr,ICoreWebView2Environment *env) override{
+        shield_trace_web("environment callback",hr);
         if(FAILED(hr)||!env){if(current())failure();return S_OK;}
         ICoreWebView2Environment5 *observed=nullptr;
         GUID environment5;
@@ -69,6 +71,7 @@ struct Env:Handler<ICoreWebView2CreateCoreWebView2EnvironmentCompletedHandler>{
         }
         auto exitHandler=new RuntimeExit(ticket,observed);
         hr=observed->add_BrowserProcessExited(exitHandler,&exitHandler->token);
+        shield_trace_web("exit observer registration",hr);
         exitHandler->Release();observed->Release();
         if(FAILED(hr)){if(current())failure();return S_OK;}
         if(!current())return S_OK;

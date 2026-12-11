@@ -2,6 +2,7 @@
 import ctypes as c
 from ctypes import wintypes as w
 from pathlib import Path
+import os
 import subprocess
 import sys
 import time
@@ -81,7 +82,7 @@ def verify_blocked_web(window, pid):
 
 def check_protected_entries(version,key):
     for attempt in range(2):
-        app = subprocess.Popen([str(Path(sys.argv[1]).resolve())])
+        app = subprocess.Popen([str(Path(sys.argv[1]).resolve())], stderr=sys.stderr)
         try:
             window = until(lambda: find(None, "MANTRA   /   Local listening preview " + version))
             button = until(lambda: child(window, None, "BUTTON", "Status"))
@@ -137,12 +138,13 @@ def check_protected_entries(version,key):
     print("Protected web entries blocked before loader startup across a packaged restart.",flush=True)
 
 def main():
+    os.environ["MANTRA_TEST_WEB_EVENTS"]="1"
     key = r"Software\MANTRA\ChickenShield"
     version = Path("releases/portable-version").read_text().strip()
     check_protected_entries(version,key)
     # Open a real MANTRA WebView first. Attempting to enable the adapter
     # must close it, explain the restart, and leave the preference unapplied.
-    app = subprocess.Popen([str(Path(sys.argv[1]).resolve())])
+    app = subprocess.Popen([str(Path(sys.argv[1]).resolve())], stderr=sys.stderr)
     try:
         window = until(lambda: find(None, "MANTRA   /   Local listening preview " + version))
         post(window, 273, commands()["VISUALIZER"], 0)

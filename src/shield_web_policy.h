@@ -59,6 +59,13 @@ static LONG pending_web_count(void){
     return rc==ERROR_SUCCESS?(LONG)count:-1;
 }
 static LONG local_web_tickets;
+void shield_trace_web(const char *event,LONG result){
+    WCHAR enabled[2];
+    if(GetEnvironmentVariableW(L"MANTRA_TEST_WEB_EVENTS",enabled,2)==1 && enabled[0]==L'1'){
+        fprintf(stderr,"Web lifecycle: %s (0x%08lx)\n",event,(unsigned long)result);
+        fflush(stderr);
+    }
+}
 BOOL shield_mark_runtime(WCHAR ticket[40]){
     GUID id;HKEY key;
     if(FAILED(CoCreateGuid(&id)) || !StringFromGUID2(&id,ticket,40))return FALSE;
@@ -72,7 +79,9 @@ BOOL shield_mark_runtime(WCHAR ticket[40]){
     return rc==ERROR_SUCCESS;
 }
 void shield_runtime_exited(const WCHAR *ticket){
-    if(RegDeleteKeyValueW(HKEY_CURRENT_USER,runtime_tickets,ticket)==ERROR_SUCCESS)--local_web_tickets;
+    LONG rc=RegDeleteKeyValueW(HKEY_CURRENT_USER,runtime_tickets,ticket);
+    shield_trace_web("runtime exited",rc);
+    if(rc==ERROR_SUCCESS)--local_web_tickets;
 }
 BOOL shield_allow_web(HWND owner){
     HANDLE lock=web_policy_lock();
