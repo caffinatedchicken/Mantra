@@ -128,6 +128,13 @@ try {
     Read-Track $named 1
     Check-Https 'mantra-nas.invalid' 1
     Check-Https 'fd37:97c3::78' 1
+    $localTrack=Join-Path $dir 'track.flac'
+    $localPlayer=Start-Process $Player -ArgumentList ('--verify-local-flac "'+$localTrack+'"') -PassThru
+    try {
+        if (!$localPlayer.WaitForExit(15000)) { $localPlayer.Kill(); throw 'Offline local FLAC timed out' }
+        if ($localPlayer.ExitCode -ne 0) { throw 'Packaged player failed to decode the full local FLAC during tunnel loss' }
+        Write-Output 'Packaged player decoded every frame of the local FLAC while the selected tunnel was down.'
+    } finally { $localPlayer.Dispose() }
     Test-AlternateIPv6 $PrimaryConfig $ManagerPath $TestPeer $Adapter.InterfaceGuid
     Start-Service -Name $Service
     $restored=Adapter

@@ -121,6 +121,21 @@ static MusicDecoder *open_local_track(const wchar_t *path,HWND owner,int prompt)
 }
 
 /* Package test uses the same decoder and file callbacks as playback. */
+int verify_local_flac(const wchar_t *path){
+    if(!shield_plain_local(path))return 1;
+    MusicDecoder *d=open_local_track(path,NULL,0);
+    if(!d)return 1;
+    uint64_t frames=0;
+    int32_t pcm[256*8];
+    if(d->flac && !d->source && d->channels>0 && d->channels<=8){
+        unsigned n;
+        while((n=music_read(d,256,pcm,0))!=0)frames+=n;
+    }
+    int ok=frames>0 && frames==d->totalPCMFrameCount;
+    music_close(d);
+    return ok?0:1;
+}
+
 int verify_share_pcm(const wchar_t *path,BOOL hold){
     if(!protected_share(path))return 1;
     MusicDecoder *d=open_local_track(path,NULL,0);

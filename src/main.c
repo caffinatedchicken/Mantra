@@ -1058,6 +1058,12 @@ int WINAPI wWinMain(HINSTANCE instance,HINSTANCE previous,LPWSTR cmd,int show){
         }
         LocalFree(argv);return result;
     }
+    if(!wcsncmp(cmd,L"--verify-local-flac ",20)){
+        extern int verify_local_flac(const wchar_t*);
+        int argc=0;wchar_t **argv=CommandLineToArgvW(GetCommandLineW(),&argc);
+        int result=argv && argc==3?verify_local_flac(argv[2]):1;
+        LocalFree(argv);return result;
+    }
     if(!wcsncmp(cmd,L"--verify-share ",15)){
         int argc=0;wchar_t **argv=CommandLineToArgvW(GetCommandLineW(),&argc);
         int result=1;
