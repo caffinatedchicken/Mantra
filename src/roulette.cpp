@@ -11,7 +11,7 @@
 #include <cwctype>
 #ifdef _WIN32
 #include <windows.h>
-#include "share_stream.h"
+#include "shield_storage.h"
 #endif
 namespace fs=std::filesystem;
 struct Edition {std::wstring path,sample,server;uint64_t offset=0;unsigned bytes=0,bits=0,rate=0;std::string title,id;std::vector<int> genres;};
@@ -83,7 +83,8 @@ int roulette_scan(Roulette *r,int (*cancelled)()){
             auto folder=std::move(pending.back());pending.pop_back();
             if(!visited.insert(key(folder)).second)continue;
 #ifdef _WIN32
-            if(protected_share(folder.c_str()))continue;
+            LocalStorageAccess access;
+            if(!access.allows(folder))continue;
 #endif
             std::error_code ec;
             fs::path sample;
@@ -96,7 +97,7 @@ int roulette_scan(Roulette *r,int (*cancelled)()){
                 DWORD attr=GetFileAttributesW(p.c_str());
                 if(attr==INVALID_FILE_ATTRIBUTES)continue;
                 if((attr&FILE_ATTRIBUTE_REPARSE_POINT) &&
-                   ((attr&FILE_ATTRIBUTE_DIRECTORY) || protected_share(p.c_str())))continue;
+                   ((attr&FILE_ATTRIBUTE_DIRECTORY) || !access.allows(p)))continue;
 #endif
                 if(it->is_directory(error)){
                     if(!it->is_symlink(error))pending.push_back(p);
@@ -107,7 +108,7 @@ int roulette_scan(Roulette *r,int (*cancelled)()){
             if(sample.empty())continue;
             EditionTags info;auto &tags=info.tags;
 #ifdef _WIN32
-            if(protected_share(sample.c_str()))continue;
+            if(!access.allows(sample))continue;
             drflac *flac=drflac_open_file_with_metadata_w(sample.c_str(),edition_tags,&info,nullptr);
 #else
             drflac *flac=drflac_open_file_with_metadata(sample.c_str(),edition_tags,&info,nullptr);

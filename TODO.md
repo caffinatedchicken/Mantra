@@ -2,7 +2,7 @@
 
 ### ChickenShield release blockers
 
-The packaged web-policy test passed both graceful and forced termination. After a forced exit with an outstanding web runtime, enabling ChickenShield remains blocked until Windows restarts. Validate the isolated encoder and the independent IPv6 route while the selected tunnel is offline. The IPv4 underlay capture previously observed all three control markers.
+The packaged web-policy test passed both graceful and forced termination. After a forced exit with an outstanding web runtime, enabling ChickenShield remains blocked until Windows restarts. The packaged test observed an independent working IPv6 route while the selected tunnel was offline. The peer observed both controls and zero player connection attempts. The alternate IPv4 capture passed and the isolated encoder was denied on both address families. Remaining work includes validating application-wide coverage on the running player.
 
 - Packaged SMB browse and decode have passed with a separate NAS credential over WireGuard for UNC and mapped paths, including refusal without a saved credential, tunnel interruption, reconnection and fresh player processes. Windows CI also verified interactive credential cancellation and a saved credential in a fresh player process.
 - Constrain DNS and certificate-related network activity delegated to Windows services.

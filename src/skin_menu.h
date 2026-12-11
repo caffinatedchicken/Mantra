@@ -71,7 +71,12 @@ static int skin_file(int writing){
     dialog.lpstrFilter=L"MANTRA skin\0*.mantraskin\0\0";dialog.lpstrDefExt=L"mantraskin";
     dialog.Flags=OFN_NOCHANGEDIR|OFN_PATHMUSTEXIST|(writing?OFN_OVERWRITEPROMPT:OFN_FILEMUSTEXIST);
     if(!shield_file_picker(&dialog,writing,FALSE))return 0;
-    FILE *file=_wfopen(path,writing?L"wb":L"rb");int ok=0;
+    GUID adapter;HANDLE lease=NULL;
+    LONG mode=shield_request_mode(&adapter,&lease);
+    FILE *file=NULL;
+    if(mode==ERROR_SUCCESS && (lease || shield_plain_local(path)))
+        file=_wfopen(path,writing?L"wb":L"rb");
+    int ok=0;
     if(file){
         if(writing)ok=fprintf(file,"MANTRA-SKIN-2 %u %u %u %u\n",face_id,skin.bg,skin.display,skin.button)>0;
         else{
@@ -84,6 +89,7 @@ static int skin_file(int writing){
         }
         if(fclose(file))ok=0;
     }
+    if(lease)CloseHandle(lease);
     if(!ok)MessageBoxW(win,L"Could not read or write this MANTRA skin.",L"Skin Roulette",MB_ICONWARNING);
     return ok;
 }

@@ -138,6 +138,33 @@ def check_protected_entries(version,key):
         winreg.DeleteValue(handle, "Adapter")
     print("Protected web entries blocked before loader startup across a packaged restart.",flush=True)
 
+def check_unavailable_adapter(version, key):
+    # A missing adapter and a malformed preference both have to stay blocked.
+    for preference in (bytes(16), b"invalid"):
+        with winreg.CreateKey(winreg.HKEY_CURRENT_USER, key) as handle:
+            winreg.SetValueEx(handle, "Adapter", 0, winreg.REG_BINARY, preference)
+        app = subprocess.Popen([str(Path(sys.argv[1]).resolve())])
+        try:
+            window = until(lambda: find(None, "MANTRA   /   Local listening preview " + version))
+            button = until(lambda: child(window, None, "BUTTON", "Status"))
+            post(window, 273, control_id(button), 0)
+            popup = until(lambda: find("#32768", None))
+            menu = until(lambda: send(popup, 0x1e1, 0, 0))
+            assert labels(submenu(menu, 0))[0] == "Adapter unavailable — protected connections blocked"
+            post(window, 0x1f, 0, 0)
+            until(lambda: not find("#32768", None))
+            verify_blocked_web(window, app.pid)
+            post(window, 16, 0, 0)
+            assert app.wait(25) == 0
+            with winreg.OpenKey(winreg.HKEY_CURRENT_USER, key) as handle:
+                assert winreg.QueryValueEx(handle, "Adapter")[0] == preference
+        finally:
+            if app.poll() is None:
+                app.kill()
+                app.wait()
+            with winreg.OpenKey(winreg.HKEY_CURRENT_USER, key, 0, winreg.KEY_SET_VALUE) as handle:
+                winreg.DeleteValue(handle, "Adapter")
+
 def request_adapter_and_wait_for_refusal(window):
     button = until(lambda: child(window, None, "BUTTON", "Status"))
     post(window, 273, control_id(button), 0)
@@ -156,6 +183,7 @@ def main():
     key = r"Software\MANTRA\ChickenShield"
     version = Path("releases/portable-version").read_text().strip()
     check_protected_entries(version,key)
+    check_unavailable_adapter(version,key)
     # Open a real MANTRA WebView first. Attempting to enable the adapter
     # must close it, explain the restart, and leave the preference unapplied.
     app = subprocess.Popen([str(Path(sys.argv[1]).resolve())], stderr=sys.stderr)
