@@ -14,7 +14,13 @@ for inf in root.rglob("*.inf"):
     source = raw.decode("utf-16" if raw.startswith(b"\xff\xfe") else "latin1")
     if "64" not in inf.name.lower() and "ntamd64" not in source.lower():
         continue
+    section = ""
     for line in source.splitlines():
+        header = re.match(r"^\s*\[([^]]+)\]",line)
+        if header:
+            section = header[1].casefold()
+        if section == "manufacturer":
+            continue
         # Manufacturer model entry: %device% = install-section, hardware-id
         model = re.match(r'^\s*%[^%]+%\s*=\s*[\w.]+\s*,\s*([^,;\s]+)', line)
         if model and "cable" in (inf.name + model[1]).lower():
