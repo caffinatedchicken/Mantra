@@ -28,7 +28,10 @@ static BOOL observe_endpoint(const GUID *guid,int family,const wchar_t *address,
     int len=family==AF_INET?sizeof(SOCKADDR_IN):sizeof(SOCKADDR_IN6);
     DWORD timeout=2200;
     BOOL ok=FALSE;
+    DWORD accepted=0;int accepted_size=sizeof(accepted);
     if(setsockopt(sock,family==AF_INET?IPPROTO_IP:IPPROTO_IPV6,family==AF_INET?IP_UNICAST_IF:IPV6_UNICAST_IF,(const char*)&index,sizeof(index)) ||
+       getsockopt(sock,family==AF_INET?IPPROTO_IP:IPPROTO_IPV6,family==AF_INET?IP_UNICAST_IF:IPV6_UNICAST_IF,(char*)&accepted,&accepted_size) ||
+       accepted_size!=sizeof(accepted) || accepted!=row.InterfaceIndex ||
        setsockopt(sock,SOL_SOCKET,SO_RCVTIMEO,(const char*)&timeout,sizeof(timeout)) ||
        setsockopt(sock,SOL_SOCKET,SO_SNDTIMEO,(const char*)&timeout,sizeof(timeout)) ||
        bind(sock,(struct sockaddr*)&source,len) || connect(sock,(struct sockaddr*)&remote,len))goto done;

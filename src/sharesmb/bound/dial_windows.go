@@ -20,7 +20,6 @@ func Dial(ctx context.Context,index int,ip netip.Addr,port string)(net.Conn,erro
     dialer:=net.Dialer{Control:func(_, _ string,raw syscall.RawConn)error{
         var optionError error
         err:=raw.Control(func(fd uintptr){
-            const unicastInterface=31
             handle:=syscall.Handle(fd)
             if optionError=syscall.SetsockoptInt(handle,level,unicastInterface,value); optionError!=nil{return}
             var accepted int
@@ -30,5 +29,17 @@ func Dial(ctx context.Context,index int,ip netip.Addr,port string)(net.Conn,erro
         if err!=nil{return err}
         return optionError
     }}
-    return dialer.DialContext(ctx,network,net.JoinHostPort(ip.String(),port))
+    sockets.Lock()
+    sockets.connecting++
+    sockets.Unlock()
+    conn,err:=dialer.DialContext(ctx,network,net.JoinHostPort(ip.String(),port))
+    sockets.Lock()
+    defer sockets.Unlock()
+    sockets.connecting--
+    if err!=nil{return nil,err}
+    tcp,ok:=conn.(*net.TCPConn)
+    if !ok{conn.Close();return nil,syscall.EINVAL}
+    s:=&protectedSocket{TCPConn:tcp,level:level}
+    sockets.open[s]=struct{}{}
+    return s,nil
 }

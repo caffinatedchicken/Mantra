@@ -1084,6 +1084,11 @@ int WINAPI wWinMain(HINSTANCE instance,HINSTANCE previous,LPWSTR cmd,int show){
             uintptr_t list=0;
             DWORD error=open_share(argv[2],NULL,1,prompt,&list);
             if(error)fwprintf(stderr,L"Protected enumeration returned %lu\n",error);
+            if(!error && shield_state()!=STATUS_VERIFIED){
+                ShieldClose(list);
+                fwprintf(stderr,L"Live protected directory connection could not be verified\n");
+                LocalFree(argv);return 2;
+            }
             if(!error){
                 wchar_t name[MAX_PATH];int directory;
                 while(ShieldNext(list,name,MAX_PATH,&directory)>0){
@@ -1095,6 +1100,10 @@ int WINAPI wWinMain(HINSTANCE instance,HINSTANCE previous,LPWSTR cmd,int show){
                     }
                 }
                 ShieldClose(list);
+                if(shield_state()==STATUS_VERIFIED){
+                    fwprintf(stderr,L"Verified indicator persisted after final socket closed\n");
+                    result=2;
+                }
             }
         }
         LocalFree(argv);return result;

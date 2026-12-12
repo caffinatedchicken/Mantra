@@ -108,6 +108,13 @@ func ShieldOpen(path *C.WCHAR,guid *C.GUID,owner C.HWND,dir C.int,prompt C.int,h
     }
     return 1326
 }
+//export ShieldConnectionStatus
+func ShieldConnectionStatus(guid *C.GUID) C.int {
+    if guid==nil{return -1}
+    index:=int(C.selected_share_index(guid))
+    if !currentAdapter(guid,index) || index<1{return -1}
+    return C.int(bound.Status(index))
+}
 //export ShieldAlive
 func ShieldAlive(id C.uintptr_t) C.int {
     if cgo.Handle(id).Value().(*access).usable(){return 1}

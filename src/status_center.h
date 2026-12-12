@@ -27,6 +27,7 @@ static HBITMAP status_led(ModuleState state){
     }else if(image)DeleteObject(image);
     if(dc)DeleteDC(dc);ReleaseDC(NULL,screen);return status_leds[state];
 }
+__declspec(dllimport) int ShieldConnectionStatus(const GUID*);
 static ModuleState shield_state(void){
     GUID adapter;
     LONG rc=share_adapter(&adapter);
@@ -34,7 +35,23 @@ static ModuleState shield_state(void){
     MIB_IF_ROW2 row={0};
     if(rc!=ERROR_SUCCESS || ConvertInterfaceGuidToLuid(&adapter,&row.InterfaceLuid)!=NO_ERROR ||
        GetIfEntry2(&row)!=NO_ERROR || row.OperStatus!=IfOperStatusUp)return STATUS_FAILED;
-    return STATUS_CHECKING;
+    if(probe_thread)return STATUS_CHECKING;
+    HANDLE lock=web_policy_lock();
+    if(!lock)return STATUS_CHECKING;
+    int state=0;
+    const wchar_t *markers[]={L"web-runtime-used-v1",L"native-network-active-v1"};
+    BOOL clear=pending_web_count()==0;
+    for(unsigned i=0;clear && i<2;i++){
+        wchar_t name[256];
+        if(!policy_name(markers[i],name)){clear=FALSE;break;}
+        HANDLE handle=OpenEventW(SYNCHRONIZE,FALSE,name);
+        clear=!handle && GetLastError()==ERROR_FILE_NOT_FOUND;
+        if(handle)CloseHandle(handle);
+    }
+    if(clear)state=ShieldConnectionStatus(&adapter);
+    web_policy_unlock(lock);
+    if(state>0)return STATUS_VERIFIED;
+    return state<0?STATUS_FAILED:STATUS_CHECKING;
 }
 static ModuleState server_state(void){
     switch(stream_light_state()){
@@ -59,13 +76,14 @@ static void network_status(HMENU menu){
     switch(shield_state()){
         case STATUS_DISABLED:menu_note(menu,L"Disabled — no adapter selected");break;
         case STATUS_FAILED:menu_note(menu,L"Adapter unavailable — protected connections blocked");break;
-        default:menu_note(menu,L"Adapter selected — full traffic protection unverified");break;
+        case STATUS_VERIFIED:menu_note(menu,L"All active native network connections verified on selected adapter");break;
+        default:menu_note(menu,L"Adapter selected — idle or connection unverified");break;
     }
 
     switch(shield_source(thread ? playing_path : NULL)){
-        case SHIELD_UNC:menu_note(menu,L"Playing from a network share — VPN route unverified");break;
-        case SHIELD_NETWORK_DRIVE:menu_note(menu,L"Playing from a mapped network drive — VPN route unverified");break;
-        case SHIELD_SERVER:menu_note(menu,L"Music server — VPN route unverified");break;
+        case SHIELD_UNC:menu_note(menu,L"Playing from a network share");break;
+        case SHIELD_NETWORK_DRIVE:menu_note(menu,L"Playing from a mapped network drive");break;
+        case SHIELD_SERVER:menu_note(menu,L"Music server");break;
         default:break;
     }
     HMENU choices=CreatePopupMenu();
