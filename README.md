@@ -11,7 +11,7 @@ When ListenBrainz rankings are unavailable, Mix Lab labels its fallback selectio
 
 When an adapter is selected in this development build, Lyrics and Psychedelic Mode show a protection notice before WebView2 starts. If either window has already been used, restart MANTRA before selecting an adapter. If MANTRA was forcibly closed while a web window was running, Windows may need a restart before MANTRA can confirm the previous session ended. The Last.fm account link opens your external browser after confirmation.
 
-The **Status** menu lists network adapters, music servers, metadata and audio output. The public IP test contacts OpenDNS only when you invoke it and reports each address family separately. Selecting an adapter saves your preference. Application-wide VPN protection remains unavailable in this preview.
+The **Status** menu lists network adapters, music servers, metadata and audio output. The public IP test contacts OpenDNS only when you invoke it and reports each address family separately. Selecting an adapter saves your preference. Green means that Windows confirmed the selected interface on every active MANTRA native network socket at the last status check. Yellow means idle, connecting, or waiting for verification. Red indicates a failed check or an unavailable adapter. A cached track or local file can play with no network socket. ChickenShield covers MANTRA’s native streaming, metadata, DNS and share reads. The export encoder runs offline. External browsers and other applications have their own network settings.
 
 
 Extract the ZIP, run MANTRA.exe and select a FLAC file. Each release includes the corresponding source and license. These are unsigned development previews.

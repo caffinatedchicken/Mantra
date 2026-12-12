@@ -837,6 +837,7 @@ static LRESULT CALLBACK wnd(HWND h,UINT msg,WPARAM wp,LPARAM lp){
             return 0;
         }
         if(wp==3){wchar_t query[257];KillTimer(win,3);GetWindowTextW(nav_search_box,query,257);nav_search(query);return 0;}
+        refresh_network_indicator();
         static int last_cache=-1;
         int percent=cache_percent();
         if(percent!=last_cache){last_cache=percent;InvalidateRect(seek_bar,NULL,FALSE);}
@@ -942,9 +943,10 @@ static LRESULT CALLBACK wnd(HWND h,UINT msg,WPARAM wp,LPARAM lp){
             RECT r;GetWindowRect(GetDlgItem(win,cmd),&r);
             heading_menu_open=TRUE;
             HMENU popup=GetSubMenu(player_menu,cmd-MENU_FIRST);
-            if(popup==center_menu)populate_status_center();
+            status_menu_visible=popup==center_menu;
+            if(status_menu_visible)populate_status_center();
             TrackPopupMenuEx(popup,TPM_LEFTALIGN|TPM_RIGHTBUTTON,r.left,r.bottom,win,NULL);
-            heading_menu_open=FALSE;
+            status_menu_visible=FALSE;heading_menu_open=FALSE;
             return 0;
         }
         switch(LOWORD(wp)){

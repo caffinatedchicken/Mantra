@@ -72,13 +72,30 @@ static size_t adapter_count;
 static void menu_note(HMENU menu,const wchar_t *label){
     AppendMenuW(menu,MF_STRING|MF_GRAYED,0,label);
 }
-static void network_status(HMENU menu){
-    switch(shield_state()){
-        case STATUS_DISABLED:menu_note(menu,L"Disabled — no adapter selected");break;
-        case STATUS_FAILED:menu_note(menu,L"Adapter unavailable — protected connections blocked");break;
-        case STATUS_VERIFIED:menu_note(menu,L"All active native network connections verified on selected adapter");break;
-        default:menu_note(menu,L"Adapter selected — idle or connection unverified");break;
+static BOOL status_menu_visible;
+static ModuleState shown_network_state;
+static const wchar_t *network_label(ModuleState state){
+    switch(state){
+        case STATUS_DISABLED:return L"Disabled — no adapter selected";
+        case STATUS_FAILED:return L"Adapter unavailable — protected connections blocked";
+        case STATUS_VERIFIED:return L"Active native connections checked on selected adapter";
+        default:return L"Adapter selected — idle or connection unverified";
     }
+}
+static void refresh_network_indicator(void){
+    if(!status_menu_visible)return;
+    ModuleState state=shield_state();
+    if(state==shown_network_state)return;
+    MENUITEMINFOW info={0};info.cbSize=sizeof(info);info.fMask=MIIM_BITMAP;
+    info.hbmpItem=status_led(state);
+    SetMenuItemInfoW(center_menu,0,TRUE,&info);
+    info.fMask=MIIM_STRING;info.dwTypeData=(LPWSTR)network_label(state);
+    SetMenuItemInfoW(GetSubMenu(center_menu,0),0,TRUE,&info);
+    shown_network_state=state;
+}
+static void network_status(HMENU menu){
+    shown_network_state=shield_state();
+    menu_note(menu,network_label(shown_network_state));
 
     switch(shield_source(thread ? playing_path : NULL)){
         case SHIELD_UNC:menu_note(menu,L"Playing from a network share");break;
@@ -152,7 +169,7 @@ static void populate_status_center(void){
         if(!AppendMenuW(center_menu,MF_POPUP,(UINT_PTR)details,modules[i].title)){DestroyMenu(details);continue;}
         if(modules[i].state){
             MENUITEMINFOW info={0};info.cbSize=sizeof(info);info.fMask=MIIM_BITMAP;
-            info.hbmpItem=status_led(modules[i].state());
+            info.hbmpItem=status_led(i==0?shown_network_state:modules[i].state());
             SetMenuItemInfoW(center_menu,GetMenuItemCount(center_menu)-1,TRUE,&info);
         }
     }

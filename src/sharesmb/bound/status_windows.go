@@ -36,13 +36,13 @@ func Status(index int) int {
     if sockets.connecting != 0 || len(sockets.open) == 0 { return 0 }
     for s := range sockets.open {
         raw, err := s.SyscallConn()
-        if err != nil { return -1 }
+        if err != nil { s.TCPConn.Close(); return -1 }
         verified := false
         err = raw.Control(func(fd uintptr) {
             got, e := syscall.GetsockoptInt(syscall.Handle(fd), s.level, unicastInterface)
             verified = e == nil && got == index
         })
-        if err != nil || !verified { return -1 }
+        if err != nil || !verified { s.TCPConn.Close(); return -1 }
     }
     return 1
 }
