@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 #pragma once
 #include <windows.h>
+#include "equalizer.h"
 #define WM_ALBUM_POSITION (WM_APP+4)
 #define WM_AUDIO (WM_APP+1)
 #define WM_OFFER_96 (WM_APP+3)
@@ -14,7 +15,9 @@ typedef struct {
     SRWLOCK progress_lock;
     unsigned progress_track, progress_rate;
     ULONGLONG progress_frame, progress_total;
-    int convert, always96, repeat_one;
+    SRWLOCK eq_lock;
+    EqSettings eq;
+    int shared, convert, always96, repeat_one;
     wchar_t **following;
     unsigned following_count;
     unsigned generation;

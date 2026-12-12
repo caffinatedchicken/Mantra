@@ -190,6 +190,15 @@ static void init_window_menu(void){
     AppendMenuW(lists,MF_STRING,ADD_NAMED,L"Add saved playlist…");
     AppendMenuW(bar,MF_POPUP,(UINT_PTR)lists,L"&Playlist");
     HMENU audio=audio_menu=CreatePopupMenu();output_menu=CreatePopupMenu();tuning_menu=CreatePopupMenu();
+    DWORD shared=0,mode_bytes=sizeof(shared);
+    RegGetValueW(HKEY_CURRENT_USER,queue_key,L"SharedOutput",RRF_RT_REG_DWORD,NULL,&shared,&mode_bytes);
+    job.shared=shared==1;read_eq(queue_key,L"Equalizer",&job.eq);
+    mode_menu=CreatePopupMenu();
+    AppendMenuW(mode_menu,MF_STRING,MODE_EXCLUSIVE,L"WASAPI Exclusive");
+    AppendMenuW(mode_menu,MF_STRING,MODE_SHARED,L"WASAPI Shared");
+    CheckMenuRadioItem(mode_menu,MODE_EXCLUSIVE,MODE_SHARED,job.shared?MODE_SHARED:MODE_EXCLUSIVE,MF_BYCOMMAND);
+    AppendMenuW(audio,MF_POPUP,(UINT_PTR)mode_menu,L"Output mode");
+    AppendMenuW(audio,MF_STRING,OPEN_EQ,L"Equalizer…");
     AppendMenuW(audio,MF_POPUP,(UINT_PTR)output_menu,L"Output device");
     AppendMenuW(tuning_menu,MF_STRING,TUNE440,L"440 Hz (original)");
     AppendMenuW(tuning_menu,MF_STRING,TUNE432,L"432 Hz");

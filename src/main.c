@@ -23,8 +23,8 @@
 #include "play_order.h"
 #include "track_action.h"
 
-#define MANTRA_BUILD L"0.48"
-enum { ID_OPEN_FLAC=100, ALBUM_ADD, PLAY, PAUSE, STOP, DEVICE, ALBUMS, TRACKS, REFRESH, RETRY96, ALWAYS96, REMOVE_ROOT, PLAYLIST, CLEAR_LIST, PREVIOUS, NEXT, SHUFFLE, REPEAT, TUNING, ROULETTE, FLOAT_LIBRARY, FLOAT_QUEUE, SAVE_NAMED, ADD_NAMED, NAVIDROME, NAV_SEARCH, VISUALIZER, CACHE_SETTINGS, AMPACHE, ARRANGE_WINDOWS, TUNE440,TUNE432,SHOW_SIGNAL_PATH,PLAYER_MENU,ABOUT_MANTRA,LYRICS,RABBIT,EXPORT_PLAYLIST };
+#define MANTRA_BUILD L"0.49"
+enum { ID_OPEN_FLAC=100, ALBUM_ADD, PLAY, PAUSE, STOP, DEVICE, ALBUMS, TRACKS, REFRESH, RETRY96, ALWAYS96, REMOVE_ROOT, PLAYLIST, CLEAR_LIST, PREVIOUS, NEXT, SHUFFLE, REPEAT, TUNING, ROULETTE, FLOAT_LIBRARY, FLOAT_QUEUE, SAVE_NAMED, ADD_NAMED, NAVIDROME, NAV_SEARCH, VISUALIZER, CACHE_SETTINGS, AMPACHE, ARRANGE_WINDOWS, TUNE440,TUNE432,SHOW_SIGNAL_PATH,PLAYER_MENU,ABOUT_MANTRA,LYRICS,RABBIT,EXPORT_PLAYLIST,MODE_EXCLUSIVE,MODE_SHARED,OPEN_EQ };
 extern void forge_playlist(HWND,int,const wchar_t* (*)(int));
 extern void forge_close(void);
 extern int forge_key(MSG*);
@@ -155,6 +155,8 @@ typedef struct {LPWSTR id;wchar_t label[256];} OutputDevice;
 static OutputDevice *outputs;
 static UINT output_count,output_index;
 static HMENU audio_menu,output_menu,tuning_menu;
+static HMENU mode_menu;
+#include "eq_dialog.h"
 static BOOL always96;
 enum {OUTPUT_BASE=10000,OUTPUT_LIMIT=60000};
 static const wchar_t *selected_endpoint(void){
@@ -165,7 +167,7 @@ static void load_output_policy(void){
     DWORD value=0, size=sizeof(value);
     BOOL checked=id && RegGetValueW(HKEY_CURRENT_USER,policy_key,id,RRF_RT_REG_DWORD,NULL,&value,&size)==ERROR_SUCCESS && value==1;
     always96=checked;CheckMenuItem(audio_menu,ALWAYS96,MF_BYCOMMAND|(checked?MF_CHECKED:0));
-    EnableMenuItem(audio_menu,ALWAYS96,MF_BYCOMMAND|(id?MF_ENABLED:MF_GRAYED));
+    EnableMenuItem(audio_menu,ALWAYS96,MF_BYCOMMAND|(id && !job.shared?MF_ENABLED:MF_GRAYED));
 }
 static BOOL save_output_policy(BOOL checked){
     const wchar_t *id=selected_endpoint();
@@ -177,6 +179,11 @@ static void list_devices(void) {
     UINT count=0;
     const wchar_t *previous=selected_endpoint();
     wchar_t *keep=previous?_wcsdup(previous):NULL;
+    if(!keep){
+        wchar_t saved[1024];DWORD bytes=sizeof(saved);
+        if(RegGetValueW(HKEY_CURRENT_USER,queue_key,L"OutputDevice",RRF_RT_REG_SZ,NULL,saved,&bytes)==ERROR_SUCCESS)
+            keep=_wcsdup(saved);
+    }
     for(UINT i=0;i<output_count;i++)CoTaskMemFree(outputs[i].id);
     free(outputs);outputs=NULL;output_count=output_index=0;
     while(GetMenuItemCount(output_menu)>0)DeleteMenu(output_menu,0,MF_BYPOSITION);
@@ -935,6 +942,8 @@ static LRESULT CALLBACK wnd(HWND h,UINT msg,WPARAM wp,LPARAM lp){
         UINT cmd=LOWORD(wp);
         if(!lp && cmd>=OUTPUT_BASE && cmd-OUTPUT_BASE<output_count){
             if(output_index!=cmd-OUTPUT_BASE){halt();output_index=cmd-OUTPUT_BASE;load_output_policy();
+                const wchar_t *id=selected_endpoint();
+                RegSetKeyValueW(HKEY_CURRENT_USER,queue_key,L"OutputDevice",REG_SZ,id,(wcslen(id)+1)*sizeof(*id));
                 CheckMenuRadioItem(output_menu,OUTPUT_BASE,OUTPUT_BASE+output_count-1,cmd,MF_BYCOMMAND);
                 status(L"Output changed. Press Play to open a new session.");}
             return 0;
@@ -950,6 +959,18 @@ static LRESULT CALLBACK wnd(HWND h,UINT msg,WPARAM wp,LPARAM lp){
             return 0;
         }
         switch(LOWORD(wp)){
+        case OPEN_EQ:DialogBoxParamW(GetModuleHandleW(NULL),MAKEINTRESOURCEW(4900),h,eq_dialog,0);return 0;
+        case MODE_SHARED:case MODE_EXCLUSIVE:{
+            DWORD shared=cmd==MODE_SHARED;
+            if((int)shared==job.shared)return 0;
+            halt();job.shared=shared;
+            CheckMenuRadioItem(mode_menu,MODE_EXCLUSIVE,MODE_SHARED,cmd,MF_BYCOMMAND);
+            load_output_policy();
+            if(RegSetKeyValueW(HKEY_CURRENT_USER,queue_key,L"SharedOutput",REG_DWORD,&shared,sizeof(shared))!=ERROR_SUCCESS)
+                status(L"Mode changed for this session. Could not save preference.");
+            else status(L"Output mode changed. Press Play to resume.");
+            return 0;
+        }
         case STATUS_PROBE:start_probe(h);return 0;
         case RABBIT:open_rabbit(win,display_artist);return 0;
         case LYRICS:open_lyrics(win);return 0;
@@ -1001,7 +1022,7 @@ static LRESULT CALLBACK wnd(HWND h,UINT msg,WPARAM wp,LPARAM lp){
                 SetWindowTextW(pause_button,paused?L"Play":L"Pause");
             }else play(0);
             break;
-        case STOP:halt();status(L"Stopped. Exclusive output released.");break;
+        case STOP:halt();status(L"Stopped. Output released.");break;
         case REFRESH:halt();list_devices();status(L"Choose an output device.");break;
         case PLAYLIST:
             if(HIWORD(wp)==LBN_SELCHANGE || HIWORD(wp)==LBN_DBLCLK || HIWORD(wp)==LBN_SETFOCUS){
@@ -1036,7 +1057,7 @@ static LRESULT CALLBACK wnd(HWND h,UINT msg,WPARAM wp,LPARAM lp){
     case WM_TRACK_ENDED:
         if(wp==job.generation)move_track(1,TRUE);
         return 0;
-    case WM_AUDIO:{Notice *n=(Notice*)lp;if(n->generation==job.generation){status(n->text);if(wcsstr(n->text,L"Driver accepted:"))skin_playing(playing_path);}free(n);return 0;}
+    case WM_AUDIO:{Notice *n=(Notice*)lp;if(n->generation==job.generation){status(n->text);if(detail_status)skin_playing(playing_path);}free(n);return 0;}
     case WM_CLOSE:{
         if(web_shutdown_deadline)return 0;
         DWORD level=job.volume;

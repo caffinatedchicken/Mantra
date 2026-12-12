@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.49 · Shared output and equalizer
+
+Selectable WASAPI Shared and Exclusive playback, saved endpoint and mode, and a live ten-band equalizer with preamp, presets and stereo peak protection.
+
 ## 0.48 · ChickenShield
 
 - Status reports verified live native sockets in green, idle or connecting in yellow, unavailable in red and disabled in grey. The public IP test reports its own connection.

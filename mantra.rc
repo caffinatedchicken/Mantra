@@ -168,3 +168,49 @@ BEGIN
     DEFPUSHBUTTON "OK", 1, 180, 51, 56, 16
     PUSHBUTTON "Cancel", 2, 244, 51, 56, 16
 END
+
+4900 DIALOGEX 0, 0, 252, 245
+STYLE 0x80ca00c0
+CAPTION "MANTRA Equalizer"
+FONT 9, "Segoe UI"
+BEGIN
+    CONTROL "Enable equalizer", 4901, "Button", 0x50010003, 8, 6, 90, 14
+    LTEXT "Stereo peak protection", -1, 140, 8, 105, 12
+    COMBOBOX 4902, 8, 27, 119, 90, 0x50210042
+    PUSHBUTTON "Save preset", 4903, 133, 26, 56, 16
+    PUSHBUTTON "Reset to flat", 4904, 192, 26, 54, 16
+    LTEXT "Preamp", -1, 9, 53, 42, 12
+    CONTROL "", 4910, "msctls_trackbar32", 0x50010010, 52, 52, 148, 14
+    LTEXT "", 4930, 207, 53, 38, 12
+    LTEXT "31 Hz", -1, 9, 68, 42, 12
+    CONTROL "", 4911, "msctls_trackbar32", 0x50010010, 52, 67, 148, 14
+    LTEXT "", 4931, 207, 68, 38, 12
+    LTEXT "63 Hz", -1, 9, 83, 42, 12
+    CONTROL "", 4912, "msctls_trackbar32", 0x50010010, 52, 82, 148, 14
+    LTEXT "", 4932, 207, 83, 38, 12
+    LTEXT "125 Hz", -1, 9, 98, 42, 12
+    CONTROL "", 4913, "msctls_trackbar32", 0x50010010, 52, 97, 148, 14
+    LTEXT "", 4933, 207, 98, 38, 12
+    LTEXT "250 Hz", -1, 9, 113, 42, 12
+    CONTROL "", 4914, "msctls_trackbar32", 0x50010010, 52, 112, 148, 14
+    LTEXT "", 4934, 207, 113, 38, 12
+    LTEXT "500 Hz", -1, 9, 128, 42, 12
+    CONTROL "", 4915, "msctls_trackbar32", 0x50010010, 52, 127, 148, 14
+    LTEXT "", 4935, 207, 128, 38, 12
+    LTEXT "1 kHz", -1, 9, 143, 42, 12
+    CONTROL "", 4916, "msctls_trackbar32", 0x50010010, 52, 142, 148, 14
+    LTEXT "", 4936, 207, 143, 38, 12
+    LTEXT "2 kHz", -1, 9, 158, 42, 12
+    CONTROL "", 4917, "msctls_trackbar32", 0x50010010, 52, 157, 148, 14
+    LTEXT "", 4937, 207, 158, 38, 12
+    LTEXT "4 kHz", -1, 9, 173, 42, 12
+    CONTROL "", 4918, "msctls_trackbar32", 0x50010010, 52, 172, 148, 14
+    LTEXT "", 4938, 207, 173, 38, 12
+    LTEXT "8 kHz", -1, 9, 188, 42, 12
+    CONTROL "", 4919, "msctls_trackbar32", 0x50010010, 52, 187, 148, 14
+    LTEXT "", 4939, 207, 188, 38, 12
+    LTEXT "16 kHz", -1, 9, 203, 42, 12
+    CONTROL "", 4920, "msctls_trackbar32", 0x50010010, 52, 202, 148, 14
+    LTEXT "", 4940, 207, 203, 38, 12
+    DEFPUSHBUTTON "Close", 1, 190, 224, 56, 16
+END

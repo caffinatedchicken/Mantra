@@ -45,6 +45,7 @@ jobs:
           sudo apt-get update -qq
           sudo apt-get install -y --no-install-recommends gcc-mingw-w64-x86-64-posix
           (cd src/sharesmb && go test -mod=mod ./bound)
+          cc -std=c11 -O2 tests/equalizer.c -lm -o /tmp/mantra-eq && /tmp/mantra-eq
           sh build.sh
           sh tools/ffmpeg-windows.sh
           python -m pip install mutagen==1.47.0
@@ -61,6 +62,30 @@ jobs:
             build/WebView2Loader.dll
             build/ffmpeg.exe
             build/ffmpeg-source/
+  audio-modes:
+    needs: compile
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: unbundled-player
+          path: build
+      - name: Test shared and exclusive playback on an audio endpoint
+        shell: pwsh
+        run: |
+          Start-Service AudioEndpointBuilder,Audiosrv
+          Invoke-WebRequest https://download.vb-audio.com/Download_CABLE/VBCABLE_Driver_Pack46.zip -OutFile cable.zip
+          Expand-Archive cable.zip cable
+          python tests/audio_endpoint.py cable
+          if ($LASTEXITCODE) { throw 'Audio fixture installation failed' }
+          python tools/package-windows.py candidate
+          if ($LASTEXITCODE) { throw 'Package failed' }
+          Expand-Archive -LiteralPath (Get-ChildItem candidate/*.zip).FullName -DestinationPath extracted
+          python -m pip install imageio-ffmpeg==0.6.0
+          python tests/audio_modes.py extracted/MANTRA.exe
+          if ($LASTEXITCODE) { throw 'Audio mode tests failed' }
   web-policy:
     needs: compile
     runs-on: windows-latest
@@ -110,9 +135,9 @@ jobs:
       - run: python -m pip install imageio-ffmpeg==0.6.0 mutagen==1.47.0
       - run: python tools/test-forge-windows.py build/MANTRA.exe
   launch:
-    needs: [verify, share-player, web-policy]
+    needs: [verify, share-player, web-policy, audio-modes]
     runs-on: windows-latest
-    timeout-minutes: 6
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
@@ -145,7 +170,8 @@ jobs:
           $roots = [Microsoft.Win32.Registry]::CurrentUser.CreateSubKey('Software\MANTRA\Phase1\Albums')
           $roots.SetValue($fixture,$fixture)
           $roots.Close()
-          ./tools/test-package-launch.ps1 $package $version -TestMix
+          python tests/brainz_package.py $package $version
+          if ($LASTEXITCODE) { throw "Packaged discovery validation failed" }
           if (Test-Path "downloads/MANTRA-$version-Windows-x64.zip") {
             ./tools/test-package-launch.ps1 "downloads/MANTRA-$version-Windows-x64.zip" $version
           }
@@ -153,6 +179,31 @@ jobs:
         with:
           name: tested-portable-player
           path: candidate/*.zip
+
+  live-discovery:
+    name: Live MusicBrainz and ListenBrainz availability (advisory)
+    continue-on-error: true
+    needs: compile
+    runs-on: windows-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: unbundled-player
+          path: build
+      - shell: pwsh
+        run: |
+          python tools/package-windows.py candidate
+          if ($LASTEXITCODE) { throw "Could not package live-test binary" }
+          $version = (Get-Content releases/portable-version -Raw).Trim()
+          try {
+            ./tools/test-package-launch.ps1 (Get-ChildItem candidate/*.zip).FullName $version -LiveDiscovery
+          } catch {
+            Write-Output "::warning::Live discovery check failed: $_"
+            "Live discovery check failed: $_" >> $env:GITHUB_STEP_SUMMARY
+            throw
+          }
 
   release:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
@@ -171,4 +222,4 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           version=$(cat releases/portable-version)
-          gh release create "v$version" "candidate/MANTRA-$version-Windows-x64.zip" --target "$GITHUB_SHA" --title "MANTRA $version" --notes "Portable Windows x64 build with FFmpeg included for Album Forge."
+          gh release create "v$version" "candidate/MANTRA-$version-Windows-x64.zip" --target "$GITHUB_SHA" --title "MANTRA $version" --notes-file "releases/$version.md"
