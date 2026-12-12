@@ -1,5 +1,9 @@
 # Phase 0 architecture decision
 
+### Playback processing
+
+The render worker snapshots EQ settings under a short shared lock. The EQ stage owns its filters and limiter per stream and consumes interleaved integer PCM after tuning and before player volume. Settings and audio buffers stay independent of the dialog. Shared rendering tracks endpoint padding and partial decoder blocks. Exclusive uses full event buffers.
+
 Mix Lab reuses the Rabbit Hole catalog, discovery providers and ranking matcher. The reusable FFmpeg argument builder and Windows process runner are in src/forge_format.h and src/forge_encoder.h. A background exporter fetches one original stream at a time and invokes an optional FFmpeg executable. It publishes the new folder only after all files succeed.
 
 Discovery providers share the Rabbit Hole list and edition matching. ListenBrainz resolves names through MusicBrainz, caches artist IDs, and requests similarities or popularity on the existing background workers.

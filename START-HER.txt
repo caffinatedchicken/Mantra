@@ -1,4 +1,6 @@
-MANTRA · Windows x64 · 0.48
+MANTRA · Windows x64 · 0.49
+
+Vælg Audio → Output mode → WASAPI Shared for at dele din DAC med andre programmer. Tryk Play efter et skift. Audio → Equalizer åbner de ti bånd. Skriv et navn og vælg Save preset for at gemme din kurve.
 
 Vælg dit VPN-netkort under Status → ChickenShield / Network. Grøn betyder, at de aktive netværksforbindelser er kontrolleret. Gul er normalt ved lokal musik og mellem forbindelser. Hvis VPN’en falder ud, kan du fortsat spille fra en lokal disk.
 

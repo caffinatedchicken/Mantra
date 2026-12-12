@@ -1,5 +1,9 @@
 # Build and verification
 
+### Audio verification
+
+Run `cc tests/equalizer.c -lm -o eq-test && ./eq-test` for DSP checks. Windows CI installs a signed virtual sound device on a disposable runner and exercises the packaged player in both modes. The driver is a test dependency only.
+
 ### ChickenShield development checks
 
 The Windows workflow builds the player, extracts the portable candidate and starts the extracted executable. The shield tests use disposable Windows runners with administrator rights. Only the runner installs the signed WireGuard MSI. The player has no WireGuard or driver installation step. Run the socket tests from a Visual Studio developer PowerShell in a disposable Windows environment with Python available. The entry point is `tests/chickenshield/direct.ps1`.

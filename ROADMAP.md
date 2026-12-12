@@ -1,5 +1,9 @@
 # Development roadmap
 
+### 0.49 audio
+
+Shared output and the optional ten-band EQ extend the existing player. Adaptive processing and external control are future work.
+
 ### ChickenShield
 
 0.48 includes the Status menu, persistent adapter selection, bound IP diagnostics and Windows policy tests. Packaged Windows tests cover bound SMB and HTTPS, adapter DNS, WebView2 startup restrictions and offline Album Forge conversion. Fixture tests exercise tunnel loss with independent IPv4 and IPv6 routes and the live connection indicator during SMB reads.

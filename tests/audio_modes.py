@@ -1,0 +1,98 @@
+"""Exercise both WASAPI modes and a second independent shared client in the packaged player."""
+import contextlib
+import ctypes as c
+from ctypes import wintypes as w
+import re
+import subprocess
+import sys
+import time
+import winreg
+from pathlib import Path
+sys.path.insert(0,str(Path(__file__).parent / "chickenshield"))
+from status_ui import commands, until, send, post, find, bind, child
+
+exe = Path(sys.argv[1]).resolve()
+track = exe.parent / "mode-test.flac"
+subprocess.run([str(exe.parent / "ffmpeg.exe"), "-nostdin", "-loglevel", "error", "-y",
+                "-f", "lavfi", "-i", "sine=frequency=1000:sample_rate=48000:duration=45",
+                "-ac", "2", str(track)], check=True)
+ids = commands()
+title = "MANTRA   /   Local listening preview " + re.search(r'MANTRA_BUILD L"([\d.]+)"', Path("src/main.c").read_text(encoding="utf-8"))[1]
+get_pid = bind("GetWindowThreadProcessId", w.DWORD, w.HWND, c.POINTER(w.DWORD))
+callback_type = c.WINFUNCTYPE(w.BOOL,w.HWND,w.LPARAM)
+enum_children = bind("EnumChildWindows",w.BOOL,w.HWND,callback_type,w.LPARAM)
+get_item = bind("GetDlgItem",w.HWND,w.HWND,c.c_int)
+@contextlib.contextmanager
+def player():
+    p = subprocess.Popen([exe])
+    window = None
+    def owned():
+        handle = 0
+        while handle := child(0,handle,None,title):
+            pid = w.DWORD()
+            get_pid(handle,c.byref(pid))
+            if pid.value == p.pid:
+                return handle
+    try:
+        window = until(owned)
+        yield window
+    finally:
+        if window:
+            post(window,16,0,0)
+        try:
+            p.wait(6)
+        except subprocess.TimeoutExpired:
+            p.kill()
+            p.wait()
+
+def verify(window, mode, enabled):
+    texts=[]
+    @callback_type
+    def collect(handle, _):
+        size = send(handle,14,0,0)
+        if 0 < size < 2000:
+            buf = c.create_unicode_buffer(size+1)
+            send(handle,13,size+1,c.addressof(buf))
+            texts.append(buf.value)
+        return True
+    def current():
+        texts.clear()
+        enum_children(window,collect,0)
+        return any("WASAPI "+mode in t and ("EQ on" in t)==enabled and "Signal Path" in t for t in texts)
+    try:
+        until(current)
+    except RuntimeError as err:
+        raise AssertionError((mode,enabled,texts)) from err
+
+def play(window):
+    post(window,273,ids["PLAYLIST"] | (2<<16),0)
+
+def change_eq(window):
+    post(window,273,ids["OPEN_EQ"],0)
+    dlg = until(lambda: find("#32770","MANTRA Equalizer"))
+    combo = get_item(dlg,4902)
+    send(combo,0x14e,1,0) # Bass lift
+    send(dlg,273,4902|(1<<16),combo)
+    send(get_item(dlg,4901),0xf5,0,0)
+    send(dlg,273,1,0)
+
+with winreg.CreateKey(winreg.HKEY_CURRENT_USER,r"Software\MANTRA\Phase1") as key:
+    winreg.SetValueEx(key,"Playlist",0,winreg.REG_MULTI_SZ,[str(track)])
+    winreg.SetValueEx(key,"ShowSignalPath",0,winreg.REG_DWORD,1)
+with player() as first:
+    play(first)
+    verify(first,"Exclusive",False)
+    change_eq(first)
+    verify(first,"Exclusive",True)
+    post(first,273,ids["MODE_SHARED"],0)
+    play(first)
+    verify(first,"Shared",True)
+    change_eq(first)
+    verify(first,"Shared",False)
+    with player() as second:
+        play(second)
+        verify(second,"Shared",False)
+        time.sleep(2)
+        verify(first,"Shared",False)
+        verify(second,"Shared",False)
+print("PASS packaged Exclusive and Shared, EQ on/off, restart and simultaneous shared streams")

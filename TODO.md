@@ -1,5 +1,9 @@
 # Engineering queue
 
+### Audio hardware follow-up
+
+Supplement the Windows virtual-endpoint tests with DragonFly listening checks across source-rate changes in Shared and Exclusive.
+
 ### After 0.48
 
 MANTRA-specific isolation for embedded web windows remains deferred. The portable Windows suite covers the supported ChickenShield paths, local FLAC during VPN loss and verification of active connections.
