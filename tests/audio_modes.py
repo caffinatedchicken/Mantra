@@ -7,13 +7,14 @@ import subprocess
 import sys
 import time
 import winreg
+import imageio_ffmpeg
 from pathlib import Path
 sys.path.insert(0,str(Path(__file__).parent / "chickenshield"))
 from status_ui import commands, until, send, post, find, bind, child
 
 exe = Path(sys.argv[1]).resolve()
 track = exe.parent / "mode-test.flac"
-subprocess.run([str(exe.parent / "ffmpeg.exe"), "-nostdin", "-loglevel", "error", "-y",
+subprocess.run([imageio_ffmpeg.get_ffmpeg_exe(), "-nostdin", "-loglevel", "error", "-y",
                 "-f", "lavfi", "-i", "sine=frequency=1000:sample_rate=48000:duration=45",
                 "-ac", "2", str(track)], check=True)
 ids = commands()
@@ -67,13 +68,23 @@ def verify(window, mode, enabled):
 def play(window):
     post(window,273,ids["PLAYLIST"] | (2<<16),0)
 
-def change_eq(window):
+def change_eq(window, save=False):
     post(window,273,ids["OPEN_EQ"],0)
     dlg = until(lambda: find("#32770","MANTRA Equalizer"))
     combo = get_item(dlg,4902)
     send(combo,0x14e,1,0) # Bass lift
     send(dlg,273,4902|(1<<16),combo)
     send(get_item(dlg,4901),0xf5,0,0)
+    if save:
+        preset = c.create_unicode_buffer("Evening")
+        send(combo,12,0,c.addressof(preset))
+        send(dlg,273,4903,0)
+        send(dlg,273,4904,0)
+        row = send(combo,0x158,-1,c.addressof(preset))
+        assert row >= 4
+        send(combo,0x14e,row,0)
+        send(dlg,273,4902|(1<<16),combo)
+        assert c.c_int(send(get_item(dlg,4910),0x400,0,0)).value == -3
     send(dlg,273,1,0)
 
 with winreg.CreateKey(winreg.HKEY_CURRENT_USER,r"Software\MANTRA\Phase1") as key:
@@ -82,7 +93,7 @@ with winreg.CreateKey(winreg.HKEY_CURRENT_USER,r"Software\MANTRA\Phase1") as key
 with player() as first:
     play(first)
     verify(first,"Exclusive",False)
-    change_eq(first)
+    change_eq(first,save=True)
     verify(first,"Exclusive",True)
     post(first,273,ids["MODE_SHARED"],0)
     play(first)

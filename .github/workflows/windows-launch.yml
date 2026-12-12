@@ -83,6 +83,7 @@ jobs:
           python tools/package-windows.py candidate
           if ($LASTEXITCODE) { throw 'Package failed' }
           Expand-Archive -LiteralPath (Get-ChildItem candidate/*.zip).FullName -DestinationPath extracted
+          python -m pip install imageio-ffmpeg==0.6.0
           python tests/audio_modes.py extracted/MANTRA.exe
           if ($LASTEXITCODE) { throw 'Audio mode tests failed' }
   web-policy:
