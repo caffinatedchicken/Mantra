@@ -2,7 +2,7 @@
 
 ### ChickenShield
 
-The development branch contains the Status menu, persistent adapter selection, bound IP diagnostics and Windows policy tests. Packaged Windows tests cover bound SMB and HTTPS, adapter DNS, WebView2 startup restrictions and offline Album Forge conversion. The release still needs complete leak coverage and a verified application-wide status indicator.
+0.48 includes the Status menu, persistent adapter selection, bound IP diagnostics and Windows policy tests. Packaged Windows tests cover bound SMB and HTTPS, adapter DNS, WebView2 startup restrictions and offline Album Forge conversion. Fixture tests exercise tunnel loss with independent IPv4 and IPv6 routes and the live connection indicator during SMB reads.
 
 
 0.45 adds related-artist mixes and a first local compilation export. Mix from exploration history and remote export destinations remain planned.

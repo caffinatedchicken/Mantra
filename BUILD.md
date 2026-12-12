@@ -162,12 +162,12 @@ c++ -std=c++17 -pthread -O2 tests/cache_progress.cpp -o /tmp/mantra-progress-tes
 
 Windows verification remains open for both disk and RAM caches on a throttled Navidrome connection.
 
-### ChickenShield SMB development build
+### ChickenShield Windows release checks
 
 The Windows cross-build also uses Go 1.23.0 or later and the x86-64 MinGW GCC compiler for the in-process SMB module. Keep MantraShare.dll beside MANTRA.exe. The portable package includes the module dependencies and their license files in share-source.zip.
 
 The share-player CI job uses a disposable Windows runner. It extracts the portable package, maps a drive under a second account, and exercises the packaged player's directory reader and FLAC decoder. The test pauses an open decoder, stops WireGuard while another adapter remains up, then reopens both path forms after reconnection. It does not require an audio endpoint. Run Windows acceptance fixtures only on a disposable machine because they create a drive mapping and a test tunnel. The runner also starts a loopback-only SMBLibrary server with its own disposable NAS account. This test dependency is excluded from the player binaries.
 
-The packaged Windows checks exercise named SMB reads and trusted and rejected HTTPS connections through a disposable WireGuard peer. The desktop test tries both web menu entries and checks the loaded modules in the player process. Run the entire workflow before tagging 0.48.
+The packaged Windows checks exercise named SMB reads and trusted and rejected HTTPS connections through a disposable WireGuard peer. The desktop test tries both web menu entries and checks the loaded modules in the player process. The release job publishes the same ZIP exercised by the launch job after the complete workflow passes on main.
 
-The share-player job also records short packet headers on the adapter carrying the runner's default IPv4 route. Three unique UDP markers sent to the runner's gateway check the observation before tunnel loss, while disconnected and after reconnect. The test rejects packets for the fixture's IPv4 and IPv6 destinations or its DNS name on that adapter. It deletes the capture after inspection. This test exercises SMB, DNS and HTTPS in this network topology. A passing result alone does not establish protection for helpers, WebView2 or a second usable IPv6 route.
+The share-player job also records short packet headers on the adapter carrying the runner's default IPv4 route. Three unique UDP markers sent to the runner's gateway check the observation before tunnel loss, while disconnected and after reconnect. The test rejects packets for the fixture's IPv4 and IPv6 destinations or its DNS name on that adapter. It deletes the capture after inspection. This test exercises SMB, DNS and HTTPS in this network topology. Separate checks exercise encoder isolation, web runtime shutdown and a working secondary IPv6 route. The packaged SMB test checks that verified status requires a live connection and clears after the final socket closes.

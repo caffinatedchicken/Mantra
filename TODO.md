@@ -1,15 +1,8 @@
 # Engineering queue
 
-### ChickenShield release blockers
+### After 0.48
 
-The packaged web-policy test passed both graceful and forced termination. After a forced exit with an outstanding web runtime, enabling ChickenShield remains blocked until Windows restarts. The packaged test observed an independent working IPv6 route while the selected tunnel was offline. The peer observed both controls and zero player connection attempts. The alternate IPv4 capture passed and the isolated encoder was denied on both address families. Remaining work includes validating application-wide coverage on the running player.
-
-- Packaged SMB browse and decode have passed with a separate NAS credential over WireGuard for UNC and mapped paths, including refusal without a saved credential, tunnel interruption, reconnection and fresh player processes. Windows CI also verified interactive credential cancellation and a saved credential in a fresh player process.
-- Constrain DNS and certificate-related network activity delegated to Windows services.
-- Apply policy before a network-capable helper starts, including WebView2 and an external encoder. Scope rules to MANTRA so other applications sharing a runtime can continue normally.
-- Reconcile persisted policy after adapter or executable identity changes and during a transfer. Verify automatic recovery through a functioning tunnel, IPv4 and IPv6 packet captures on the alternate interface, and local playback during a VPN outage.
-- Derive the protection light from verified coverage for all paths.
-
+MANTRA-specific isolation for embedded web windows remains deferred. The portable Windows suite covers the supported ChickenShield paths, local FLAC during VPN loss and verification of active connections.
 
 Verify a portable mix on real Navidrome and Ampache servers with mixed bit depths and lossy sources.
 

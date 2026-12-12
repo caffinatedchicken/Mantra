@@ -5,11 +5,11 @@ When ListenBrainz rankings are unavailable, Mix Lab labels its fallback selectio
 
 ![MANTRA copper knot and record grooves](assets/mantra-logo.png)
 
-**Windows 11 x64 portable preview** · [Download MANTRA 0.47](https://github.com/caffinatedchicken/Mantra/releases/download/v0.47/MANTRA-0.47-Windows-x64.zip)
+**Windows 11 x64 portable preview** · [Download MANTRA 0.48](https://github.com/caffinatedchicken/Mantra/releases/download/v0.48/MANTRA-0.48-Windows-x64.zip)
 
-### ChickenShield preview branch
+### ChickenShield
 
-When an adapter is selected in this development build, Lyrics and Psychedelic Mode show a protection notice before WebView2 starts. If either window has already been used, restart MANTRA before selecting an adapter. If MANTRA was forcibly closed while a web window was running, Windows may need a restart before MANTRA can confirm the previous session ended. The Last.fm account link opens your external browser after confirmation.
+When an adapter is selected in Status, Lyrics and Psychedelic Mode show a protection notice before WebView2 starts. If either window has already been used, restart MANTRA before selecting an adapter. If MANTRA was forcibly closed while a web window was running, Windows may need a restart before MANTRA can confirm the previous session ended. The Last.fm account link opens your external browser after confirmation.
 
 The **Status** menu lists network adapters, music servers, metadata and audio output. The public IP test contacts OpenDNS only when you invoke it and reports each address family separately. Selecting an adapter saves your preference. Green means that Windows confirmed the selected interface on every active MANTRA native network socket at the last status check. Yellow means idle, connecting, or waiting for verification. Red indicates a failed check or an unavailable adapter. A cached track or local file can play with no network socket. ChickenShield covers MANTRA’s native streaming, metadata, DNS and share reads. The export encoder runs offline. External browsers and other applications have their own network settings.
 
@@ -20,6 +20,7 @@ For Ampache, choose **Sources → Ampache (HTTPS)**. Enter the server base URL (
 
 | Version | Change |
 |---|---|
+| [0.48](https://github.com/caffinatedchicken/Mantra/releases/download/v0.48/MANTRA-0.48-Windows-x64.zip) | ChickenShield adapter binding and verified connection status |
 | [0.47](https://github.com/caffinatedchicken/Mantra/releases/download/v0.47/MANTRA-0.47-Windows-x64.zip) | Create destination folders inside Album Forge |
 | [0.46](https://github.com/caffinatedchicken/Mantra/releases/download/v0.46/MANTRA-0.46-Windows-x64.zip) | Portable Album Forge with FFmpeg included |
 | [0.45](https://github.com/caffinatedchicken/Mantra/raw/refs/heads/main/downloads/MANTRA-0.45-Windows-x64.zip) | Rabbit Hole Mix, M3U8 and Album Forge compilation export |
