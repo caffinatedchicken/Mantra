@@ -24,7 +24,14 @@ for inf in root.rglob("*.inf"):
         # Manufacturer model entry: %device% = install-section, hardware-id
         model = re.match(r'^\s*%[^%]+%\s*=\s*[\w.]+\s*,\s*([^,;\s]+)', line)
         if model and "cable" in (inf.name + model[1]).lower():
-            candidates.append((inf, model[1].strip('"')))
+            ident = model[1].strip('"')
+            if ident.startswith("%") and ident.endswith("%"):
+                label = re.escape(ident.strip("%"))
+                entry = re.search(r'^\s*'+label+r'\s*=\s*"?([^";\r\n]+)', source, re.I | re.M)
+                if not entry:
+                    raise ValueError(f"{inf}: missing string {ident}")
+                ident = entry[1].strip()
+            candidates.append((inf, ident))
             break
 if not candidates:
     raise RuntimeError(f"No x64 driver model in {[f.name for f in root.rglob('*.inf')]}")
