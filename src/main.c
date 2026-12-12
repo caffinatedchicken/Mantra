@@ -1,5 +1,8 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 #define COBJMACROS
+#include <winsock2.h>
+#include "share_stream.h"
+#include "shield_picker.h"
 #include <windows.h>
 #include <dwmapi.h>
 #include <mmdeviceapi.h>
@@ -20,7 +23,7 @@
 #include "play_order.h"
 #include "track_action.h"
 
-#define MANTRA_BUILD L"0.47"
+#define MANTRA_BUILD L"0.48"
 enum { ID_OPEN_FLAC=100, ALBUM_ADD, PLAY, PAUSE, STOP, DEVICE, ALBUMS, TRACKS, REFRESH, RETRY96, ALWAYS96, REMOVE_ROOT, PLAYLIST, CLEAR_LIST, PREVIOUS, NEXT, SHUFFLE, REPEAT, TUNING, ROULETTE, FLOAT_LIBRARY, FLOAT_QUEUE, SAVE_NAMED, ADD_NAMED, NAVIDROME, NAV_SEARCH, VISUALIZER, CACHE_SETTINGS, AMPACHE, ARRANGE_WINDOWS, TUNE440,TUNE432,SHOW_SIGNAL_PATH,PLAYER_MENU,ABOUT_MANTRA,LYRICS,RABBIT,EXPORT_PLAYLIST };
 extern void forge_playlist(HWND,int,const wchar_t* (*)(int));
 extern void forge_close(void);
@@ -95,6 +98,12 @@ static HWND seek_bar, time_label;
 static unsigned shown_track;
 static BOOL dragging;
 #include "album_tags.h"
+// Keep ordinary file access and activation of adapter protection mutually exclusive.
+static BOOL native_file_access(const wchar_t *path,HANDLE *lease){
+    GUID adapter;
+    return shield_request_mode(&adapter,lease)==ERROR_SUCCESS &&
+           (*lease || shield_plain_local(path));
+}
 #include "track_display.h"
 #include "front_plate.h"
 #include "transport_icons.h"
@@ -258,7 +267,7 @@ static void open_file(void) {
     wchar_t path[32768]=L"";
     OPENFILENAMEW o={0};o.lStructSize=sizeof(o);o.hwndOwner=win;o.lpstrFile=path;o.nMaxFile=32768;
     o.lpstrFilter=L"FLAC audio\0*.flac\0\0";o.Flags=OFN_FILEMUSTEXIST|OFN_PATHMUSTEXIST|OFN_NOCHANGEDIR|OFN_EXPLORER;
-    if(GetOpenFileNameW(&o)){queue_selected=FALSE;album_selection=FALSE;wcscpy(selected,path);play(0);}
+    if(shield_file_picker(&o,FALSE,TRUE)){queue_selected=FALSE;album_selection=FALSE;wcscpy(selected,path);play(0);}
 }
 #include "folders.h"
 
@@ -267,15 +276,17 @@ static void show_album_info(void) {
     if(!wcsncmp(selected,L"nav://",6)){SetWindowTextW(album_info,mp3_path(selected)?L"Server · MP3":L"Server · original FLAC");return;}
     SetWindowTextW(album_info,L"");
     if(!selected[0]){if(TreeView_GetSelection(albums) && !folder_path(TreeView_GetSelection(albums)))SetWindowTextW(album_info,L"Server · select an album to see its tracks");return;}
+    HANDLE lease=NULL;
+    if(!native_file_access(selected,&lease))return;
     AlbumTags tags={0};
     drflac *f=drflac_open_file_with_metadata_w(selected,album_tags,&tags,NULL);
-    if(!f)return;
+    if(!f){if(lease)CloseHandle(lease);return;}
     wchar_t artist[512]=L"",album[512]=L"",line[1200];
     MultiByteToWideChar(CP_UTF8,0,tags.artist,-1,artist,512);
     MultiByteToWideChar(CP_UTF8,0,tags.album,-1,album,512);
     swprintf(line,1200,L"%ls%ls%ls%lsFirst track: %u-bit / %u Hz",artist,
         *artist && *album ? L" — " : L"",album,*artist || *album ? L"   ·   " : L"",f->bitsPerSample,f->sampleRate);
-    drflac_close(f);SetWindowTextW(album_info,line);
+    drflac_close(f);if(lease)CloseHandle(lease);SetWindowTextW(album_info,line);
 }
 static void load_tracks(void) {
     HTREEITEM item=TreeView_GetSelection(albums);
@@ -285,14 +296,28 @@ static void load_tracks(void) {
     selected[0]=0;album_selection=FALSE;
     nav_view(item);
     if(!folder)return;
+    HANDLE lease=NULL;
+    if(!native_file_access(folder,&lease)){
+        uintptr_t list=0;
+        if(open_share(folder,win,1,1,&list)){status(L"Protected share unavailable.");return;}
+        wchar_t name[MAX_PATH];int directory,rc;
+        while((rc=ShieldNext(list,name,MAX_PATH,&directory))>0){
+            wchar_t *ext=wcsrchr(name,L'.');
+            if(!directory && ext && !_wcsicmp(ext,L".flac"))SendMessageW(tracks,LB_ADDSTRING,0,(LPARAM)name);
+        }
+        ShieldClose(list);
+        if(rc<0){SendMessageW(tracks,LB_RESETCONTENT,0,0);status(L"Protected share disconnected.");}
+        else SendMessageW(tracks,LB_SETCURSEL,0,0);
+        return;
+    }
     wchar_t *pattern=folder_join(folder,L"*.flac");
-    if(!pattern)return;
+    if(!pattern){if(lease)CloseHandle(lease);return;}
     WIN32_FIND_DATAW ent;HANDLE h=FindFirstFileW(pattern,&ent);
     if(h!=INVALID_HANDLE_VALUE){
         do{if(!(ent.dwFileAttributes&FILE_ATTRIBUTE_DIRECTORY))SendMessageW(tracks,LB_ADDSTRING,0,(LPARAM)ent.cFileName);}while(FindNextFileW(h,&ent));
         FindClose(h);
     }
-    free(pattern);
+    free(pattern);if(lease)CloseHandle(lease);
     SendMessageW(tracks,LB_SETCURSEL,0,0);
 }
 static void choose_track(void) {
@@ -309,8 +334,7 @@ static void choose_track(void) {
 }
 static void add_album(void) {
     BROWSEINFOW b={0};b.hwndOwner=win;b.lpszTitle=L"Add a music folder to MANTRA";b.ulFlags=BIF_RETURNONLYFSDIRS|BIF_NEWDIALOGSTYLE;
-    PIDLIST_ABSOLUTE item=SHBrowseForFolderW(&b);if(!item)return;
-    wchar_t path[MAX_PATH];BOOL ok=SHGetPathFromIDListW(item,path);CoTaskMemFree(item);if(!ok)return;
+    wchar_t path[MAX_PATH];if(!shield_folder_picker(&b,path,TRUE))return;
     HTREEITEM root=TreeView_GetRoot(albums);
     while(root && (!folder_path(root) || _wcsicmp(folder_path(root),path)))root=TreeView_GetNextSibling(albums,root);
     if(!root){
@@ -523,7 +547,7 @@ static void drop_flac_files(HWND host,HDROP drop){
                 wchar_t *path=calloc(len+1,sizeof(*path));
                 if(!path)break;
                 if(DragQueryFileW(drop,i,path,len+1)==len && !_wcsicmp(path+len-5,L".flac")){
-                    DWORD attrs=GetFileAttributesW(path);
+                    DWORD attrs=protected_share(path)?FILE_ATTRIBUTE_NORMAL:GetFileAttributesW(path);
                     if(attrs!=INVALID_FILE_ATTRIBUTES && !(attrs&FILE_ATTRIBUTE_DIRECTORY))append_path(path);
                 }
                 free(path);
@@ -553,7 +577,7 @@ static void named_playlist(BOOL save){
     dialog.lpstrFilter=L"UTF-8 playlist (*.m3u8)\0*.m3u8\0";
     dialog.lpstrDefExt=L"m3u8";
     dialog.Flags=OFN_NOCHANGEDIR|OFN_PATHMUSTEXIST|(save?OFN_OVERWRITEPROMPT:OFN_FILEMUSTEXIST);
-    if(!(save?GetSaveFileNameW(&dialog):GetOpenFileNameW(&dialog)))return;
+    if(!shield_file_picker(&dialog,save,FALSE))return;
     int count=(int)SendMessageW(playlist,LB_GETCOUNT,0,0);
     BOOL ok=save?write_m3u(file,count,queue_path):add_m3u(file,append_path);
     if(!save && ok)save_playlist();
@@ -588,6 +612,7 @@ static LRESULT CALLBACK album_mouse(HWND h,UINT msg,WPARAM wp,LPARAM lp,UINT_PTR
     return DefSubclassProc(h,msg,wp,lp);
 }
 #include "roulette_dialog.h"
+#include "status_center.h"
 #include "panels.h"
 extern int rabbit_dialog_key(MSG*);
 extern void open_rabbit(HWND,const wchar_t*);
@@ -605,7 +630,7 @@ Roulette *rabbit_library(void){
     if(!r)return NULL;
     BOOL ok=nav_roulette_catalog(r);
     for(HTREEITEM h=TreeView_GetRoot(albums);ok && h;h=TreeView_GetNextSibling(albums,h)){
-        const wchar_t *path=folder_path(h);if(path)ok=roulette_root(r,path);
+        const wchar_t *path=folder_path(h);if(path && !protected_share(path))ok=roulette_root(r,path);
     }
     if(!ok){roulette_free(r);return NULL;}
     return r;
@@ -757,6 +782,7 @@ static void refresh_menu_strip(HWND h){
     row.left=0;row.right=client.right;
     RedrawWindow(h,&row,NULL,RDW_INVALIDATE|RDW_ERASE|RDW_ALLCHILDREN|RDW_UPDATENOW);
 }
+static ULONGLONG web_shutdown_deadline;
 static LRESULT CALLBACK wnd(HWND h,UINT msg,WPARAM wp,LPARAM lp){
     if(track_drag_msg && msg==track_drag_msg){
         DRAGLISTINFO *d=(DRAGLISTINFO*)lp;
@@ -804,7 +830,14 @@ static LRESULT CALLBACK wnd(HWND h,UINT msg,WPARAM wp,LPARAM lp){
         SetTextColor(dc,SKIN_INK);SetBkColor(dc,box?SKIN_PANEL:SKIN_BG);return (LRESULT)(box?panel:dark);}
     case WM_ERASEBKGND:{RECT r;GetClientRect(h,&r);FillRect((HDC)wp,&r,dark);return 1;}
     case WM_TIMER:{
+        if(web_shutdown_deadline){
+            if(wp==4 && (!local_web_tickets || GetTickCount64()>=web_shutdown_deadline)){
+                KillTimer(h,4);DestroyWindow(h);
+            }
+            return 0;
+        }
         if(wp==3){wchar_t query[257];KillTimer(win,3);GetWindowTextW(nav_search_box,query,257);nav_search(query);return 0;}
+        refresh_network_indicator();
         static int last_cache=-1;
         int percent=cache_percent();
         if(percent!=last_cache){last_cache=percent;InvalidateRect(seek_bar,NULL,FALSE);}
@@ -893,7 +926,11 @@ static LRESULT CALLBACK wnd(HWND h,UINT msg,WPARAM wp,LPARAM lp){
         }
         break;
     }
+    case WM_SHIELD_RESULT:
+        if(probe_thread){WaitForSingleObject(probe_thread,INFINITE);CloseHandle(probe_thread);probe_thread=NULL;MessageBoxW(h,probe_data.result,L"Selected adapter test",MB_OK);}
+        return 0;
     case WM_COMMAND:
+        if(!lp && save_adapter_command(h,LOWORD(wp)))return 0;
         if(LOWORD(wp)>=SKIN_ROLL && LOWORD(wp)<=SKIN_DEFAULT){skin_command(LOWORD(wp));return 0;}
         UINT cmd=LOWORD(wp);
         if(!lp && cmd>=OUTPUT_BASE && cmd-OUTPUT_BASE<output_count){
@@ -905,11 +942,15 @@ static LRESULT CALLBACK wnd(HWND h,UINT msg,WPARAM wp,LPARAM lp){
         if(cmd>=MENU_FIRST && cmd<MENU_LIMIT){
             RECT r;GetWindowRect(GetDlgItem(win,cmd),&r);
             heading_menu_open=TRUE;
-            TrackPopupMenuEx(GetSubMenu(player_menu,cmd-MENU_FIRST),TPM_LEFTALIGN|TPM_RIGHTBUTTON,r.left,r.bottom,win,NULL);
-            heading_menu_open=FALSE;
+            HMENU popup=GetSubMenu(player_menu,cmd-MENU_FIRST);
+            status_menu_visible=popup==center_menu;
+            if(status_menu_visible)populate_status_center();
+            TrackPopupMenuEx(popup,TPM_LEFTALIGN|TPM_RIGHTBUTTON,r.left,r.bottom,win,NULL);
+            status_menu_visible=FALSE;heading_menu_open=FALSE;
             return 0;
         }
         switch(LOWORD(wp)){
+        case STATUS_PROBE:start_probe(h);return 0;
         case RABBIT:open_rabbit(win,display_artist);return 0;
         case LYRICS:open_lyrics(win);return 0;
         case ABOUT_MANTRA:
@@ -996,12 +1037,79 @@ static LRESULT CALLBACK wnd(HWND h,UINT msg,WPARAM wp,LPARAM lp){
         if(wp==job.generation)move_track(1,TRUE);
         return 0;
     case WM_AUDIO:{Notice *n=(Notice*)lp;if(n->generation==job.generation){status(n->text);if(wcsstr(n->text,L"Driver accepted:"))skin_playing(playing_path);}free(n);return 0;}
-    case WM_CLOSE:{DWORD level=job.volume;RegSetKeyValueW(HKEY_CURRENT_USER,queue_key,L"Volume",REG_DWORD,&level,sizeof(level));}save_layout();for(int g=0;g<PANEL_COUNT;g++)if(floats[g])toggle_float(g);DestroyWindow(h);return 0;
-    case WM_DESTROY:forge_close();if(player_menu){DestroyMenu(player_menu);player_menu=NULL;}if(roulette_window)DestroyWindow(roulette_window);halt();free_playlist();PostQuitMessage(0);return 0;
+    case WM_CLOSE:{
+        if(web_shutdown_deadline)return 0;
+        DWORD level=job.volume;
+        RegSetKeyValueW(HKEY_CURRENT_USER,queue_key,L"Volume",REG_DWORD,&level,sizeof(level));
+        save_layout();
+        for(int g=0;g<PANEL_COUNT;g++)if(floats[g])toggle_float(g);
+        close_visual_for_shield();close_lyrics_for_shield();
+        if(local_web_tickets && SetTimer(h,4,50,NULL)){
+            // Keep the original STA pump and its owner window alive for the
+            // runtime exit notification. A timeout never clears a ticket.
+            web_shutdown_deadline=GetTickCount64()+15000;
+            halt();EnableWindow(h,FALSE);ShowWindow(h,SW_HIDE);
+        }else DestroyWindow(h);
+        return 0;
+    }
+    case WM_DESTROY:forge_close();if(player_menu){DestroyMenu(player_menu);player_menu=NULL;}free_status_center();if(roulette_window)DestroyWindow(roulette_window);halt();free_playlist();PostQuitMessage(0);return 0;
     }
     return DefWindowProcW(h,msg,wp,lp);
 }
 int WINAPI wWinMain(HINSTANCE instance,HINSTANCE previous,LPWSTR cmd,int show){
+    if(!wcsncmp(cmd,L"--verify-https ",15)){
+        extern int verify_tunnel_https(const wchar_t *);
+        int argc=0,result=64;
+        wchar_t **argv=CommandLineToArgvW(GetCommandLineW(),&argc);
+        if(argv && argc==3){
+            const wchar_t *host=argv[2];
+            if(!wcscmp(host,L"mantra-nas.invalid") || !wcscmp(host,L"fd37:97c3::78") || !wcscmp(host,L"192.0.2.79"))
+                result=verify_tunnel_https(host);
+        }
+        LocalFree(argv);return result;
+    }
+    if(!wcsncmp(cmd,L"--verify-local-flac ",20)){
+        extern int verify_local_flac(const wchar_t*);
+        int argc=0;wchar_t **argv=CommandLineToArgvW(GetCommandLineW(),&argc);
+        int result=argv && argc==3?verify_local_flac(argv[2]):1;
+        LocalFree(argv);return result;
+    }
+    if(!wcsncmp(cmd,L"--verify-share ",15)){
+        int argc=0;wchar_t **argv=CommandLineToArgvW(GetCommandLineW(),&argc);
+        int result=1;
+        BOOL hold=argv && argc==5 && !wcscmp(argv[4],L"hold");
+        BOOL prompt=argv && argc==5 && !wcscmp(argv[4],L"prompt");
+        if(argv && argc==5 && !wcscmp(argv[4],L"drop")){
+            extern int verify_album_files(const wchar_t*,const wchar_t*);
+            result=verify_album_files(argv[2],argv[3]);
+        }else if(argv && (argc==4 || hold || prompt)){
+            uintptr_t list=0;
+            DWORD error=open_share(argv[2],NULL,1,prompt,&list);
+            if(error)fwprintf(stderr,L"Protected enumeration returned %lu\n",error);
+            if(!error && shield_state()!=STATUS_VERIFIED){
+                ShieldClose(list);
+                fwprintf(stderr,L"Live protected directory connection could not be verified\n");
+                LocalFree(argv);return 2;
+            }
+            if(!error){
+                wchar_t name[MAX_PATH];int directory;
+                while(ShieldNext(list,name,MAX_PATH,&directory)>0){
+                    if(!directory && !_wcsicmp(name,argv[3])){
+                        wchar_t *file=folder_join(argv[2],name);
+                        extern int verify_share_pcm(const wchar_t*,BOOL);
+                        if(file){result=verify_share_pcm(file,hold);free(file);}
+                        break;
+                    }
+                }
+                ShieldClose(list);
+                if(shield_state()==STATUS_VERIFIED){
+                    fwprintf(stderr,L"Verified indicator persisted after final socket closed\n");
+                    result=2;
+                }
+            }
+        }
+        LocalFree(argv);return result;
+    }
     seed=GetTickCount()|1;
     (void)previous;(void)cmd;SetProcessDPIAware();
     if(FAILED(CoInitializeEx(NULL,COINIT_APARTMENTTHREADED)))return 1;

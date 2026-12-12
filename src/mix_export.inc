@@ -30,14 +30,35 @@ static bool download_source(Export &job,const NavRef &ref,const fs::path &file){
     {std::lock_guard<std::mutex> guard(cache_guard);limit=options.mib*MiB;}
     uint64_t total=0;std::ofstream out(file,std::ios::binary);char data[32768];DWORD n=0;
     do{
-        if(job.cancel || !WinHttpReadData(request.req.h,data,sizeof(data),&n))return false;
+        if(job.cancel || !request.read(data,sizeof(data),&n))return false;
         total+=n;if(total>limit)return false;
         out.write(data,n);
     }while(n && out);
     out.close();
-    wchar_t len[32]{};DWORD bytes=sizeof(len);
-    if(WinHttpQueryHeaders(request.req.h,WINHTTP_QUERY_CONTENT_LENGTH,nullptr,len,&bytes,nullptr) && total!=wcstoull(len,nullptr,10))return false;
+    if(request.length>=0 && total!=(uint64_t)request.length)return false;
     return total && bool(out);
+}
+// FFmpeg receives a staged local source for protected shares. Inspection
+// must also avoid ordinary filesystem metadata calls on the UNC path.
+struct ShareInput{
+    uintptr_t handle=0;
+    ~ShareInput(){if(handle)ShieldClose(handle);}
+};
+static bool stage_share(Export &job,const fs::path &path,const fs::path &dest){
+    ShareInput input;
+    if(open_share(path.c_str(),nullptr,0,0,&input.handle))return false;
+    init_cache();uint64_t limit;
+    {std::lock_guard<std::mutex> guard(cache_guard);limit=options.mib*MiB;}
+    std::ofstream out(dest,std::ios::binary);
+    char block[65536];uint64_t total=0;
+    while(out && !job.cancel){
+        int n=ShieldRead(input.handle,block,sizeof(block));
+        if(n<0)return false;
+        if(!n){out.close();return total>0 && bool(out);}
+        total+=(unsigned)n;if(total>limit)return false;
+        out.write(block,n);
+    }
+    return false;
 }
 struct Stage{
     fs::path path;
@@ -47,6 +68,8 @@ static wstring display_title(const MixTrack &t){
     return t.title.empty()?fs::path(t.path).stem().wstring():t.title;
 }
 static void inspect(Export &job){
+    LocalStorageAccess access;
+    if(access.status!=ERROR_SUCCESS)return;
     for(size_t i=0;i<job.tracks.size() && !job.cancel;++i){
         auto &t=job.tracks[i];NavRef ref;
         if(nav_ref(t.path,ref)){
@@ -54,6 +77,12 @@ static void inspect(Export &job){
             if(load_login(q))fetch(q);
             if(q.ok){if(!q.song_name.empty())t.title=q.song_name;if(!q.artist_name.empty())t.artist=q.artist_name;
                 job.sizes[i]=q.song_bytes;t.seconds=q.song_seconds;}
+        }else if(!access.allows(t.path)){
+            ShareInput source;
+            if(!open_share(t.path.c_str(),nullptr,0,0,&source.handle)){
+                auto size=ShieldSeek(source.handle,0,2);
+                if(size>=0)job.sizes[i]=(uint64_t)size;
+            }
         }else{
             std::error_code ec;auto bytes=fs::file_size(t.path,ec);if(!ec)job.sizes[i]=bytes;
             if(!mp3_path(t.path.c_str())){
@@ -68,11 +97,13 @@ static void inspect(Export &job){
 }
 static void run(Export &job){
     fs::path target=job.dir/job.name;
+    LocalStorageAccess access;
+    if(!access.allows(target) || (!job.cover.empty() && !access.allows(job.cover))){job.error=L"Choose a local or USB destination for protected exports.";return;}
     if(fs::exists(target)){job.error=L"That compilation folder already exists. Choose a new name.";return;}
     GUID guid{};wchar_t id[40]{};
     if(FAILED(CoCreateGuid(&guid)) || !StringFromGUID2(guid,id,40))throw std::runtime_error("temp name");
     auto tmp=job.dir/(wstring(L".mantra-")+id);
-    if(!fs::create_directory(tmp))throw std::runtime_error("temp folder");
+    if(!access.allows(tmp) || !fs::create_directory(tmp))throw std::runtime_error("temp folder");
     Stage stage{tmp};
     std::vector<wstring> names(job.tracks.size());
     size_t complete=0;
@@ -89,6 +120,12 @@ static void run(Export &job){
                     job.row(i,title,L"Failed to download (connection or cache limit)");continue;
                 }
             }
+            else if(!access.allows(t.path)){
+                input=tmp/L"source.partial";
+                if(!stage_share(job,t.path,input)){
+                    job.row(i,title,L"Could not read the protected share. Check the adapter, saved login and cache limit.");continue;
+                }
+            }
             if(!t.mp3 && t.title.empty()){
                 AlbumTags tags{};auto f=drflac_open_file_with_metadata_w(input.c_str(),album_tags,&tags,nullptr);
                 if(f){drflac_close(f);t.title=wide(tags.title);t.artist=wide(tags.track_artist);}
@@ -97,10 +134,11 @@ static void run(Export &job){
             bool mp3=job.settings.format==forge::Format::MP3 || (job.settings.format==forge::Format::Original && t.mp3);
             auto filename=forge::filename(i+1,job.tracks.size(),title,mp3);
             job.row(i,title,job.settings.format==forge::Format::Original?L"Copying audio and tagging":L"Encoding");
-            bool ok=forge::encode(job.encoder,input,tmp/filename,job.cover,job.settings,job.name,t,i+1,job.tracks.size(),job.cancel);
+            std::wstring failure=L"Failed to encode or tag";
+            bool ok=forge::encode(job.encoder,input,tmp/filename,job.cover,job.settings,job.name,t,i+1,job.tracks.size(),job.cancel,failure);
             if(input==tmp/L"source.partial")fs::remove(input);
             if(job.cancel)return;
-            if(!ok){fs::remove(tmp/filename);job.row(i,title,L"Failed to encode or tag");continue;}
+            if(!ok){fs::remove(tmp/filename);job.row(i,title,failure.c_str());continue;}
             names[i]=filename;job.row(i,title,L"Ready");job.current=++complete;
         }
         if(complete<names.size()){
@@ -127,7 +165,7 @@ static void choices(HWND h,int id,std::initializer_list<const wchar_t*> items,in
 static int index(HWND h,int id){return (int)SendDlgItemMessageW(h,id,CB_GETCURSEL,0,0);}
 static bool pick(HWND h,wchar_t *buf,const wchar_t *filter,const wchar_t *title){
     OPENFILENAMEW d{};d.lStructSize=sizeof(d);d.hwndOwner=h;d.lpstrFilter=filter;d.lpstrFile=buf;
-    d.nMaxFile=MAX_PATH;d.Flags=OFN_NOCHANGEDIR|OFN_FILEMUSTEXIST;d.lpstrTitle=title;return GetOpenFileNameW(&d);
+    d.nMaxFile=MAX_PATH;d.Flags=OFN_NOCHANGEDIR|OFN_FILEMUSTEXIST;d.lpstrTitle=title;return shield_file_picker(&d,FALSE,FALSE);
 }
 static forge::Settings settings(HWND h){
     int mode=index(h,2834);forge::Settings s;
@@ -176,7 +214,7 @@ static INT_PTR CALLBACK progress(HWND h,UINT msg,WPARAM w,LPARAM l){
     auto &job=*active;int cmd=LOWORD(w);
     if(msg==WM_INITDIALOG){
         theme_dialog(h);wchar_t desktop[MAX_PATH]{};
-        SHGetFolderPathW(nullptr,CSIDL_DESKTOPDIRECTORY,nullptr,0,desktop);
+        SHGetFolderPathW(nullptr,CSIDL_DESKTOPDIRECTORY|CSIDL_FLAG_DONT_VERIFY,nullptr,0,desktop);
         SetDlgItemTextW(h,2831,L"Party Mix Vol. 1");SetDlgItemTextW(h,2832,desktop);
         choices(h,2834,{L"Original quality (copy audio)",L"MP3 320 kbps",L"MP3 192 kbps",L"MP3 128 kbps",L"FLAC 16-bit / 44.1 kHz",L"Custom"});
         choices(h,2835,{L"MP3",L"FLAC"});choices(h,2836,{L"320 kbps",L"256 kbps",L"192 kbps",L"128 kbps",L"96 kbps"});
@@ -204,6 +242,8 @@ static INT_PTR CALLBACK progress(HWND h,UINT msg,WPARAM w,LPARAM l){
     if(msg==WM_COMMAND && cmd==2842 && job.estimate_ready && !job.started){
         job.cover=field(h,2844);job.name=field(h,2831);job.dir=field(h,2832);job.settings=settings(h);
         std::error_code ec;
+        if(protected_share(job.dir.c_str()) || (!job.cover.empty() && protected_share(job.cover.c_str()))){
+            SetDlgItemTextW(h,2840,L"Choose a local or USB destination and cover while ChickenShield is configured.");return TRUE;}
         if(!job.cover.empty() && (!job.cover.is_absolute() || !fs::is_regular_file(job.cover,ec))){SetDlgItemTextW(h,2840,L"Choose a readable PNG or JPEG cover.");return TRUE;}
         if(!valid_name(job.name)|| !job.dir.is_absolute() || !fs::is_directory(job.dir,ec)){
             SetDlgItemTextW(h,2840,L"Enter a valid compilation name and destination folder.");return TRUE;}
@@ -215,7 +255,13 @@ static INT_PTR CALLBACK progress(HWND h,UINT msg,WPARAM w,LPARAM l){
             if(!pick(h,encoder,L"FFmpeg (ffmpeg.exe)\0ffmpeg.exe\0",L"Choose FFmpeg for tagging and conversion"))return TRUE;
             job.encoder=encoder;
         }
-        try{job.worker=std::thread([&job]{try{run(job);}catch(...){job.error=L"Could not finish the compilation. Check disk space and destination.";}job.done=true;});}
+        try{job.worker=std::thread([&job]{HRESULT hr=CoInitializeEx(nullptr,COINIT_MULTITHREADED);
+            if(FAILED(hr))job.error=L"Could not initialize the export worker.";
+            else{
+                try{run(job);}catch(...){job.error=L"Could not finish the compilation. Check disk space and destination.";}
+                CoUninitialize();
+            }
+            job.done=true;});}
         catch(...){SetDlgItemTextW(h,2840,L"Could not start export.");return TRUE;}
         job.started=true;EnableWindow(GetDlgItem(h,2844),FALSE);for(int id=2831;id<=2839;id++)EnableWindow(GetDlgItem(h,id),FALSE);
         EnableWindow(GetDlgItem(h,2842),FALSE);SetTimer(h,1,200,nullptr);return TRUE;
@@ -262,7 +308,7 @@ static void save_mix_dialog(HWND h,std::vector<MixTrack> tracks,bool portable){
     dialog.lpstrFilter=L"UTF-8 playlist (*.m3u8)\0*.m3u8\0";
     dialog.lpstrFile=file;dialog.nMaxFile=MAX_PATH;dialog.lpstrDefExt=L"m3u8";dialog.nFilterIndex=1;
     dialog.Flags=OFN_NOCHANGEDIR|OFN_PATHMUSTEXIST|OFN_OVERWRITEPROMPT;
-    if(!GetSaveFileNameW(&dialog))return;
+    if(!shield_file_picker(&dialog,TRUE,FALSE))return;
     std::vector<const wchar_t*> paths;for(auto &track:tracks)paths.push_back(track.path.c_str());
     SetDlgItemTextW(h,2805,write_mix_m3u(file,(int)paths.size(),paths.data())?L"Playlist saved.":L"Could not save the playlist.");
 }

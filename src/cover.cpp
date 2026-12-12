@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 #include <windows.h>
+#include "shield_storage.h"
 #include <objidl.h>
 #include <gdiplus.h>
 #include <cstdio>
@@ -24,6 +25,8 @@ static HBITMAP thumbnail(Gdiplus::Bitmap &src){
     return result;
 }
 static HBITMAP read_cover(const wchar_t *sample,uint64_t offset,unsigned bytes){
+    LocalStorageAccess access;
+    if(!sample || !access.allows(sample))return nullptr;
     if(bytes && bytes<=16*1024*1024){
         FILE *f=_wfopen(sample,L"rb");
         if(f){
@@ -43,7 +46,7 @@ static HBITMAP read_cover(const wchar_t *sample,uint64_t offset,unsigned bytes){
     for(auto base:{L"cover",L"folder",L"front"})for(auto ext:{L".jpg",L".png",L".jpeg"}){
         auto path=folder+base+ext;
         WIN32_FILE_ATTRIBUTE_DATA att;
-        if(!GetFileAttributesExW(path.c_str(),GetFileExInfoStandard,&att) || att.nFileSizeHigh ||
+        if(!access.allows(path) || !GetFileAttributesExW(path.c_str(),GetFileExInfoStandard,&att) || att.nFileSizeHigh ||
            !att.nFileSizeLow || att.nFileSizeLow>16*1024*1024)continue;
         Gdiplus::Bitmap src(path.c_str());
         if(auto image=thumbnail(src))return image;

@@ -1,5 +1,9 @@
 # Engineering queue
 
+### After 0.48
+
+MANTRA-specific isolation for embedded web windows remains deferred. The portable Windows suite covers the supported ChickenShield paths, local FLAC during VPN loss and verification of active connections.
+
 Verify a portable mix on real Navidrome and Ampache servers with mixed bit depths and lossy sources.
 
 Verify discovery coverage for lesser-known artists and handling of artists sharing the same name.

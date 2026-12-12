@@ -83,24 +83,18 @@ static bool parse_names(const std::vector<BYTE> &bytes,Result &out,bool top){
 }
 #include "brainz.inc"
 static void lookup(const wstring &artist,const wstring &key,Result &out,bool top=false){
-    Request r;r.session.h=WinHttpOpen(L"MANTRA/0.39",WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY,nullptr,nullptr,0);
-    if(!r.session.h)return;
-    WinHttpSetTimeouts(r.session.h,5000,7000,7000,9000);
-    r.conn.h=WinHttpConnect(r.session.h,L"ws.audioscrobbler.com",443,0);if(!r.conn.h)return;
+    Request r;
     auto path=wstring(top?L"/2.0/?method=artist.gettoptracks&limit=100":L"/2.0/?method=artist.getsimilar&limit=12")+L"&autocorrect=1&artist="+wide(encoded(utf8(artist)))+L"&api_key="+key;
-    r.req.h=WinHttpOpenRequest(r.conn.h,L"GET",path.c_str(),nullptr,nullptr,nullptr,WINHTTP_FLAG_SECURE);
+    bool opened=r.open(L"ws.audioscrobbler.com",443,path.c_str());
     SecureZeroMemory(path.data(),path.size()*sizeof(wchar_t));
-    DWORD redirects=WINHTTP_OPTION_REDIRECT_POLICY_NEVER;
-    if(!r.req.h || !WinHttpSetOption(r.req.h,WINHTTP_OPTION_REDIRECT_POLICY,&redirects,sizeof(redirects)) ||
-       !WinHttpSendRequest(r.req.h,nullptr,0,nullptr,0,0,0) || !WinHttpReceiveResponse(r.req.h,nullptr))return;
-    DWORD status=0,size=sizeof(status);
-    if(!WinHttpQueryHeaders(r.req.h,WINHTTP_QUERY_STATUS_CODE|WINHTTP_QUERY_FLAG_NUMBER,nullptr,&status,&size,nullptr))return;
+    if(!opened)return;
+    auto status=r.status;
     if(status==403){out.message=L"Last.fm denied access (403). Check Pro/key status or select ListenBrainz.";return;}
     if(status!=200){out.message=L"Last.fm returned HTTP "+std::to_wstring(status)+L". Check the key or try again later.";return;}
     BYTE chunk[8192];DWORD count;
     std::vector<BYTE> bytes;
     do{
-        if(!WinHttpReadData(r.req.h,chunk,sizeof(chunk),&count) || bytes.size()+count>512*1024)return;
+        if(!r.read(chunk,sizeof(chunk),&count) || bytes.size()+count>512*1024)return;
         bytes.insert(bytes.end(),chunk,chunk+count);
     }while(count);
     if(parse_names(bytes,out,top))out.message=out.names.empty()?L"No similar artists found.":L"Select an artist to see its albums, or double-click to follow.";
@@ -151,7 +145,7 @@ static void read_quality(std::shared_ptr<EditionQuality> result,wstring key,stri
                     if(open_request(q,r)){
                         while(used<sizeof(header)){
                             DWORD n=0;
-                            if(!WinHttpReadData(r.req.h,header+used,sizeof(header)-used,&n) || !n)break;
+                            if(!r.read(header+used,sizeof(header)-used,&n) || !n)break;
                             used+=n;
                         }
                         size_t pos=0;string medium;
@@ -325,7 +319,7 @@ static INT_PTR CALLBACK proc(HWND h,UINT msg,WPARAM w,LPARAM l){
                     SetDlgItemTextW(h,Status,(wide(roulette_title(library->r,i))+L"   ·   "+roulette_path(library->r,i)).c_str());
             }
         }
-        else if(id==2611){ShellExecuteW(h,L"open",L"https://www.last.fm/api/account/create",nullptr,nullptr,SW_SHOWNORMAL);}
+        else if(id==2611 && MessageBoxW(h,L"Open the Last.fm website in your default browser? That browser is outside MANTRA ChickenShield protection.",L"External browser",MB_YESNO|MB_DEFBUTTON2)==IDYES){ShellExecuteW(h,L"open",L"https://www.last.fm/api/account/create",nullptr,nullptr,SW_SHOWNORMAL);}
         else if(id==Save){
             auto value=input(h,Key);bool ok=save_key(value);
             SecureZeroMemory(value.data(),value.size()*sizeof(wchar_t));SetDlgItemTextW(h,Key,L"");

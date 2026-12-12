@@ -9,8 +9,16 @@ trap 'rm -rf "$work"' EXIT
 mkdir -p "$sources" "$work/prefix"
 cd "$work"
 fetch() {
-    curl --fail --location --silent --show-error --retry 3 "$2" -o "$sources/$1"
-    echo "$3  $sources/$1" | sha256sum --check
+    if ! { curl --fail --location --silent --show-error --retry 3 "$2" -o "$sources/$1" &&
+           echo "$3  $sources/$1" | sha256sum --check; }; then
+        # The portable release carries the exact corresponding source archive.
+        # Extract only that member and apply the original pin before unpacking.
+        [ "$1" = zlib-1.3.2.tar.gz ] || return 1
+        curl --fail --location --silent --show-error --retry 3 \
+            https://github.com/caffinatedchicken/Mantra/releases/download/v0.47/MANTRA-0.47-Windows-x64.zip -o prior.zip
+        unzip -p prior.zip "ffmpeg-source/$1" > "$sources/$1"
+        echo "$3  $sources/$1" | sha256sum --check
+    fi
     tar xf "$sources/$1"
 }
 fetch ffmpeg-8.1.4.tar.xz https://ffmpeg.org/releases/ffmpeg-8.1.4.tar.xz 8155bdaf6640bfcec206d543a152832d1737a225eb64edf7d9e4f912f0f04bac

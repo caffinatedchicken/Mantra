@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.48 · ChickenShield
+
+- Status reports verified live native sockets in green, idle or connecting in yellow, unavailable in red and disabled in grey. The public IP test reports its own connection.
+
+Added adapter-bound DNS for named shares, a protected HTTPS transport for music and discovery, and a startup guard for both embedded web windows.
+
+Added a Status menu, adapter selection by stable Windows identity and an optional public IP diagnostic bound to that adapter. Native HTTPS, DNS and share reads require the selected adapter. A lost adapter interrupts remote access. The packaged player verified local FLAC decoding during the same outage.
+
+With an adapter selected, the player can browse a mapped drive or UNC share and decode FLAC through a signed, adapter-bound SMB connection. It checks the Windows share account and can prompt for a share-specific credential. The packaged decoder was exercised with a separate NAS account across tunnel loss, reconnection and player restart.
+
+
 ## 0.47 · Album Forge destination picker
 
 Browse filesystem folders, right-click to create a subfolder, or use New folder. The export picker handles its own folder menu.

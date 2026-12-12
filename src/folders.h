@@ -33,12 +33,24 @@ static void expand_folder(HTREEITEM parent) {
     if(TreeView_GetChild(albums,parent))return;
     const wchar_t *path=folder_path(parent);
     if(!path)return;
+    HANDLE lease=NULL;
+    if(!native_file_access(path,&lease)){
+        uintptr_t list=0;
+        if(open_share(path,win,1,1,&list)){status(L"Protected share unavailable.");return;}
+        wchar_t name[MAX_PATH];int directory;
+        while(ShieldNext(list,name,MAX_PATH,&directory)>0){
+            if(!directory || !wcscmp(name,L".") || !wcscmp(name,L".."))continue;
+            wchar_t *child=folder_join(path,name);
+            if(child){insert_folder(parent,name,child);free(child);}
+        }
+        ShieldClose(list);return;
+    }
     wchar_t *pattern=folder_join(path,L"*");
-    if(!pattern)return;
+    if(!pattern){if(lease)CloseHandle(lease);return;}
     WIN32_FIND_DATAW ent;
     HANDLE h=FindFirstFileW(pattern,&ent);
     free(pattern);
-    if(h==INVALID_HANDLE_VALUE)return;
+    if(h==INVALID_HANDLE_VALUE){if(lease)CloseHandle(lease);return;}
     do{
         if(!(ent.dwFileAttributes&FILE_ATTRIBUTE_DIRECTORY) ||
            (ent.dwFileAttributes&FILE_ATTRIBUTE_REPARSE_POINT) ||
@@ -46,7 +58,7 @@ static void expand_folder(HTREEITEM parent) {
         wchar_t *child=folder_join(path,ent.cFileName);
         if(child){insert_folder(parent,ent.cFileName,child);free(child);}
     }while(FindNextFileW(h,&ent));
-    FindClose(h);
+    FindClose(h);if(lease)CloseHandle(lease);
     if(!TreeView_GetChild(albums,parent)){
         TVITEMW node={0};node.mask=TVIF_CHILDREN;node.hItem=parent;node.cChildren=0;
         TreeView_SetItem(albums,&node);

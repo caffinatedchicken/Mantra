@@ -7,10 +7,13 @@ static wchar_t last_nav_selection[32768];
 static QueueInfo info;
 static HANDLE info_thread;
 static DWORD WINAPI read_queue_info(void *unused){
+    HANDLE lease=NULL;
     if(!wcsncmp(info.path,L"nav://",6)){nav_quality(info.path,&info.bits,&info.rate,&info.medium);return 0;}
+    if(!native_file_access(info.path,&lease))return 0;
     AlbumTags tags={0};
     drflac *f=drflac_open_file_with_metadata_w(info.path,album_tags,&tags,NULL);
     if(f){info.bits=f->bitsPerSample;info.rate=f->sampleRate;drflac_close(f);}
+    if(lease)CloseHandle(lease);
     wchar_t media[512]=L"";
     MultiByteToWideChar(CP_UTF8,0,tags.medium,-1,media,512);
     info.medium=medium_words(media);

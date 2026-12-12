@@ -39,10 +39,14 @@ static void trim_memory(uint64_t limit,uint64_t incoming){
 }
 // Serialise changes across portable copies using the same directory.
 struct DiskLock{
+    std::shared_ptr<LocalStorageAccess> access=std::make_shared<LocalStorageAccess>();
     HANDLE file=INVALID_HANDLE_VALUE;
     explicit DiskLock(const fs::path &dir){
+        if(!access->allows(dir))return;
         std::error_code ec;fs::create_directories(dir,ec);if(ec)return;
-        file=CreateFileW((dir/L".mantra-lock").c_str(),GENERIC_READ|GENERIC_WRITE,0,nullptr,OPEN_ALWAYS,FILE_ATTRIBUTE_HIDDEN,nullptr);
+        auto path=dir/L".mantra-lock";
+        if(!access->allows(path))return;
+        file=CreateFileW(path.c_str(),GENERIC_READ|GENERIC_WRITE,0,nullptr,OPEN_ALWAYS,FILE_ATTRIBUTE_HIDDEN,nullptr);
     }
     ~DiskLock(){if(file!=INVALID_HANDLE_VALUE)CloseHandle(file);}
     explicit operator bool()const{return file!=INVALID_HANDLE_VALUE;}
@@ -65,8 +69,8 @@ static INT_PTR CALLBACK cache_dialog(HWND d,UINT m,WPARAM w,LPARAM){
     if(LOWORD(w)==2301){EnableWindow(GetDlgItem(d,2302),SendDlgItemMessageW(d,2301,CB_GETCURSEL,0,0)==4);return TRUE;}
     if(LOWORD(w)==2305){
         BROWSEINFOW b{};b.hwndOwner=d;b.lpszTitle=L"Choose a parent folder for the MANTRA audio cache";b.ulFlags=BIF_RETURNONLYFSDIRS|BIF_NEWDIALOGSTYLE;
-        auto item=SHBrowseForFolderW(&b);wchar_t path[MAX_PATH];
-        if(item){if(SHGetPathFromIDListW(item,path))SetDlgItemTextW(d,2304,path);CoTaskMemFree(item);}return TRUE;
+        wchar_t path[MAX_PATH];
+        if(shield_folder_picker(&b,path,FALSE))SetDlgItemTextW(d,2304,path);return TRUE;
     }
     if(LOWORD(w)==2306){
         std::lock_guard<std::mutex> lock(cache_guard);++epoch;memory_tracks.clear();

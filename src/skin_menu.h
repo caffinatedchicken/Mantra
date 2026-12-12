@@ -70,8 +70,13 @@ static int skin_file(int writing){
     OPENFILENAMEW dialog={sizeof(dialog)};dialog.hwndOwner=win;dialog.lpstrFile=path;dialog.nMaxFile=MAX_PATH;
     dialog.lpstrFilter=L"MANTRA skin\0*.mantraskin\0\0";dialog.lpstrDefExt=L"mantraskin";
     dialog.Flags=OFN_NOCHANGEDIR|OFN_PATHMUSTEXIST|(writing?OFN_OVERWRITEPROMPT:OFN_FILEMUSTEXIST);
-    if(!(writing?GetSaveFileNameW(&dialog):GetOpenFileNameW(&dialog)))return 0;
-    FILE *file=_wfopen(path,writing?L"wb":L"rb");int ok=0;
+    if(!shield_file_picker(&dialog,writing,FALSE))return 0;
+    GUID adapter;HANDLE lease=NULL;
+    LONG mode=shield_request_mode(&adapter,&lease);
+    FILE *file=NULL;
+    if(mode==ERROR_SUCCESS && (lease || shield_plain_local(path)))
+        file=_wfopen(path,writing?L"wb":L"rb");
+    int ok=0;
     if(file){
         if(writing)ok=fprintf(file,"MANTRA-SKIN-2 %u %u %u %u\n",face_id,skin.bg,skin.display,skin.button)>0;
         else{
@@ -84,6 +89,7 @@ static int skin_file(int writing){
         }
         if(fclose(file))ok=0;
     }
+    if(lease)CloseHandle(lease);
     if(!ok)MessageBoxW(win,L"Could not read or write this MANTRA skin.",L"Skin Roulette",MB_ICONWARNING);
     return ok;
 }
@@ -126,13 +132,15 @@ static void skin_picture(void *ctx,drflac_metadata *m){
 typedef struct {HWND owner;unsigned generation;wchar_t track[32768];} SkinArtJob;
 static DWORD WINAPI skin_art_worker(void *arg){
     SkinArtJob *job=arg;HBITMAP bitmap=NULL;int hue=-1;
+    HANDLE lease=NULL;
     if(!wcsncmp(job->track,L"nav://",6))bitmap=nav_track_cover(job->track);
-    else{
+    else if(native_file_access(job->track,&lease)){
         SkinPicture pic={0};
         drflac *f=drflac_open_file_with_metadata_w(job->track,skin_picture,&pic,NULL);
         if(f)drflac_close(f);
         bitmap=load_cover(job->track,pic.offset,pic.size);
     }
+    if(lease)CloseHandle(lease);
     if(bitmap){
         HDC dc=CreateCompatibleDC(NULL);HGDIOBJ old=SelectObject(dc,bitmap);
         int votes[24]={0};

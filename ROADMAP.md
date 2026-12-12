@@ -1,5 +1,10 @@
 # Development roadmap
 
+### ChickenShield
+
+0.48 includes the Status menu, persistent adapter selection, bound IP diagnostics and Windows policy tests. Packaged Windows tests cover bound SMB and HTTPS, adapter DNS, WebView2 startup restrictions and offline Album Forge conversion. Fixture tests exercise tunnel loss with independent IPv4 and IPv6 routes and the live connection indicator during SMB reads.
+
+
 0.45 adds related-artist mixes and a first local compilation export. Mix from exploration history and remote export destinations remain planned.
 
 0.43 adds optional discovery providers to Rabbit Hole and Greatest Hits.
@@ -110,3 +115,5 @@ Preview 0.16 adds remembered panel layouts, single-entry removal and local FLAC 
 0.21 adds continuous Navidrome album browsing and artist/album search across mounted catalogs.
 
 0.22 ships the first Psychedelic Mode with four converted MilkDrop presets, and local plus Navidrome Album Roulette. Custom preset import, favorites and configurable 4K output remain planned.
+
+MANTRA-specific isolation of the embedded browser is deferred beyond 0.48. For this release the embedded web windows are unavailable when an adapter is selected.
