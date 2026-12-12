@@ -1,4 +1,4 @@
-param([Parameter(Mandatory)]$Player)
+param([Parameter(Mandatory)]$Player,[switch]$Fixture,[switch]$LiveOnly)
 # This smoke test uses a disposable Windows runner with a synthetic catalog.
 Add-Type @'
 using System;
@@ -33,6 +33,40 @@ Click $Player.MainWindowHandle (101+$index)
 $rabbit = Await-Dialog 'MANTRA · Rabbit Hole'
 $provider = [MixUI]::GetDlgItem($rabbit,2614)
 if ([MixUI]::Number($provider,327,0,0).ToInt32() -ne 0) { throw 'Expected keyless ListenBrainz default' }
+if ($Fixture) {
+    Add-Type @'
+using System;
+using System.Runtime.InteropServices;
+public static class UiPing {
+    [DllImport("user32.dll")] public static extern IntPtr SendMessageTimeout(IntPtr h,uint msg,IntPtr wp,IntPtr lp,uint flags,uint timeout,out IntPtr result);
+}
+'@
+    function Ping($h) {
+        $result=[IntPtr]::Zero
+        if ([UiPing]::SendMessageTimeout($h,0,0,0,2,1500,[ref]$result) -eq [IntPtr]::Zero) { throw 'Player UI stopped responding during discovery' }
+    }
+    function Lookup($artist,$expected) {
+        [void][MixUI]::SendMessage([MixUI]::GetDlgItem($rabbit,2601),12,0,$artist)
+        # Deliver Explore synchronously, so an earlier result cannot satisfy the next assertion.
+        [void][MixUI]::Number($rabbit,273,2602,0)
+        $end=[DateTime]::UtcNow.AddSeconds(35)
+        do {
+            Ping $Player.MainWindowHandle
+            Ping $rabbit
+            $status=[Text.StringBuilder]::new(300)
+            [void][MixUI]::Read([MixUI]::GetDlgItem($rabbit,2610),13,300,$status)
+            if ($status.ToString() -like $expected) { break }
+            Start-Sleep -Milliseconds 150
+        } until ([DateTime]::UtcNow -gt $end)
+        if ($status.ToString() -notlike $expected) { throw "Expected $expected for $artist, got $status" }
+        $rows=[MixUI]::Number([MixUI]::GetDlgItem($rabbit,2604),395,0,0).ToInt32()
+        if ($rows -ne [int]($expected -like 'ListenBrainz*')) { throw "Unexpected result count $rows for $artist" }
+    }
+    Lookup 'Unavailable' '*HTTP 503*'
+    Lookup 'Unavailable' 'ListenBrainz*'
+    Lookup 'Slow artist' '*Could not reach musicbrainz.org*'
+    Lookup 'Slow artist' 'ListenBrainz*'
+}
 [void][MixUI]::SendMessage([MixUI]::GetDlgItem($rabbit,2601),12,0,'Portishead')
 Click $rabbit 2602
 $deadline = [DateTime]::UtcNow.AddSeconds(45)
@@ -46,7 +80,11 @@ if ($count -le 0) {
     [void][MixUI]::Read([MixUI]::GetDlgItem($rabbit,2610),13,300,$status)
     throw "ListenBrainz lookup: $status"
 }
-Write-Output "Live lookup returned $count similar artists for Portishead."
+Write-Output "Provider lookup returned $count similar artists for Portishead."
+if ($LiveOnly) {
+    Click $rabbit 2
+    return
+}
 Click $rabbit 2613
 $freeMix = Await-Dialog 'MANTRA · Mix Lab'
 Click $freeMix 2803
@@ -57,7 +95,7 @@ do {
     [void][MixUI]::Read([MixUI]::GetDlgItem($freeMix,2805),13,300,$status)
 } until ($status.ToString() -like '*of 10 matched*' -or [DateTime]::UtcNow -gt $deadline)
 if ($status.ToString() -notmatch '\b1 of 10 matched') { throw "ListenBrainz ranking: $status" }
-Write-Output "Live ranking resolved and checked the test library: $status"
+Write-Output "Provider ranking resolved and checked the test library: $status"
 Click $freeMix 2806
 $deadline = [DateTime]::UtcNow.AddSeconds(5)
 do {
