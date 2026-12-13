@@ -29,6 +29,9 @@ static int load_palette(const wchar_t *name,SkinPalette *p){
     *p=value;return 1;
 }
 static void skin_init(void){
+    DWORD size=sizeof(ambient_mode);
+    if(RegGetValueW(HKEY_CURRENT_USER,skin_key,L"AmbientSpectrum",RRF_RT_REG_DWORD,NULL,&ambient_mode,&size) || ambient_mode>3)
+        ambient_mode=1;
     load_text_style();
     DWORD bytes=sizeof(skin_flags);
     RegGetValueW(HKEY_CURRENT_USER,skin_key,L"Face",RRF_RT_REG_DWORD,NULL,&face_id,&bytes);
@@ -43,6 +46,11 @@ static void attach_skin_menu(HMENU bar){
     HMENU builtins=CreatePopupMenu();
     for(unsigned i=0;i<4;i++)AppendMenuW(builtins,MF_STRING,SKIN_ANALOG+i,faces[i].name);
     AppendMenuW(skin_menu,MF_POPUP,(UINT_PTR)builtins,L"Built-in skins");
+    ambient_menu=CreatePopupMenu();
+    const wchar_t *strengths[]={L"Off",L"Subtle",L"Normal",L"Vivid"};
+    for(int i=0;i<4;i++)AppendMenuW(ambient_menu,MF_STRING,AMBIENT_OFF+i,strengths[i]);
+    CheckMenuRadioItem(ambient_menu,AMBIENT_OFF,AMBIENT_VIVID,AMBIENT_OFF+ambient_mode,MF_BYCOMMAND);
+    AppendMenuW(skin_menu,MF_POPUP,(UINT_PTR)ambient_menu,L"Ambient Spectrum");
     AppendMenuW(skin_menu,MF_STRING,SKIN_ROLL,L"Reroll skin");
     const wchar_t *labels[]={L"Lock background",L"Lock display",L"Lock transport buttons",L"Randomize on startup",L"Randomize on album change",L"Use album cover colors"};
     for(int i=0;i<6;i++)AppendMenuW(skin_menu,MF_STRING|((skin_flags&(1u<<i))?MF_CHECKED:0),SKIN_LOCK+i,labels[i]);

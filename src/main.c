@@ -29,8 +29,8 @@ extern void egg_registered(BOOL);
 #include "play_order.h"
 #include "track_action.h"
 
-#define MANTRA_BUILD L"0.52"
-enum { ID_OPEN_FLAC=100, ALBUM_ADD, PLAY, PAUSE, STOP, DEVICE, ALBUMS, TRACKS, REFRESH, RETRY96, ALWAYS96, REMOVE_ROOT, PLAYLIST, CLEAR_LIST, PREVIOUS, NEXT, SHUFFLE, REPEAT, TUNING, ROULETTE, FLOAT_LIBRARY, FLOAT_QUEUE, SAVE_NAMED, ADD_NAMED, NAVIDROME, NAV_SEARCH, VISUALIZER, CACHE_SETTINGS, AMPACHE, ARRANGE_WINDOWS, TUNE440,TUNE432,SHOW_SIGNAL_PATH,PLAYER_MENU,ABOUT_MANTRA,LYRICS,RABBIT,EXPORT_PLAYLIST,MODE_EXCLUSIVE,MODE_SHARED,OPEN_EQ,EGG_MENU };
+#define MANTRA_BUILD L"0.53"
+enum { ID_OPEN_FLAC=100, ALBUM_ADD, PLAY, PAUSE, STOP, DEVICE, ALBUMS, TRACKS, REFRESH, RETRY96, ALWAYS96, REMOVE_ROOT, PLAYLIST, CLEAR_LIST, PREVIOUS, NEXT, SHUFFLE, REPEAT, TUNING, ROULETTE, FLOAT_LIBRARY, FLOAT_QUEUE, SAVE_NAMED, ADD_NAMED, NAVIDROME, NAV_SEARCH, VISUALIZER, CACHE_SETTINGS, AMPACHE, ARRANGE_WINDOWS, TUNE440,TUNE432,SHOW_SIGNAL_PATH,PLAYER_MENU,ABOUT_MANTRA,LYRICS,RABBIT,EXPORT_PLAYLIST,MODE_EXCLUSIVE,MODE_SHARED,OPEN_EQ,EGG_MENU, AMBIENT_OFF, AMBIENT_SUBTLE, AMBIENT_NORMAL, AMBIENT_VIVID };
 extern void forge_playlist(HWND,int,const wchar_t* (*)(int));
 extern void forge_close(void);
 extern int forge_key(MSG*);
@@ -849,6 +849,8 @@ static LRESULT CALLBACK wnd(HWND h,UINT msg,WPARAM wp,LPARAM lp){
         if(wp==WTS_SESSION_LOCK || wp==WTS_CONSOLE_DISCONNECT || wp==WTS_REMOTE_DISCONNECT)egg_tick(TRUE);
         return 0;
     case WM_TIMER:{
+        if(wp==AMBIENT_TIMER){ambient_tick();return 0;}
+        if(wp==1 && !ambient_running)ambient_tick();
         egg_tick(FALSE);
         if(web_shutdown_deadline){
             if(wp==4 && (!local_web_tickets || GetTickCount64()>=web_shutdown_deadline)){
@@ -951,6 +953,12 @@ static LRESULT CALLBACK wnd(HWND h,UINT msg,WPARAM wp,LPARAM lp){
         return 0;
     case WM_COMMAND:
         if(!lp && save_adapter_command(h,LOWORD(wp)))return 0;
+        if(LOWORD(wp)>=AMBIENT_OFF && LOWORD(wp)<=AMBIENT_VIVID){
+            ambient_mode=LOWORD(wp)-AMBIENT_OFF;
+            RegSetKeyValueW(HKEY_CURRENT_USER,skin_key,L"AmbientSpectrum",REG_DWORD,&ambient_mode,sizeof(ambient_mode));
+            CheckMenuRadioItem(ambient_menu,AMBIENT_OFF,AMBIENT_VIVID,LOWORD(wp),MF_BYCOMMAND);
+            ambient_tick();InvalidateRect(front_plate,NULL,FALSE);return 0;
+        }
         if(LOWORD(wp)>=SKIN_ROLL && LOWORD(wp)<=SKIN_DEFAULT){skin_command(LOWORD(wp));return 0;}
         UINT cmd=LOWORD(wp);
         if(!lp && cmd>=OUTPUT_BASE && cmd-OUTPUT_BASE<output_count){

@@ -48,6 +48,7 @@ jobs:
           (cd src/sharesmb && go test -mod=mod ./bound)
           (cd src/sharesmb && go test -mod=mod -race ./egg)
           cc -std=c11 -O2 tests/equalizer.c -lm -o /tmp/mantra-eq && /tmp/mantra-eq
+          cc -std=c11 -O2 tests/ambient_spectrum.c -lm -o /tmp/mantra-spectrum && /tmp/mantra-spectrum
           sh build.sh
           sh tools/ffmpeg-windows.sh
           python -m pip install mutagen==1.47.0

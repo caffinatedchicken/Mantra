@@ -68,6 +68,36 @@ def verify(window, mode, enabled):
 def play(window):
     post(window,273,ids["PLAYLIST"] | (2<<16),0)
 
+def spectrum_visible(window):
+    # The 1 kHz fixture is in band 10 at the preview feed's 44.1 kHz rate.
+    # Sample its bottom row, away from glyphs, and compare with the LCD margin.
+    face = child(window, 0, "Static", "MANTRA")
+    assert face
+    rect = w.RECT()
+    assert bind("GetClientRect", w.BOOL, w.HWND, c.POINTER(w.RECT))(face, c.byref(rect))
+    assert rect.bottom >= 70
+    gdi = c.WinDLL("gdi32")
+    def function(name, result, *args):
+        fn = getattr(gdi, name)
+        fn.restype, fn.argtypes = result, args
+        return fn
+    # Read the actual client surface after a synchronous repaint. Hosted
+    # Windows desktops do not consistently implement PrintWindow for children.
+    dc = bind("GetDC", w.HDC, w.HWND)(face)
+    assert dc
+    try:
+        assert bind("RedrawWindow", w.BOOL, w.HWND, c.c_void_p, w.HANDLE, w.UINT)(
+            face, None, None, 0x101)  # RDW_INVALIDATE | RDW_UPDATENOW
+        pixel = function("GetPixel", w.DWORD, w.HDC, c.c_int, c.c_int)
+        width = rect.right - 17 - 64
+        x = 64 + 21 * width // 48
+        y = rect.bottom - 7
+        bar, background = pixel(dc, x, y), pixel(dc, 63, y)
+        assert 0xffffffff not in (bar, background), (rect.right, rect.bottom, bar, background)
+        return bar != background
+    finally:
+        bind("ReleaseDC", c.c_int, w.HWND, w.HDC)(face, dc)
+
 def change_eq(window, save=False):
     post(window,273,ids["OPEN_EQ"],0)
     dlg = until(lambda: find("#32770","MANTRA Equalizer"))
@@ -102,11 +132,21 @@ with winreg.CreateKey(winreg.HKEY_CURRENT_USER,r"Software\MANTRA\Phase1") as key
 with player() as first:
     play(first)
     verify(first,"Exclusive",False)
+    until(lambda: spectrum_visible(first))
+    send(first,273,ids["PLAY"],0)
+    until(lambda: not spectrum_visible(first))
+    send(first,273,ids["PLAY"],0)
+    until(lambda: spectrum_visible(first))
     change_eq(first,save=True)
     verify(first,"Exclusive",True)
     post(first,273,ids["MODE_SHARED"],0)
     play(first)
     verify(first,"Shared",True)
+    until(lambda: spectrum_visible(first))
+    send(first,273,ids["AMBIENT_OFF"],0)
+    until(lambda: not spectrum_visible(first))
+    send(first,273,ids["AMBIENT_VIVID"],0)
+    until(lambda: spectrum_visible(first))
     change_eq(first)
     verify(first,"Shared",False)
     with player() as second:

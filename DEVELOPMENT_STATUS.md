@@ -1,4 +1,8 @@
-# MANTRA 0.52
+# MANTRA 0.53
+
+Ambient Spectrum reads a snapshot of the existing stereo feed and runs its analysis on the UI thread. The release workflow checks frequency separation, stereo cancellation resistance, silence and decay alongside the Windows and ChickenShield gates.
+
+## Egg Vault (0.52)
 
 0.51 was published from 7e0563394efa408e00bb2e69156cefd157b00c36. The downloadable Windows ZIP, included source and release notes were verified.
 
