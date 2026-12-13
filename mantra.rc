@@ -10,14 +10,14 @@ FONT 9, "Segoe UI"
 BEGIN
     LTEXT "Genre", -1, 10, 10, 30, 12
     COMBOBOX 2001, 45, 7, 205, 120, 0x50210003
-    PUSHBUTTON "Draw again", 2002, 254, 7, 68, 15
+    PUSHBUTTON "Draw again", 2002, 254, 7, 68, 15, 0x08010000
     CONTROL "", 2007, "Static", 0x5000000d, 10, 32, 111, 105
     LTEXT "Finding albums...", 2003, 131, 37, 249, 38
     LTEXT "", 2004, 131, 80, 249, 55
     DEFPUSHBUTTON "Play now", 2005, 10, 145, 73, 18
     PUSHBUTTON "Add to playlist", 2006, 89, 145, 93, 18
-    PUSHBUTTON "Discovery...", 2008, 188, 145, 66, 18
-    PUSHBUTTON "Favourite", 2009, 325, 145, 60, 18
+    PUSHBUTTON "Discovery...", 2008, 188, 145, 66, 18, 0x08010000
+    PUSHBUTTON "Favourite", 2009, 325, 145, 60, 18, 0x08010000
     LTEXT "", 2010, 10, 170, 375, 14
     PUSHBUTTON "Close", 2, 258, 145, 64, 18
 END

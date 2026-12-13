@@ -170,6 +170,9 @@ static INT_PTR CALLBACK roulette_dialog(HWND d,UINT msg,WPARAM wp,LPARAM lp){
             listening_load(catalog);
             int row=*profile.genre?(int)SendDlgItemMessageW(d,R_GENRE,CB_FINDSTRINGEXACT,-1,(LPARAM)profile.genre):0;
             SendDlgItemMessageW(d,R_GENRE,CB_SETCURSEL,row,0);EnableWindow(GetDlgItem(d,R_GENRE),TRUE);
+            // The dialog template disables actions before WM_INITDIALOG.
+            // Expose Draw only once Discovery can handle its first command.
+            EnableWindow(GetDlgItem(d,2008),TRUE);
             EnableWindow(GetDlgItem(d,R_DRAW),TRUE);draw_album(d);
         }
         return TRUE;

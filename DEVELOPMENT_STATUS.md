@@ -6,4 +6,6 @@
 
 The initial 0.52 packaged Windows run validated DPAPI, Windows credential migration, lock notifications, restart, WASAPI and EQ. Argon2id averaged 55 ms per derivation on the Windows runner (three iterations). The final checks also exercise corrupt backup rejection, cache access without passing a password to the player, timed reveal and clipboard ownership.
 
+A subsequent run caught a timing issue in the packaged Roulette dialog. The resource now starts Draw, Discovery and Favourite disabled. Discovery becomes available only after scanning, and the restart test asserts readiness. Thirty additional native tests, the PCM suite, lyrics checks, Go race tests and go vet passed locally.
+
 Run Go tests in src/sharesmb with go test -mod=mod ./egg. CI additionally runs Windows DPAPI and packaged native-dialog tests with synthetic credentials. Verify the release job before relying on the download link. Live personal accounts, physical hardware and desktop clipboard managers require separate user testing.
