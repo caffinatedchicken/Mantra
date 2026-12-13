@@ -29,6 +29,16 @@ static void face_text(HDC dc,RECT r,HFONT type,COLORREF ink,const wchar_t *text)
     SelectObject(dc,text_font?text_font:type);SetBkMode(dc,TRANSPARENT);SetTextColor(dc,text_font?text_color:ink);
     DrawTextW(dc,text,-1,&r,DT_SINGLELINE|DT_VCENTER|DT_CENTER|DT_END_ELLIPSIS|DT_NOPREFIX);
 }
+#include "now_fields.h"
+static RECT now_row(RECT r,enum NowField field){
+    int w=r.right;
+    if(r.bottom<70)return field==NOW_TITLE?(RECT){118,0,w-118,r.bottom}:(RECT){0};
+    if(field==NOW_ARTIST)return (RECT){65,29,w-65,52};
+    if(field==NOW_ALBUM)return (RECT){65,53,w-65,75};
+    return (RECT){65,76,w-65,103};
+}
+static void now_menu(HWND,POINT);
+static BOOL draw_now_item(HWND,UINT,LPARAM);
 static void paint_face(HDC dc,RECT r){
     const Face *f=&faces[face_id];int w=r.right,h=r.bottom;
     int saved=SaveDC(dc);
@@ -46,14 +56,14 @@ static void paint_face(HDC dc,RECT r){
     COLORREF accent=skin_color(skin.display,85,188,f->edge);
     if(compact){
         paint_ambient(dc,r,f->metal,accent);
-        face_text(dc,(RECT){118,0,w-118,h},brand_font,face_id==3?RGB(25,31,35):RGB(241,226,201),*display_title?display_title:f->name);
+        face_text(dc,now_row(r,NOW_TITLE),brand_font,face_id==3?RGB(25,31,35):RGB(241,226,201),*display_title?display_title:f->name);
     }else{
         face_text(dc,(RECT){58,0,w-58,26},brand_font,face_id==3?RGB(25,31,35):RGB(241,226,201),L"M A N T R A");
         RECT lcd={62,27,w-15,h-5};face_rect(dc,lcd,f->lcd);
         paint_ambient(dc,r,f->lcd,accent);
-        face_text(dc,(RECT){65,29,w-65,52},font,f->ink,display_artist);
-        face_text(dc,(RECT){65,53,w-65,75},lcd_font,f->ink,display_album);
-        face_text(dc,(RECT){65,76,w-65,103},brand_font,f->ink,*display_title?display_title:f->name);
+        face_text(dc,now_row(r,NOW_ARTIST),font,f->ink,display_artist);
+        face_text(dc,now_row(r,NOW_ALBUM),lcd_font,f->ink,display_album);
+        face_text(dc,now_row(r,NOW_TITLE),brand_font,f->ink,*display_title?display_title:f->name);
         for(int y=lcd.top+1;face_id==1 && y<lcd.bottom;y+=4){
             SetPixelV(dc,lcd.left+3,y,f->edge);SetPixelV(dc,lcd.right-4,y,f->edge);
         }
@@ -99,6 +109,12 @@ static void tick_record(void){
 }
 
 static LRESULT CALLBACK face_window(HWND h,UINT msg,WPARAM wp,LPARAM lp,UINT_PTR id,DWORD_PTR data){
+    if(msg==WM_CONTEXTMENU){
+        POINT pt={GET_X_LPARAM(lp),GET_Y_LPARAM(lp)};
+        if(lp!=-1)now_menu(h,pt);
+        return 0;
+    }
+    if((msg==WM_DRAWITEM || msg==WM_MEASUREITEM) && draw_now_item(h,msg,lp))return TRUE;
     if(msg==WM_SIZE){InvalidateRect(h,NULL,FALSE);return 0;}
     if(msg==WM_ERASEBKGND)return TRUE;
     if(msg==WM_PAINT){

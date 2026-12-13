@@ -5,9 +5,15 @@ When ListenBrainz rankings are unavailable, Mix Lab labels its fallback selectio
 
 ![MANTRA copper knot and record grooves](assets/mantra-logo.png)
 
-**Windows 11 x64 portable preview** · [Download MANTRA 0.53](https://github.com/caffinatedchicken/Mantra/releases/download/v0.53/MANTRA-0.53-Windows-x64.zip)
+**Windows 11 x64 portable preview** · [Download MANTRA 0.54](https://github.com/caffinatedchicken/Mantra/releases/download/v0.54/MANTRA-0.54-Windows-x64.zip)
 
 Under **Audio → Output mode**, choose **WASAPI Shared** to listen alongside other apps. Exclusive is the default. Changing modes stops playback and keeps your selected device. Shared uses the Windows mixer format shown in Signal Path. **Audio → Equalizer** provides ten bands, preamp, linked peak protection and named presets. Use A/B to hear the untreated signal, or double-click a slider to centre it. The response graph includes preamp gain. Imported Skin Forge colours and typography apply to the EQ without a skin format change.
+
+### Now Playing Quick Actions
+
+Right-click a now-playing title to copy its title or formatted track information, toggle a track favourite, or select a local file in Explorer. Right-click the artist to copy the name or browse matching albums in your library. Right-click the album to copy its name, open its library entry, or open its local folder.
+
+Compact mode offers the title menu. Available actions depend on the displayed metadata and source. Copy uses display labels and omits address-like fields. Track favourites are saved on this PC independently of Album Roulette favourites. The menus use the active skin and keep playback running.
 
 ### Ambient Spectrum
 

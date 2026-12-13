@@ -362,6 +362,19 @@ extern "C" void open_rabbit(HWND owner,const wchar_t *artist){
     auto h=CreateDialogParamW(GetModuleHandleW(nullptr),MAKEINTRESOURCEW(2600),owner,rabbit::proc,(LPARAM)artist);
     if(h)ShowWindow(h,SW_SHOW);
 }
+extern "C" void find_library_artist(HWND owner,const wchar_t *artist){
+    using namespace rabbit;
+    open_rabbit(owner,nullptr);
+    if(!rabbit::dialog)return;
+    CheckDlgButton(rabbit::dialog,2612,BST_UNCHECKED);
+    result.reset();
+    trail.assign(1,artist);
+    EnableWindow(GetDlgItem(rabbit::dialog,Back),FALSE);
+    SendDlgItemMessageW(rabbit::dialog,Similar,LB_RESETCONTENT,0,0);
+    SetDlgItemTextW(rabbit::dialog,Artist,artist);
+    SetDlgItemTextW(rabbit::dialog,Status,L"Albums by this artist in your library");
+    list_albums();
+}
 extern "C" int rabbit_dialog_key(MSG *m){return rabbit::dialog && IsDialogMessageW(rabbit::dialog,m);}
 
 extern "C" void rabbit_player_artist(const wchar_t *artist){

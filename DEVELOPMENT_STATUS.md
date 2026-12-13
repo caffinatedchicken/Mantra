@@ -1,3 +1,7 @@
+# MANTRA 0.54
+
+Now-playing actions share the text painting rectangles and snapshot metadata before opening a native popup. Explorer checks the local path again when invoked.
+
 # MANTRA 0.53
 
 Ambient Spectrum reads a snapshot of the existing stereo feed and runs its analysis on the UI thread. The release workflow checks frequency separation, stereo cancellation resistance, silence and decay alongside the Windows and ChickenShield gates.

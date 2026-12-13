@@ -29,7 +29,7 @@ extern void egg_registered(BOOL);
 #include "play_order.h"
 #include "track_action.h"
 
-#define MANTRA_BUILD L"0.53"
+#define MANTRA_BUILD L"0.54"
 enum { ID_OPEN_FLAC=100, ALBUM_ADD, PLAY, PAUSE, STOP, DEVICE, ALBUMS, TRACKS, REFRESH, RETRY96, ALWAYS96, REMOVE_ROOT, PLAYLIST, CLEAR_LIST, PREVIOUS, NEXT, SHUFFLE, REPEAT, TUNING, ROULETTE, FLOAT_LIBRARY, FLOAT_QUEUE, SAVE_NAMED, ADD_NAMED, NAVIDROME, NAV_SEARCH, VISUALIZER, CACHE_SETTINGS, AMPACHE, ARRANGE_WINDOWS, TUNE440,TUNE432,SHOW_SIGNAL_PATH,PLAYER_MENU,ABOUT_MANTRA,LYRICS,RABBIT,EXPORT_PLAYLIST,MODE_EXCLUSIVE,MODE_SHARED,OPEN_EQ,EGG_MENU, AMBIENT_OFF, AMBIENT_SUBTLE, AMBIENT_NORMAL, AMBIENT_VIVID };
 extern void forge_playlist(HWND,int,const wchar_t* (*)(int));
 extern void forge_close(void);
@@ -662,6 +662,7 @@ int rabbit_reveal(const Roulette *r,int i,const wchar_t *label){
     SetForegroundWindow(target);SetFocus(albums);return 1;
 }
 
+#include "now_actions.h"
 #include "saved_layout.h"
 #include "queue_view.h"
 static void delete_selected_row(void){
@@ -721,7 +722,7 @@ static void init_ui(void){
     heading=CreateFontW(-30,0,0,0,FW_SEMIBOLD,0,0,0,DEFAULT_CHARSET,0,0,CLEARTYPE_QUALITY,0,L"Segoe UI");
     skin_init();dark=CreateSolidBrush(SKIN_BG);panel=CreateSolidBrush(SKIN_PANEL);
     job.tuning=read_tuning_preference();
-    front_plate=control(L"STATIC",L"MANTRA",0,0,185,2,460,55);
+    front_plate=control(L"STATIC",L"MANTRA",SS_NOTIFY,0,185,2,460,55);
     SetWindowSubclass(front_plate,face_window,1,0);
     brand_font=CreateFontW(-21,0,0,0,FW_SEMIBOLD,0,0,0,DEFAULT_CHARSET,0,0,CLEARTYPE_QUALITY,0,L"Georgia");
     lcd_font=CreateFontW(-15,0,0,0,FW_NORMAL,0,0,0,DEFAULT_CHARSET,0,0,CLEARTYPE_QUALITY,0,L"Consolas");
