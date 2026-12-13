@@ -454,7 +454,7 @@ func (v *Vault) Delete(id Identity) error {
 		return nil
 	})
 }
-func (v *Vault) get(id Identity, reveal bool, pass []byte) ([]byte, error) {
+func (v *Vault) get(id Identity, reveal, checkOnly bool, pass []byte) ([]byte, error) {
 	if v.status() == 0 {
 		return nil, Missing
 	}
@@ -473,17 +473,28 @@ func (v *Vault) get(id Identity, reveal bool, pass []byte) ([]byte, error) {
 	if r.Deleted || r.Identity != id || (reveal && (!r.Revealable || !v.verify(pass))) {
 		return nil, Denied
 	}
+	if checkOnly {
+		return nil, nil
+	}
 	return bytes.Clone(r.Secret), nil
+}
+
+// Check authorizes a cache lookup without transferring a secret to the player.
+func (v *Vault) Check(id Identity) error {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	_, err := v.get(id, false, true, nil)
+	return err
 }
 func (v *Vault) Use(id Identity) ([]byte, error) {
 	v.mu.Lock()
 	defer v.mu.Unlock()
-	return v.get(id, false, nil)
+	return v.get(id, false, false, nil)
 }
 func (v *Vault) Reveal(id Identity, pass []byte) ([]byte, error) {
 	v.mu.Lock()
 	defer v.mu.Unlock()
-	return v.get(id, true, pass)
+	return v.get(id, true, false, pass)
 }
 func (v *Vault) Success(id Identity) error {
 	v.mu.Lock()
@@ -529,6 +540,9 @@ func (v *Vault) Restore(path string, current, backup []byte) error {
 			}
 		}()
 	}
+	if len(v.key) == 0 && v.status() != 0 {
+		return Denied
+	}
 	blob, err := readLimited(path)
 	if err != nil {
 		return err
@@ -539,6 +553,9 @@ func (v *Vault) Restore(path string, current, backup []byte) error {
 	}
 	defer clear(k)
 	if len(v.key) > 0 {
+		if v.status() != 2 {
+			return Denied
+		}
 		prior, e := decrypt(v.data, v.key)
 		if e != nil {
 			return e

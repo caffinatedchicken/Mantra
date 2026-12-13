@@ -135,6 +135,14 @@ func EggVault(op C.int, req *C.EggRequest) C.int {
 		if err == nil && !copySecret(&req.secret[0], len(req.secret), secret) {
 			return -1
 		}
+	case C.EGG_CHECK_SERVER:
+		if id.Service != egg.Nav && id.Service != egg.Amp {
+			return -1
+		}
+		err = v.Check(id)
+		if err == egg.Missing {
+			return 0
+		}
 	case C.EGG_SUCCESS:
 		err = v.Success(id)
 	default:

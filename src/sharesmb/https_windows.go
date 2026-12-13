@@ -22,6 +22,7 @@ import (
     "runtime/cgo"
     "strconv"
     "strings"
+    "sync"
     "time"
     "unsafe"
 
@@ -29,6 +30,25 @@ import (
     "golang.org/x/sys/windows/registry"
     "mantra/sharesmb/bound"
 )
+
+// The transport can close a request asynchronously after RoundTrip returns.
+// It owns this copy until Close, including on early server responses.
+type formBody struct {
+    mu sync.Mutex
+    data []byte
+    offset int
+}
+func (b *formBody) Read(out []byte)(int,error){
+    b.mu.Lock();defer b.mu.Unlock()
+    if b.offset>=len(b.data){return 0,io.EOF}
+    n:=copy(out,b.data[b.offset:]);b.offset+=n
+    return n,nil
+}
+func (b *formBody) Close()error{
+    b.mu.Lock();defer b.mu.Unlock()
+    clear(b.data);b.data=nil
+    return nil
+}
 
 type shieldResponse struct {
     body io.ReadCloser
@@ -79,11 +99,14 @@ func ShieldHTTPRequest(guid *C.GUID,hostPtr,pathPtr *C.WCHAR,port C.ushort,bodyP
     method:="GET"
     var payload io.Reader
     if bodyPtr!=nil{
-        data:=C.GoBytes(bodyPtr,C.int(bodySize))
-        defer clear(data)
-        method="POST";payload=bytes.NewReader(data)
+        method="POST";payload=&formBody{data:C.GoBytes(bodyPtr,C.int(bodySize))}
     }
-    req,err:=http.NewRequestWithContext(ctx,method,u.String(),payload);if err!=nil{return 0}
+    req,err:=http.NewRequestWithContext(ctx,method,u.String(),payload)
+    if err!=nil{
+        if form,ok:=payload.(*formBody);ok{form.Close()}
+        return 0
+    }
+    if method=="POST"{req.ContentLength=int64(bodySize)}
     req.Header.Set("User-Agent","MANTRA (https://github.com/caffinatedchicken/Mantra)")
     if method=="POST"{req.Header.Set("Content-Type","application/x-www-form-urlencoded")}
     var socket net.Conn

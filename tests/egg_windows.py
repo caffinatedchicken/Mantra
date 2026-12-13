@@ -5,6 +5,7 @@ import os
 from pathlib import Path
 import secrets
 import subprocess
+import time
 import sys
 
 sys.path.insert(0,str(Path(__file__).parent / "chickenshield"))
@@ -18,6 +19,8 @@ vault=Path(os.environ["LOCALAPPDATA"])/"MANTRA"/"egg-v1.dat"
 assert not vault.exists()
 title="MANTRA   /   Local listening preview "+Path("releases/portable-version").read_text().strip()
 get_item=bind("GetDlgItem",w.HWND,w.HWND,c.c_int)
+has_format=bind("IsClipboardFormatAvailable",w.BOOL,w.UINT)
+sequence=bind("GetClipboardSequenceNumber",w.DWORD)
 enabled=bind("IsWindowEnabled",w.BOOL,w.HWND)
 def text_of(hwnd):
     out=c.create_unicode_buffer(512)
@@ -40,6 +43,30 @@ def enter(secret,policy=False):
 
 def status(word):
     until(lambda:word in text_of(get_item(panel,5201)))
+
+def check_clipboard():
+    seconds=get_item(panel,5216)
+    buf=c.create_unicode_buffer("3")
+    assert send(seconds,12,0,c.addressof(buf))
+    action(panel,5217)
+    until(lambda:"Use Only is the default" in text_of(get_item(panel,5221)))
+    assert text_of(seconds)=="3"
+    for replace in (False,True):
+        before=sequence()
+        action(panel,5211)
+        enter(master)
+        until(lambda:sequence()!=before and "Copied temporarily" in text_of(get_item(panel,5221)))
+        assert has_format(13) # CF_UNICODETEXT. Never print clipboard contents.
+        if replace:
+            previous=sequence()
+            send(seconds,0xb1,0,-1) # EM_SETSEL
+            send(seconds,0x301,0,0) # WM_COPY unrelated non-secret text
+            changed=sequence()
+            assert changed!=previous
+            time.sleep(4)
+            assert sequence()==changed and has_format(13)
+        else:
+            until(lambda:not has_format(13))
 
 def confirm():
     msg=until(lambda:find("#32770","Confirm Egg Vault action"))
@@ -85,6 +112,11 @@ try:
                 enter(replacement,policy=True)
                 enter(master)
                 until(lambda:enabled(get_item(panel,5210)))
+                check_clipboard()
+                action(panel,5210)
+                enter(master)
+                viewer=until(lambda:find("#32770","Egg Vault - private view"))
+                until(lambda:not is_window(viewer))
                 action(panel,5210)
                 enter(master)
                 until(lambda:find("#32770","Egg Vault - private view"))
@@ -110,4 +142,4 @@ try:
             if proc.poll() is None:proc.kill();proc.wait()
 finally:
     credapi.CredDeleteW(target,1,0)
-print("PASS Windows DPAPI vault migration, access policies, session lock, restart and log hygiene")
+print("PASS Windows DPAPI vault migration, access policies, timed reveal and clipboard, session lock, restart and log hygiene")

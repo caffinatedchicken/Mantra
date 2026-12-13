@@ -35,7 +35,7 @@ static std::map<std::pair<wstring,string>,NavQuality> hints,probed;
 static std::map<std::pair<wstring,string>,string> track_albums;
 #include "vault_accounts.h"
 struct Query{
-    bool vaulted=false;
+    bool vaulted=false,requestedAudio=false;
     wstring url,user,password,status,key;
     string album_id,song_id,cover_id;
     bool mix_metadata=false;
@@ -75,7 +75,8 @@ static bool load_login(Query &q){
     bool mounted=service_account(q.key,account);
     if(EggVault(EGG_STATE,nullptr)!=EGG_NONE){
         if(!mounted)return false;
-        int result=vault_login(account,q.password);
+        EggRequest req={};if(!account.fill(req))return false;
+        int result=EggVault(EGG_CHECK_SERVER,&req);
         if(result<0){q.status=L"Unlock Egg Vault under Sources to use this account.";return false;}
         if(result==1){
             q.url=account.url;q.user=account.user;q.ampache=account.service==EGG_AMP;q.vaulted=true;
@@ -330,7 +331,7 @@ static INT_PTR CALLBACK dialog(HWND h,UINT m,WPARAM w,LPARAM parameter){
             }
             break;
         }
-        if(q->user.empty() || q->password.empty()){SetDlgItemTextW(h,2105,q->ampache?L"Enter your Ampache username and API key or Subsonic password.":L"Enter your username and password.");return TRUE;}
+        if(q->user.empty() || (!q->vaulted && q->password.empty())){SetDlgItemTextW(h,2105,q->ampache?L"Enter your Ampache username and API key or Subsonic password.":L"Enter your username and password.");return TRUE;}
         auto arg=new std::shared_ptr<Query>(q);
         HANDLE t=CreateThread(nullptr,0,worker,arg,0,nullptr);
         if(!t){delete arg;SetDlgItemTextW(h,2105,L"Could not start the request.");return TRUE;}

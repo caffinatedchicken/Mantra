@@ -121,10 +121,10 @@ static bool save_source(const Query &q){
     if(!access.allows(temp) || !access.allows(file))return false;
     std::ofstream f(temp,std::ios::binary);write_catalog(f,c);
     auto size=f.tellp();f.close();
-    if(!f || size>64*1024*1024 || !MoveFileExW(temp.c_str(),file.c_str(),MOVEFILE_REPLACE_EXISTING|MOVEFILE_WRITE_THROUGH)){
+    if(!f || size>64*1024*1024 || (!q.vaulted && !store_login(q,file.stem().wstring())) ||
+       !MoveFileExW(temp.c_str(),file.c_str(),MOVEFILE_REPLACE_EXISTING|MOVEFILE_WRITE_THROUGH)){
         DeleteFileW(temp.c_str());return false;
     }
-    if(!q.vaulted && !store_login(q,file.stem().wstring()))return false;
     auto key=file.stem().wstring();RegSetKeyValueW(HKEY_CURRENT_USER,L"Software\\MANTRA\\Phase1",q.ampache?L"LastAmpacheSource":L"LastNavSource",REG_SZ,key.c_str(),(DWORD)((key.size()+1)*sizeof(wchar_t)));
     if(old)unmount(old);mount({file,std::move(c)});return true;
 }

@@ -41,6 +41,7 @@ func TestLifecycle(t *testing.T) {
 	check(t, v.Put(id, secret, 0, nil, true))
 	check(t, v.Put(id, secret, 0, nil, true))
 	reject(t, v.Put(id, pass, 0, nil, true))
+	check(t, v.Check(id))
 	r, err := v.Use(id)
 	check(t, err)
 	if !bytes.Equal(r, secret) {
@@ -51,6 +52,7 @@ func TestLifecycle(t *testing.T) {
 	reject(t, err)
 	reject(t, v.Put(id, secret, 1, pass, false))
 	for _, other := range []Identity{{Amp, id.ID, id.Account, id.Destination}, {Nav, id.ID, "other", id.Destination}, {Nav, id.ID, id.Account, "https://other.invalid"}, {Nav, id.ID, id.Account, "https://fixture.invalid/other"}} {
+		reject(t, v.Check(other))
 		_, err = v.Use(other)
 		reject(t, err)
 	}
@@ -62,6 +64,7 @@ func TestLifecycle(t *testing.T) {
 	}
 	check(t, v.Settings(1, 5))
 	now = now.Add(time.Minute)
+	reject(t, v.Check(id))
 	_, err = v.Use(id)
 	reject(t, err)
 	reject(t, v.Open(wrong, false))
@@ -86,6 +89,22 @@ func TestLifecycle(t *testing.T) {
 			}
 		}
 	}
+	// A damaged backup must not change the live vault or its session.
+	damaged := filepath.Join(dir, "bad.eggbak")
+	data, err := os.ReadFile(backup)
+	check(t, err)
+	data[len(data)-1] ^= 0x80
+	check(t, os.WriteFile(damaged, data, 0600))
+	before, err := os.ReadFile(path)
+	check(t, err)
+	reject(t, v.Restore(damaged, pass, pass))
+	after, err := os.ReadFile(path)
+	check(t, err)
+	if !bytes.Equal(before, after) {
+		t.Fatal("corrupt backup overwrote the current vault")
+	}
+	check(t, v.Check(id))
+	check(t, v.Put(other, secret, 0, nil, false))
 	reject(t, v.Change(wrong, pass))
 	check(t, v.Change(pass, wrong))
 	v.Lock()
@@ -93,6 +112,8 @@ func TestLifecycle(t *testing.T) {
 	check(t, v.Open(wrong, false))
 	reject(t, v.Restore(backup, wrong, wrong))
 	check(t, v.Restore(backup, wrong, pass))
+	_, err = v.Reveal(other, pass)
+	reject(t, err) // a formerly Revealable backup cannot relax current Use Only
 	_, err = v.Reveal(id, pass)
 	reject(t, err)
 	check(t, v.Delete(other))
