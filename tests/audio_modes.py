@@ -81,26 +81,22 @@ def spectrum_visible(window):
         fn = getattr(gdi, name)
         fn.restype, fn.argtypes = result, args
         return fn
-    screen = bind("GetDC", w.HDC, w.HWND)(face)
-    assert screen
-    dc = function("CreateCompatibleDC", w.HDC, w.HDC)(screen)
-    bitmap = function("CreateCompatibleBitmap", w.HANDLE, w.HDC, c.c_int, c.c_int)(screen, rect.right, rect.bottom)
-    select = function("SelectObject", w.HANDLE, w.HDC, w.HANDLE)
-    previous = select(dc, bitmap)
+    # Read the actual client surface after a synchronous repaint. Hosted
+    # Windows desktops do not consistently implement PrintWindow for children.
+    dc = bind("GetDC", w.HDC, w.HWND)(face)
+    assert dc
     try:
-        assert previous and bind("PrintWindow", w.BOOL, w.HWND, w.HDC, w.UINT)(face, dc, 1)
+        assert bind("RedrawWindow", w.BOOL, w.HWND, c.c_void_p, w.HANDLE, w.UINT)(
+            face, None, None, 0x101)  # RDW_INVALIDATE | RDW_UPDATENOW
         pixel = function("GetPixel", w.DWORD, w.HDC, c.c_int, c.c_int)
         width = rect.right - 17 - 64
         x = 64 + 21 * width // 48
         y = rect.bottom - 7
         bar, background = pixel(dc, x, y), pixel(dc, 63, y)
-        assert 0xffffffff not in (bar, background)
+        assert 0xffffffff not in (bar, background), (rect.right, rect.bottom, bar, background)
         return bar != background
     finally:
-        select(dc, previous)
-        function("DeleteObject", w.BOOL, w.HANDLE)(bitmap)
-        function("DeleteDC", w.BOOL, w.HDC)(dc)
-        bind("ReleaseDC", c.c_int, w.HWND, w.HDC)(face, screen)
+        bind("ReleaseDC", c.c_int, w.HWND, w.HDC)(face, dc)
 
 def change_eq(window, save=False):
     post(window,273,ids["OPEN_EQ"],0)
