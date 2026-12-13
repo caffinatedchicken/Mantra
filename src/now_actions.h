@@ -88,7 +88,10 @@ static BOOL library_contains(const wchar_t *folder){
     return FALSE;
 }
 static void add_now_item(HMENU menu,enum NowAction id){
-    AppendMenuW(menu,MF_OWNERDRAW,id,(LPCWSTR)action_labels[id]);
+    MENUITEMINFOW item={sizeof(item)};
+    item.fMask=MIIM_FTYPE|MIIM_ID|MIIM_STRING;
+    item.fType=MFT_OWNERDRAW;item.wID=id;item.dwTypeData=(LPWSTR)action_labels[id];
+    InsertMenuItemW(menu,GetMenuItemCount(menu),TRUE,&item);
 }
 static void now_menu(HWND owner,POINT screen){
     POINT pt=screen;ScreenToClient(owner,&pt);

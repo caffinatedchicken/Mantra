@@ -16,7 +16,7 @@ exe = Path(sys.argv[1]).resolve()
 track = exe.parent / "mode-test.flac"
 subprocess.run([imageio_ffmpeg.get_ffmpeg_exe(), "-nostdin", "-loglevel", "error", "-y",
                 "-f", "lavfi", "-i", "sine=frequency=1000:sample_rate=48000:duration=45",
-                "-ac", "2", str(track)], check=True)
+                "-ac", "2", "-metadata", "artist=Fixture artist", "-metadata", "album=Fixture album", str(track)], check=True)
 ids = commands()
 title = "MANTRA   /   Local listening preview " + re.search(r'MANTRA_BUILD L"([\d.]+)"', Path("src/main.c").read_text(encoding="utf-8"))[1]
 get_pid = bind("GetWindowThreadProcessId", w.DWORD, w.HWND, c.POINTER(w.DWORD))
@@ -98,6 +98,22 @@ def spectrum_visible(window):
     finally:
         bind("ReleaseDC", c.c_int, w.HWND, w.HDC)(face, dc)
 
+def check_quick_menus(window):
+    from status_ui import count, command, is_window
+    face = child(window, 0, "Static", "MANTRA")
+    to_screen = bind("ClientToScreen", w.BOOL, w.HWND, c.POINTER(w.POINT))
+    for y, expected in [(87, [1, 2, 3, 5]), (40, [6, 7]), (64, [8, 10])]:
+        pt = w.POINT(140, y)
+        assert to_screen(face, c.byref(pt))
+        assert post(face, 0x7b, face, (pt.x & 0xffff) | ((pt.y & 0xffff) << 16))
+        popup = until(lambda: find("#32768", None))
+        try:
+            menu = until(lambda: send(popup, 0x1e1, 0, 0))  # MN_GETHMENU
+            assert [command(menu, i) for i in range(count(menu))] == expected
+        finally:
+            post(face, 0x1f, 0, 0)  # WM_CANCELMODE
+        until(lambda: not is_window(popup))
+
 def change_eq(window, save=False):
     post(window,273,ids["OPEN_EQ"],0)
     dlg = until(lambda: find("#32770","MANTRA Equalizer"))
@@ -137,6 +153,8 @@ with player() as first:
     until(lambda: not spectrum_visible(first))
     send(first,273,ids["PLAY"],0)
     until(lambda: spectrum_visible(first))
+    check_quick_menus(first)
+    verify(first,"Exclusive",False)
     change_eq(first,save=True)
     verify(first,"Exclusive",True)
     post(first,273,ids["MODE_SHARED"],0)
