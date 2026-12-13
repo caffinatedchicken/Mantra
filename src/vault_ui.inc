@@ -216,17 +216,25 @@ static bool select_backup(EggRequest &r,bool save){
     return true;
 }
 static void command(int id){
+    if(id==5204){
+        EggVault(EGG_LOCK,nullptr);
+        clear_clipboard();refresh();return;
+    }
     VaultBuffer buf;if(!buf.q){note(L"Protected input memory unavailable.");return;}
     EggRequest &q=*buf.q;
     int op=0;
     auto master=[&](){return ask(L"Enter your current Egg Vault master password.",q.pass);};
     if(id==5202){if(!registered || !new_password(q.pass))return;op=EGG_CREATE;}
     else if(id==5203){if(!registered || !master())return;op=EGG_UNLOCK;}
-    else if(id==5204){clear_clipboard();op=EGG_LOCK;}
     else if(id==5205){if(!master() || !new_password(q.next))return;op=EGG_CHANGE;}
     else if(id==5217){
+        // An empty or malformed field must never silently turn off locking.
+        wchar_t minutes[6]={};
+        int n=GetDlgItemTextW(panel,5215,minutes,ARRAYSIZE(minutes));
         q.minutes=GetDlgItemInt(panel,5215,nullptr,FALSE);q.seconds=GetDlgItemInt(panel,5216,nullptr,FALSE);
-        if(q.minutes<1 || q.minutes>1440 || q.seconds<3 || q.seconds>120){note(L"Use 1–1440 minutes and 3–120 seconds.");return;}
+        if(n<1 || n>4 || wcsspn(minutes,L"0123456789")!=(size_t)n || q.minutes>1440 || q.seconds<3 || q.seconds>120){
+            note(L"Use 0 for no timer or 1–1440 minutes for auto-lock. Hide / clear must be 3–120 seconds.");return;
+        }
         op=EGG_OPTIONS;
     }else if(id==5218 || id==5219){
         bool save=id==5218;

@@ -1,4 +1,12 @@
+# MANTRA 0.55
+
+Egg Vault keeps the derived key and authenticated ciphertext for the session by default. An optional AutoLock flag inside the encrypted v1 payload distinguishes an explicit 10-minute timer from the old default. Older readers still see a valid Minutes value. Exit, manual lock and Windows lock or disconnect clear the session.
+
+The Go tests advance a simulated clock across playback, source changes, reconnects and idle time. The packaged Windows test plays cached Ampache tracks, closes an unlocked player and checks the next launch, clipboard cleanup and manual locking. These fixtures use synthetic accounts.
+
 # MANTRA 0.54
+
+Published from edb99a9345ce1dd51eee6c8b3d36725f2175734e after all mandatory checks passed. The [release notes and Windows x64 ZIP](https://github.com/caffinatedchicken/Mantra/releases/tag/v0.54) are public.
 
 Now-playing actions share the text painting rectangles and snapshot metadata before opening a native popup. Explorer checks the local path again when invoked.
 

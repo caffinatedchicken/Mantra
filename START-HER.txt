@@ -1,8 +1,10 @@
-MANTRA · Windows x64 · 0.54
+MANTRA · Windows x64 · 0.55
 
 Højreklik på titel, kunstner eller album for at åbne hurtigmenuen.
 
 Egg Vault ligger under Sources. Opret en hovedadgangskode lokalt. Brug Migrate for hver gemt konto. Gem koden sikkert. Uden den kan data gå tabt.
+
+Med 0 i Lock (min, 0 = off) forbliver boksen åben, indtil du vælger Lock, lukker MANTRA eller låser eller afbryder din Windows-session. Vælg 1–1440 minutter og tryk Apply timers for automatisk lås. Den gamle standard på 10 minutter bliver til 0. Vil du beholde 10, så vælg det igen. Reveal og Copy kræver stadig hovedadgangskoden hver gang.
 
 Vælg Audio → Output mode → WASAPI Shared for at dele din DAC med andre programmer. Tryk Play efter et skift. Audio → Equalizer åbner de ti bånd. Skriv et navn og vælg Save preset for at gemme din kurve.
 

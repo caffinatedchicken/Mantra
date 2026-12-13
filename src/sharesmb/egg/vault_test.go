@@ -205,3 +205,115 @@ func BenchmarkArgon2id(b *testing.B) {
 		clear(derive(make([]byte, 32), make([]byte, 16)))
 	}
 }
+
+func TestPlaybackSession(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "vault")
+	v := New(path)
+	defer v.Lock()
+	now := time.Unix(1780000000, 0)
+	v.now = func() time.Time { return now }
+	pass := bytes.Repeat([]byte{77, 0}, 18)
+	accounts := []Identity{
+		{Amp, "server/{00000000-0000-0000-0000-000000000001}", "fixture", "https://amp.invalid"},
+		{Nav, "server/{00000000-0000-0000-0000-000000000002}", "fixture", "https://nav.invalid"},
+	}
+	check(t, v.Open(pass, true))
+	for i, id := range accounts {
+		check(t, v.Put(id, []byte{byte(i + 1), 0}, i, pass, false))
+	}
+	v.Lock()
+	check(t, v.Open(pass, false))
+	_, minutes, seconds, err := v.Summary()
+	check(t, err)
+	if minutes != 0 || seconds != 15 {
+		t.Fatal("unexpected session or reveal default")
+	}
+	// Reproduce cache authorization, authenticated reads and reconnects
+	// across sources, beyond the former ten-minute deadline.
+	for i := 0; i < 12; i++ {
+		now = now.Add(4 * time.Minute)
+		id := accounts[i%2]
+		check(t, v.Check(id))
+		secret, err := v.Use(id)
+		check(t, err)
+		if !bytes.Equal(secret, []byte{byte(i%2 + 1), 0}) {
+			t.Fatal("wrong playback account")
+		}
+		clear(secret)
+		check(t, v.Success(id))
+	}
+	now = now.Add(48 * time.Hour)
+	check(t, v.Check(accounts[0]))
+	secret, err := v.Reveal(accounts[1], pass)
+	check(t, err)
+	clear(secret)
+	_, err = v.Reveal(accounts[1], nil)
+	reject(t, err)
+	_, err = v.Reveal(accounts[0], pass)
+	reject(t, err)
+
+	key := v.key
+	v.Lock()
+	if len(key) != 32 || !bytes.Equal(key, make([]byte, 32)) || v.key != nil || v.data != nil || v.lease != nil || !v.deadline.IsZero() {
+		t.Fatal("lock retained session material")
+	}
+	reject(t, v.Check(accounts[0]))
+	_, err = v.Use(accounts[1])
+	reject(t, err)
+	_, err = v.Reveal(accounts[1], pass)
+	reject(t, err)
+	restarted := New(path)
+	defer restarted.Lock()
+	if restarted.Status() != 1 {
+		t.Fatal("restart inherited unlocked session")
+	}
+	check(t, restarted.Open(pass, false))
+	check(t, restarted.Check(accounts[0]))
+}
+
+func TestSessionTimerCompatibility(t *testing.T) {
+	v := New(filepath.Join(t.TempDir(), "vault"))
+	defer v.Lock()
+	now := time.Unix(1780000000, 0)
+	v.now = func() time.Time { return now }
+	pass := bytes.Repeat([]byte{82, 0}, 18)
+	// Pre-0.55 encrypted files have Minutes but no AutoLock field.
+	for _, old := range []int{10, 7} {
+		check(t, v.createKey(&contents{Minutes: old, HideSeconds: 9}, pass))
+		v.Lock()
+		check(t, v.Open(pass, false))
+		_, minutes, seconds, err := v.Summary()
+		check(t, err)
+		if minutes != map[int]int{10: 0, 7: 7}[old] || seconds != 9 {
+			t.Fatal("legacy timer migration")
+		}
+		now = now.Add(time.Hour)
+		if (v.Status() == 2) != (old == 10) {
+			t.Fatal("legacy lock policy")
+		}
+		v.Lock()
+	}
+	check(t, v.Open(pass, false))
+	reject(t, v.Settings(-1, 3))
+	reject(t, v.Settings(1441, 3))
+	reject(t, v.Settings(0, 0))
+	check(t, v.Settings(10, 3))
+	v.Lock()
+	check(t, v.Open(pass, false))
+	now = now.Add(10*time.Minute - time.Second)
+	if v.Status() != 2 {
+		t.Fatal("explicit timer locked early")
+	}
+	now = now.Add(time.Second)
+	if v.Status() != 1 {
+		t.Fatal("explicit ten-minute timer lost")
+	}
+	check(t, v.Open(pass, false))
+	check(t, v.Settings(0, 3))
+	now = now.Add(time.Hour)
+	_, minutes, seconds, err := v.Summary()
+	check(t, err)
+	if minutes != 0 || seconds != 3 || !v.deadline.IsZero() {
+		t.Fatal("disabling auto-lock left a deadline or changed reveal timing")
+	}
+}
