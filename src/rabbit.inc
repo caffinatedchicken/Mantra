@@ -46,6 +46,11 @@ static void index_library(std::shared_ptr<Snapshot> lib){
 }
 static bool valid_key(const wstring &s){return s.size()==32 && s.find_first_not_of(L"0123456789abcdefABCDEF")==wstring::npos;}
 static wstring saved_key(){
+    if(EggVault(EGG_STATE,nullptr)!=EGG_NONE){
+        wstring key;int rc=vault_login(last_account,key);
+        if(rc<0)return {};
+        if(rc>0)return key;
+    }
     CREDENTIALW *c=nullptr;if(!CredReadW(target,CRED_TYPE_GENERIC,0,&c))return {};
     wstring value;
     if(c->CredentialBlobSize==64)value.assign((const wchar_t*)c->CredentialBlob,32);
@@ -53,6 +58,7 @@ static wstring saved_key(){
 }
 static bool save_key(wstring &s){
     if(!valid_key(s))return false;
+    if(EggVault(EGG_STATE,nullptr)!=EGG_NONE)return vault_store(last_account,s);
     CREDENTIALW c{};c.Type=CRED_TYPE_GENERIC;c.TargetName=(wchar_t*)target;
     c.Persist=CRED_PERSIST_LOCAL_MACHINE;c.CredentialBlob=(BYTE*)s.data();c.CredentialBlobSize=64;
     return CredWriteW(&c,0)!=FALSE;
@@ -84,9 +90,12 @@ static bool parse_names(const std::vector<BYTE> &bytes,Result &out,bool top){
 #include "brainz.inc"
 static void lookup(const wstring &artist,const wstring &key,Result &out,bool top=false){
     Request r;
-    auto path=wstring(top?L"/2.0/?method=artist.gettoptracks&limit=100":L"/2.0/?method=artist.getsimilar&limit=12")+L"&autocorrect=1&artist="+wide(encoded(utf8(artist)))+L"&api_key="+key;
-    bool opened=r.open(L"ws.audioscrobbler.com",443,path.c_str());
-    SecureZeroMemory(path.data(),path.size()*sizeof(wchar_t));
+    if(!valid_key(key) || EggVault(EGG_STATE,nullptr)==EGG_LOCKED)return;
+    string form=top?"method=artist.gettoptracks&limit=100":"method=artist.getsimilar&limit=12";
+    form+="&autocorrect=1&artist="+encoded(utf8(artist))+"&api_key=";
+    for(wchar_t digit:key)form.push_back((char)digit);
+    bool opened=r.open(L"ws.audioscrobbler.com",443,L"/2.0/",&form);
+    SecureZeroMemory(form.data(),form.size());
     if(!opened)return;
     auto status=r.status;
     if(status==403){out.message=L"Last.fm denied access (403). Check Pro/key status or select ListenBrainz.";return;}
@@ -97,7 +106,10 @@ static void lookup(const wstring &artist,const wstring &key,Result &out,bool top
         if(!r.read(chunk,sizeof(chunk),&count) || bytes.size()+count>512*1024)return;
         bytes.insert(bytes.end(),chunk,chunk+count);
     }while(count);
-    if(parse_names(bytes,out,top))out.message=out.names.empty()?L"No similar artists found.":L"Select an artist to see its albums, or double-click to follow.";
+    if(parse_names(bytes,out,top)){
+        if(EggVault(EGG_STATE,nullptr)==EGG_OPEN)vault_used(last_account);
+        out.message=out.names.empty()?L"No similar artists found.":L"Select an artist to see its albums, or double-click to follow.";
+    }
 }
 static void request(wstring artist){
     rendered=false;
@@ -323,7 +335,7 @@ static INT_PTR CALLBACK proc(HWND h,UINT msg,WPARAM w,LPARAM l){
         else if(id==Save){
             auto value=input(h,Key);bool ok=save_key(value);
             SecureZeroMemory(value.data(),value.size()*sizeof(wchar_t));SetDlgItemTextW(h,Key,L"");
-            SetDlgItemTextW(h,Status,ok?L"API key saved in Windows Credential Manager.":L"Enter a valid 32-character Last.fm API key.");
+            SetDlgItemTextW(h,Status,ok?L"Last.fm key saved.":L"Check your key and unlock Egg Vault if enabled.");
             if(ok){visited.clear();explore(input(h,Artist),true);}
         }else if(id==Explore)explore(input(h,Artist),true);
         else if(id==Back && trail.size()>1){trail.pop_back();explore(trail.back(),false);}

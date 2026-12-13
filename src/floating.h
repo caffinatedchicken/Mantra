@@ -212,6 +212,7 @@ static void init_window_menu(void){
     HMENU sources=CreatePopupMenu();AppendMenuW(sources,MF_STRING,NAVIDROME,L"Navidrome (HTTPS)…");
     AppendMenuW(sources,MF_STRING,AMPACHE,L"Ampache (HTTPS)…");
     AppendMenuW(sources,MF_STRING,CACHE_SETTINGS,L"Audio cache…");
+    AppendMenuW(sources,MF_STRING,EGG_MENU,L"Egg Vault…");
     AppendMenuW(bar,MF_POPUP,(UINT_PTR)sources,L"&Sources");
     AppendMenuW(bar,MF_POPUP,(UINT_PTR)window_menu,L"&Windows");attach_skin_menu(bar);
     center_menu=CreatePopupMenu();AppendMenuW(bar,MF_POPUP,(UINT_PTR)center_menu,L"&Status");

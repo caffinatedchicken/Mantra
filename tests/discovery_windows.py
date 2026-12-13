@@ -29,7 +29,8 @@ for restart in (False,True):
         post(main,273,commands()["ROULETTE"],0)
         roulette=until(lambda:find("#32770","Album Roulette"))
         until(lambda:enabled(item(roulette,2002)))
-        post(roulette,273,2008,0)
+        assert enabled(item(roulette,2008))
+        assert post(roulette,273,2008,0)
         discovery=until(lambda:find("#32770","Roulette discovery"))
         modes=item(discovery,5101)
         assert send(modes,0x146,0,0)==10

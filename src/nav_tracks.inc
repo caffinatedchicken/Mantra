@@ -64,6 +64,7 @@ static bool open_audio_request(Query &q,Request &r){
             r.tls_error?LINK_TLS_ERROR:LINK_FAILED;
         return false;
     }
+    q.requestedAudio=true;
     PCCERT_CONTEXT cert=nullptr;
     DWORD size=sizeof(cert);
     bool has_cert=r.protected_handle || (WinHttpQueryOption(r.req.h,WINHTTP_OPTION_SERVER_CERT_CONTEXT,&cert,&size) && cert);
@@ -114,6 +115,7 @@ extern "C" void *nav_stream(const wchar_t *path,HANDLE stop){
     if(!cached)buffered=-1;
     if(WaitForSingleObject(stop,0)==WAIT_OBJECT_0 || (!cached && !s->request && !s->restart()) || nav_read(s.get(),signature,4)!=4 ||
        !audio_prefix(signature,mp3_path(path)) || !nav_seek(s.get(),0,0))return nullptr;
+    if(s->query.vaulted && s->query.requestedAudio)vault_used(music_account(s->query.key,s->query.ampache,s->query.user,s->query.url));
     return s.release();
 }
 extern "C" size_t nav_pos(void *p){auto &s=*(Stream*)p;return s.cached.active()?s.cached.pos:s.window.pos;}

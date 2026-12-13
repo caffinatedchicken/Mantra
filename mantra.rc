@@ -10,14 +10,14 @@ FONT 9, "Segoe UI"
 BEGIN
     LTEXT "Genre", -1, 10, 10, 30, 12
     COMBOBOX 2001, 45, 7, 205, 120, 0x50210003
-    PUSHBUTTON "Draw again", 2002, 254, 7, 68, 15
+    PUSHBUTTON "Draw again", 2002, 254, 7, 68, 15, 0x08010000
     CONTROL "", 2007, "Static", 0x5000000d, 10, 32, 111, 105
     LTEXT "Finding albums...", 2003, 131, 37, 249, 38
     LTEXT "", 2004, 131, 80, 249, 55
     DEFPUSHBUTTON "Play now", 2005, 10, 145, 73, 18
     PUSHBUTTON "Add to playlist", 2006, 89, 145, 93, 18
-    PUSHBUTTON "Discovery...", 2008, 188, 145, 66, 18
-    PUSHBUTTON "Favourite", 2009, 325, 145, 60, 18
+    PUSHBUTTON "Discovery...", 2008, 188, 145, 66, 18, 0x08010000
+    PUSHBUTTON "Favourite", 2009, 325, 145, 60, 18, 0x08010000
     LTEXT "", 2010, 10, 170, 375, 14
     PUSHBUTTON "Close", 2, 258, 145, 64, 18
 END
@@ -282,4 +282,56 @@ BEGIN
     LTEXT "Track, play count, listening duration and last played",-1,8,7,366,14
     LISTBOX 5161,8,24,369,151,0x50b10081
     DEFPUSHBUTTON "Close",1,309,184,68,17
+END
+
+5200 DIALOGEX 0,0,441,307
+STYLE 0x80ca00c0
+CAPTION "MANTRA Egg Vault"
+FONT 9,"Segoe UI"
+BEGIN
+    LTEXT "Egg Vault",5201,10,9,180,16
+    PUSHBUTTON "Create",5202,198,6,52,17
+    PUSHBUTTON "Unlock",5203,254,6,52,17
+    PUSHBUTTON "Lock",5204,310,6,49,17
+    PUSHBUTTON "Change password",5205,363,6,69,17
+    LTEXT "Music accounts     /     Service, account, access policy and last successful use",-1,10,30,422,13
+    LISTBOX 5206,10,45,422,66,0x50b10101
+    LTEXT "",5207,10,112,422,20
+    PUSHBUTTON "Edit secret",5208,10,136,68,17
+    PUSHBUTTON "Delete",5209,82,136,54,17
+    PUSHBUTTON "Reveal...",5210,304,136,61,17
+    PUSHBUTTON "Copy...",5211,369,136,63,17
+    LTEXT "Add a saved music source or import its existing Windows login",-1,10,162,422,13
+    COMBOBOX 5212,10,176,265,90,0x50210003
+    PUSHBUTTON "Add secret",5213,280,176,67,17
+    PUSHBUTTON "Migrate...",5214,352,176,80,17
+    LTEXT "Lock after (min)",-1,10,206,70,12
+    EDITTEXT 5215,83,203,34,15,0x50812000
+    LTEXT "Hide / clear after (sec)",-1,133,206,94,12
+    EDITTEXT 5216,229,203,36,15,0x50812000
+    PUSHBUTTON "Apply timers",5217,280,202,67,17
+    PUSHBUTTON "Backup...",5218,10,226,68,17
+    PUSHBUTTON "Restore...",5219,82,226,68,17
+    PUSHBUTTON "Reset vault...",5220,352,226,80,17
+    LTEXT "",5221,10,251,421,26
+    DEFPUSHBUTTON "Close",1,366,281,66,17
+END
+5300 DIALOGEX 0,0,303,125
+STYLE 0x80ca00c0
+CAPTION "Egg Vault authentication"
+FONT 9,"Segoe UI"
+BEGIN
+    LTEXT "",5301,10,8,282,31
+    EDITTEXT 5302,10,41,282,16,0x508100a0
+    CONTROL "Revealable after reauthentication",5303,"Button",0x50010003,10,64,270,16
+    DEFPUSHBUTTON "Continue",1,157,98,66,17
+    PUSHBUTTON "Cancel",2,228,98,64,17
+END
+5305 DIALOGEX 0,0,322,89
+STYLE 0x80ca00c0
+CAPTION "Egg Vault - private view"
+FONT 9,"Segoe UI"
+BEGIN
+    CONTROL "",5306,"Static",0x5000000d,8,8,305,47
+    DEFPUSHBUTTON "Hide now",1,247,62,66,17
 END

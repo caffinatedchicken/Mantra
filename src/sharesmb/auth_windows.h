@@ -11,7 +11,7 @@ typedef struct {
     WCHAR expected[CREDUI_MAX_USERNAME_LENGTH+1], user[CREDUI_MAX_USERNAME_LENGTH+1];
     WCHAR target[CRED_MAX_GENERIC_TARGET_NAME_LENGTH+1];
     WCHAR password[CREDUI_MAX_PASSWORD_LENGTH+1];
-    BOOL save;
+    BOOL save,egg;
 } ShareLogin;
 
 /* Keep the application-owned plaintext on dedicated pages. Exclude them
@@ -124,6 +124,7 @@ static DWORD share_get_login(ShareLogin *s, HWND owner, BOOL prompt, BOOL reject
     if(!rc && *s->expected && _wcsicmp(s->expected,s->user))rc=ERROR_INVALID_ACCOUNT_NAME;
     if(!rc){
         int choice=MessageBoxW(owner,
+            s->egg?L"Save this login in Egg Vault as Use Only after authentication?":
             L"Remember this share login in Windows Credential Manager after it succeeds?",
             s->root,MB_YESNO|MB_DEFBUTTON2|MB_ICONQUESTION);
         s->save=(choice==IDYES);

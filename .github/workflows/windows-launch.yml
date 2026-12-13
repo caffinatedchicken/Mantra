@@ -9,6 +9,7 @@ on:
       - 'releases/portable-version'
       - 'tools/ffmpeg-windows.sh'
       - 'tests/forge*'
+      - 'tests/egg_windows.py'
       - 'tests/chickenshield/**'
       - 'tools/package-windows.py'
       - 'tools/test-mix-window.ps1'
@@ -45,6 +46,7 @@ jobs:
           sudo apt-get update -qq
           sudo apt-get install -y --no-install-recommends gcc-mingw-w64-x86-64-posix
           (cd src/sharesmb && go test -mod=mod ./bound)
+          (cd src/sharesmb && go test -mod=mod -race ./egg)
           cc -std=c11 -O2 tests/equalizer.c -lm -o /tmp/mantra-eq && /tmp/mantra-eq
           sh build.sh
           sh tools/ffmpeg-windows.sh
@@ -89,6 +91,15 @@ jobs:
           if ($LASTEXITCODE) { throw 'Audio mode tests failed' }
           python tests/discovery_windows.py extracted/MANTRA.exe
           if ($LASTEXITCODE) { throw 'Discovery UI tests failed' }
+      - name: Validate Windows DPAPI, vault policies and session locking
+        shell: pwsh
+        run: |
+          go test -mod=mod -count=1 -bench BenchmarkArgon2id -benchtime=3x ./egg
+          if ($LASTEXITCODE) { throw 'Windows vault tests failed' }
+          Set-Location ../..
+          python tests/egg_windows.py extracted/MANTRA.exe
+          if ($LASTEXITCODE) { throw 'Packaged vault tests failed' }
+        working-directory: src/sharesmb
   web-policy:
     needs: compile
     runs-on: windows-latest

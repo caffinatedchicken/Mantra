@@ -5,9 +5,19 @@ When ListenBrainz rankings are unavailable, Mix Lab labels its fallback selectio
 
 ![MANTRA copper knot and record grooves](assets/mantra-logo.png)
 
-**Windows 11 x64 portable preview** · [Download MANTRA 0.51](https://github.com/caffinatedchicken/Mantra/releases/download/v0.51/MANTRA-0.51-Windows-x64.zip)
+**Windows 11 x64 portable preview** · [Download MANTRA 0.52](https://github.com/caffinatedchicken/Mantra/releases/download/v0.52/MANTRA-0.52-Windows-x64.zip)
 
 Under **Audio → Output mode**, choose **WASAPI Shared** to listen alongside other apps. Exclusive is the default. Changing modes stops playback and keeps your selected device. Shared uses the Windows mixer format shown in Signal Path. **Audio → Equalizer** provides ten bands, preamp, linked peak protection and named presets. Use A/B to hear the untreated signal, or double-click a slider to centre it. The response graph includes preamp gain. Imported Skin Forge colours and typography apply to the EQ without a skin format change.
+
+### Egg Vault
+
+Choose **Sources → Egg Vault → Create**. Enter a unique master password twice in MANTRA. Keep it safe. A forgotten password can make the data unrecoverable. Windows DPAPI protects the local file under your Windows account. The separate master password unlocks its AES-256-GCM contents. Egg Vault never saves the master password. On restart or Windows session lock you must unlock again. The lock timer counts from unlock or a timer change. Current streams may finish using an established connection. New authenticated connections, reconnects and new reads of managed secrets require an unlocked vault.
+
+Select a saved server, a MANTRA network share or the Last.fm discovery key. **Migrate** checks the account and destination, saves a Use Only copy and verifies the encrypted file. The original Windows Credential Manager entry remains for recovery. Retrying migration with the same secret is safe. Older MANTRA installations may still use the original. Remove an obsolete Windows copy only after checking the new login. New server connections are configured in Sources. A remembered share login is added after successful authentication. Last.fm use requires explicitly selecting the provider.
+
+**Use Only** limits the secret to service authentication. **Revealable** requires a new secret and master-password verification. Each Reveal or Copy action requires reauthentication. The clipboard can be read by other software. MANTRA attempts to clear its own copy after the chosen timeout. These policies reduce accidental disclosure. A compromised process or operating system may access secrets in use.
+
+**Backup** writes a portable authenticated .eggbak file protected by the master password at backup time. **Restore** needs that password, plus the current one when replacing an open vault. Unlock the existing vault or reset it first. Reset permanently deletes the local vault. Windows copies, older backups and server configuration are separate. A password change applies to the current file. Backups keep their original password and policies. Only one MANTRA instance can hold an unlocked vault per file.
 
 ### Intelligent Roulette
 

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.52 · Egg Vault
+
+Optional master-password protection for music credentials with Windows DPAPI, authenticated backups, per-account migration, session locking and timed reveal or copy. Last.fm API keys travel in HTTPS request bodies.
+
 ## 0.51 · Intelligent Roulette
 
 Ten discovery modes, local listening history, named profiles, metadata filters and the transport-button repaint correction.

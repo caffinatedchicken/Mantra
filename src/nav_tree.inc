@@ -79,7 +79,13 @@ extern "C" void nav_search(const wchar_t *text){
 static void mount(Source source){
     auto label=(source.catalog.ampache?L"Ampache · ":L"Navidrome · ")+wide(source.catalog.url)+L" · "+wide(source.catalog.user)+L" ("+std::to_wstring(source.catalog.albums.size())+L")";
     auto h=node(TVI_ROOT,label,!source.catalog.albums.empty());
-    if(h){sources.emplace(h,std::move(source));if(!filter_terms.empty())TreeView_Expand(library_tree,h,TVE_EXPAND);}
+    if(h){
+        auto key=source.file.stem().wstring();
+        if(nav_key(key)){
+            std::lock_guard<std::mutex> guard(vault_accounts_lock);
+            vault_accounts[key]=music_account(key,source.catalog.ampache,wide(source.catalog.user),wide(source.catalog.url));
+        }
+        sources.emplace(h,std::move(source));if(!filter_terms.empty())TreeView_Expand(library_tree,h,TVE_EXPAND);}
 }
 extern "C" void nav_load(HWND tree){
     library_tree=tree;std::error_code ec;LocalStorageAccess access;auto dir=catalog_dir();if(!access.allows(dir))return;
@@ -94,12 +100,13 @@ static void unmount(HTREEITEM h){
     for(auto it=leaves.begin();it!=leaves.end();)if(it->second.first==key)it=leaves.erase(it);else ++it;
     TreeView_DeleteItem(library_tree,h);
     sources.erase(h);
+    std::lock_guard<std::mutex> guard(vault_accounts_lock);vault_accounts.erase(key);
 }
 extern "C" bool nav_remove(HTREEITEM h){
     auto it=sources.find(h);if(it==sources.end())return false;
     LocalStorageAccess access;if(!access.allows(it->second.file))return false;
     std::error_code ec;fs::remove(it->second.file,ec);if(ec)return false;
-    CredDeleteW((L"MANTRA/Navidrome/"+it->second.file.stem().wstring()).c_str(),CRED_TYPE_GENERIC,0);
+    if(EggVault(EGG_STATE,nullptr)==EGG_NONE)CredDeleteW((L"MANTRA/Navidrome/"+it->second.file.stem().wstring()).c_str(),CRED_TYPE_GENERIC,0);
     unmount(h);return true;
 }
 static bool save_source(const Query &q){
@@ -114,10 +121,10 @@ static bool save_source(const Query &q){
     if(!access.allows(temp) || !access.allows(file))return false;
     std::ofstream f(temp,std::ios::binary);write_catalog(f,c);
     auto size=f.tellp();f.close();
-    if(!f || size>64*1024*1024 || !MoveFileExW(temp.c_str(),file.c_str(),MOVEFILE_REPLACE_EXISTING|MOVEFILE_WRITE_THROUGH)){
+    if(!f || size>64*1024*1024 || (!q.vaulted && !store_login(q,file.stem().wstring())) ||
+       !MoveFileExW(temp.c_str(),file.c_str(),MOVEFILE_REPLACE_EXISTING|MOVEFILE_WRITE_THROUGH)){
         DeleteFileW(temp.c_str());return false;
     }
-    if(!store_login(q,file.stem().wstring()))return false;
     auto key=file.stem().wstring();RegSetKeyValueW(HKEY_CURRENT_USER,L"Software\\MANTRA\\Phase1",q.ampache?L"LastAmpacheSource":L"LastNavSource",REG_SZ,key.c_str(),(DWORD)((key.size()+1)*sizeof(wchar_t)));
     if(old)unmount(old);mount({file,std::move(c)});return true;
 }
