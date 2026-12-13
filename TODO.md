@@ -90,3 +90,7 @@ Check 0.20 remote resolution labels with tagged and untagged files and check bla
 Verify scrolling and fast query edits in 0.21 with a large real server catalog, plus drag-to-queue from filtered results in the detached library.
 
 Verify 0.22 on Windows with a real Navidrome-only library: cover, play, queue, genre refresh. Check WebView2 startup, preset rotation, monitor/fullscreen controls and uninterrupted DragonFly playback.
+
+### Future concept · MANTRA Frequency Lab / Focus Layer
+
+Explore optional offline audio generators: brown, pink and white noise, custom sine tones, Solfeggio presets, binaural beats and isochronic tones. Support standalone playback or a quiet overlay on music, independent volume, gentle fades, presets and a timer. Investigate WASAPI Shared/Exclusive compatibility; use safe initial levels, avoid clipping, show active mixing in Signal Path and preserve the original playback path when disabled. No network or medical claims. Future idea only, outside Egg Vault 0.52.
