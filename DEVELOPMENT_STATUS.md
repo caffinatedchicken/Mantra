@@ -1,5 +1,3 @@
-# MANTRA 0.50
+# MANTRA 0.51
 
-The equalizer now uses the player skin, portable custom presets, measured factory preamp headroom and short crossfades during live edits. The transfer plot uses the active stream rate and the same biquads as playback. The plot describes the steady-state filter response before dynamic peak protection.
-
-The packaged Windows workflow validates the candidate before publishing the Windows x64 archive. See BUILD.md for the native DSP tests and the release workflow for Windows endpoint, package and ChickenShield coverage.
+Intelligent Roulette integrates with the existing catalogue scanner, Windows system SQLite and playback progress. History is optional and kept local. Windows package validation gates publication. Egg Vault development follows validated 0.51 publication.

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.51 · Intelligent Roulette
+
+Ten discovery modes, local listening history, named profiles, metadata filters and the transport-button repaint correction.
+
 ## 0.50 · Equalizer refinement
 
 Skin-aware frequency response display, 23 named factory curves, live A/B and portable custom presets.

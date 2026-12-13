@@ -15,6 +15,7 @@
 #include <stdlib.h>
 #include <wchar.h>
 #include "audio.h"
+#include "listening_api.h"
 #include "app_theme.h"
 #include <ntsecapi.h>
 #include "skin_palette.h"
@@ -23,7 +24,7 @@
 #include "play_order.h"
 #include "track_action.h"
 
-#define MANTRA_BUILD L"0.50"
+#define MANTRA_BUILD L"0.51"
 enum { ID_OPEN_FLAC=100, ALBUM_ADD, PLAY, PAUSE, STOP, DEVICE, ALBUMS, TRACKS, REFRESH, RETRY96, ALWAYS96, REMOVE_ROOT, PLAYLIST, CLEAR_LIST, PREVIOUS, NEXT, SHUFFLE, REPEAT, TUNING, ROULETTE, FLOAT_LIBRARY, FLOAT_QUEUE, SAVE_NAMED, ADD_NAMED, NAVIDROME, NAV_SEARCH, VISUALIZER, CACHE_SETTINGS, AMPACHE, ARRANGE_WINDOWS, TUNE440,TUNE432,SHOW_SIGNAL_PATH,PLAYER_MENU,ABOUT_MANTRA,LYRICS,RABBIT,EXPORT_PLAYLIST,MODE_EXCLUSIVE,MODE_SHARED,OPEN_EQ };
 extern void forge_playlist(HWND,int,const wchar_t* (*)(int));
 extern void forge_close(void);
@@ -108,6 +109,7 @@ static BOOL native_file_access(const wchar_t *path,HANDLE *lease){
 #include "front_plate.h"
 #include "transport_icons.h"
 static void stop_worker(void) {
+    listening_finish();
     if(thread){
         SetEvent(job.stop);WaitForSingleObject(thread,INFINITE);
         CloseHandle(thread);CloseHandle(job.stop);thread=NULL;
@@ -382,13 +384,14 @@ static void refresh_position(void) {
     lyrics_position(active?display_artist:L"",active?display_album:L"",active?display_title:L"",
                     active?(unsigned)(total/rate):0,active?(unsigned)(frame*1000/rate):0);
     if(!active)return;
+    listening_tick(playing_path,display_artist,job.generation,rate,frame,total,GetTickCount64());
     if(dragging)frame=total*(unsigned)SendMessageW(seek_bar,TBM_GETPOS,0,0)/10000;
     else SendMessageW(seek_bar,TBM_SETPOS,TRUE,(LPARAM)(frame*10000/total));
     show_time(frame,total,rate);
 }
 static void seek_current(unsigned fraction) {
     if(!thread || !IsWindowEnabled(seek_bar))return;
-    stop_worker();
+    listening_seek();stop_worker();
     wcscpy(job.file,playing_path);
     job.base_index=shown_track;
     job.seek_fraction=fraction;
@@ -775,6 +778,7 @@ static void init_ui(void){
     }
     TreeView_SelectItem(albums,TreeView_GetRoot(albums));load_tracks();choose_track();
     nav_load(albums);
+    listening_open();
     init_window_menu();list_devices();ShowWindow(signal,SW_HIDE);layout_panels();
 }
 /* Redraw the client strip after Windows commits the new position. Limit

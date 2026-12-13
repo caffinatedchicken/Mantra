@@ -121,3 +121,5 @@ Preview 0.16 adds remembered panel layouts, single-entry removal and local FLAC 
 0.22 ships the first Psychedelic Mode with four converted MilkDrop presets, and local plus Navidrome Album Roulette. Custom preset import, favorites and configurable 4K output remain planned.
 
 MANTRA-specific isolation of the embedded browser is deferred beyond 0.48. For this release the embedded web windows are unavailable when an adapter is selected.
+
+Intelligent Roulette supplies an optional local playback-history foundation. Listening Chronicle and EggyAI remain future work.

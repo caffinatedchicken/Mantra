@@ -5,9 +5,15 @@ When ListenBrainz rankings are unavailable, Mix Lab labels its fallback selectio
 
 ![MANTRA copper knot and record grooves](assets/mantra-logo.png)
 
-**Windows 11 x64 portable preview** · [Download MANTRA 0.50](https://github.com/caffinatedchicken/Mantra/releases/download/v0.50/MANTRA-0.50-Windows-x64.zip)
+**Windows 11 x64 portable preview** · [Download MANTRA 0.51](https://github.com/caffinatedchicken/Mantra/releases/download/v0.51/MANTRA-0.51-Windows-x64.zip)
 
 Under **Audio → Output mode**, choose **WASAPI Shared** to listen alongside other apps. Exclusive is the default. Changing modes stops playback and keeps your selected device. Shared uses the Windows mixer format shown in Signal Path. **Audio → Equalizer** provides ten bands, preamp, linked peak protection and named presets. Use A/B to hear the untreated signal, or double-click a slider to centre it. The response graph includes preamp gain. Imported Skin Forge colours and typography apply to the EQ without a skin format change.
+
+### Intelligent Roulette
+
+Open Album Roulette for a random preview, a reroll, immediate playback or queuing. Discovery opens modes, combinable filters and named local profiles. The filter count and selected mode appear below the result. Unavailable metadata excludes an album whenever a filter needs it. Older remote catalogues gain artist and year metadata after the next user-requested refresh.
+
+Listening history is off by default. Enable it under Discovery to use play-count filters, favourites and recent-selection exclusions. Inspect, disable or clear it in the same window. History stays in the Windows user's local MANTRA folder. Counts represent qualifying track plays within each edition. Rarely Played means at most two plays. Forgotten Favourites uses a 90-day cutoff. High Resolution requires more than 16 bits and more than 48 kHz on the sampled FLAC. Complete Albums verifies track numbers against the tagged total for a single-disc local edition.
 
 ### ChickenShield
 

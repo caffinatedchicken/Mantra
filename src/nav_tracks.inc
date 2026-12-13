@@ -124,8 +124,10 @@ extern "C" void nav_close(void *p){delete (Stream*)p;buffered=-1;
 extern "C" int nav_roulette_catalog(Roulette *r){
     for(auto &[h,s]:sources){
         auto key=s.file.stem().wstring(),label=(s.catalog.ampache?L"Ampache · ":L"Navidrome · ")+wide(s.catalog.url);
-        for(auto &a:s.catalog.albums)
+        for(auto &a:s.catalog.albums){
             if(!roulette_remote(r,key.c_str(),a.id.c_str(),a.title.c_str(),label.c_str(),a.genre.c_str()))return 0;
+            roulette_remote_details(r,s.catalog.ampache?D_AMPACHE:D_NAVIDROME,a.artist.c_str(),a.year);
+        }
     }
     return 1;
 }
@@ -135,4 +137,12 @@ extern "C" int nav_roulette_songs(const wchar_t *key,const char *id,int (*append
     if(!q->ok || q->songs.empty())return -1;
     for(auto &s:q->songs)if(!append(s.c_str()))return -1;
     return 1;
+}
+
+extern "C" unsigned nav_history_album_size(const wchar_t *track){
+    NavRef ref;if(!nav_ref(track,ref))return 0;
+    std::lock_guard<std::mutex> guard(quality_lock);
+    auto album=track_albums.find({ref.key,ref.id});if(album==track_albums.end())return 0;
+    auto q=lookups.find({ref.key,album->second});
+    return q!=lookups.end() && q->second->done && q->second->ok?(unsigned)q->second->songs.size():0;
 }

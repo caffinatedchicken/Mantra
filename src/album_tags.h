@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 #include "../third_party/dr_flac.h"
 #include <string.h>
-typedef struct { char artist[512], album[512], genre[512], medium[512],title[512],track_artist[512]; int album_artist; } AlbumTags;
+typedef struct { char artist[512], album[512], genre[512], medium[512],title[512],track_artist[512]; char date[512],subgenre[512],track_total[512],track_number[512],disc_total[512]; int album_artist; } AlbumTags;
 static void album_tags(void *context,drflac_metadata *m) {
     if(m->type!=DRFLAC_METADATA_BLOCK_TYPE_VORBIS_COMMENT)return;
     AlbumTags *tags=(AlbumTags*)context;
@@ -14,8 +14,8 @@ static void album_tags(void *context,drflac_metadata *m) {
         if(!eq)continue;
         size_t key=eq-comment, value=len-key-1;
         if(!value || value>=512)continue;
-        const char *keys[]={"ALBUM","ARTIST","ALBUMARTIST","GENRE","MEDIA","MEDIATYPE","SOURCEMEDIA","SOURCE","TITLE"};
-        char *fields[]={tags->album,tags->artist,tags->artist,tags->genre,tags->medium,tags->medium,tags->medium,tags->medium,tags->title};
+        const char *keys[]={"ALBUM","ARTIST","ALBUMARTIST","GENRE","MEDIA","MEDIATYPE","SOURCEMEDIA","SOURCE","TITLE","DATE","SUBGENRE","TRACKTOTAL","TOTALTRACKS","TRACKNUMBER","DISCTOTAL","TOTALDISCS"};
+        char *fields[]={tags->album,tags->artist,tags->artist,tags->genre,tags->medium,tags->medium,tags->medium,tags->medium,tags->title,tags->date,tags->subgenre,tags->track_total,tags->track_total,tags->track_number,tags->disc_total,tags->disc_total};
         for(unsigned i=0;i<sizeof(keys)/sizeof(keys[0]);i++){
             if(strlen(keys[i])!=key)continue;
             size_t j=0;

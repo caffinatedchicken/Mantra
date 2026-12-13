@@ -1,0 +1,21 @@
+#!/bin/sh
+set -eu
+cd "$(dirname "$0")/.."
+out=$(mktemp -d)
+trap 'rm -rf "$out"' EXIT
+printf '#define DR_FLAC_IMPLEMENTATION\n#include "third_party/dr_flac.h"\n' | cc -O2 -I. -x c -c - -o "$out/flac.o"
+for test in discovery roulette_close roulette roulette_remote; do
+    c++ -std=c++17 -O2 -pthread "tests/$test.cpp" src/roulette.cpp "$out/flac.o" -o "$out/$test"
+done
+for folder in Vinyl CD Other; do
+    mkdir -p "$out/music/$folder"
+    genre=Metal
+    if [ "$folder" = Other ]; then genre=Jazz; fi
+    ffmpeg -loglevel error -f lavfi -i anullsrc -t 0.1 -metadata album="Same Album" -metadata artist="Test Artist" -metadata genre="$genre" -metadata media="$folder" -metadata tracknumber=1 -metadata tracktotal=1 "$out/music/$folder/01.flac"
+done
+"$out/discovery"
+"$out/roulette_close"
+"$out/roulette" "$out/music"
+"$out/roulette_remote" "$out/music"
+c++ -std=c++17 tests/listening.cpp -ldl -o "$out/listening"
+"$out/listening" "$out/history.db"
