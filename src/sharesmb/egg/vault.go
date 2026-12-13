@@ -73,9 +73,35 @@ type record struct {
 	Secret  []byte
 	Deleted bool
 }
+
+const legacyLockMinutes = 10
+
 type contents struct {
 	Minutes, HideSeconds int
+	AutoLock             *bool `json:",omitempty"`
 	Entries              []record
+}
+
+// Keep Minutes valid for older v1 readers. Before 0.55 the default
+// and a manually entered ten minutes were indistinguishable.
+func (c *contents) lockMinutes() int {
+	if c.AutoLock == nil {
+		if c.Minutes == legacyLockMinutes {
+			return 0
+		}
+	} else if !*c.AutoLock {
+		return 0
+	}
+	return c.Minutes
+}
+
+func (c *contents) setTimers(minutes, seconds int) {
+	enabled := minutes != 0
+	if !enabled {
+		minutes = legacyLockMinutes
+	}
+	c.AutoLock = &enabled
+	c.Minutes, c.HideSeconds = minutes, seconds
 }
 
 func (c *contents) wipe() {
@@ -182,6 +208,7 @@ func (v *Vault) lock() {
 	clear(v.key)
 	v.key = nil
 	v.data = nil
+	v.deadline = time.Time{}
 	if v.lease != nil {
 		v.lease.Close()
 		v.lease = nil
@@ -190,7 +217,7 @@ func (v *Vault) lock() {
 func (v *Vault) Lock() { v.mu.Lock(); defer v.mu.Unlock(); v.lock() }
 func (v *Vault) status() int {
 	if len(v.key) > 0 {
-		if v.now().Before(v.deadline) {
+		if v.deadline.IsZero() || v.now().Before(v.deadline) {
 			return 2
 		}
 		v.lock()
@@ -305,7 +332,9 @@ func (v *Vault) Open(pass []byte, create bool) error {
 		if v.status() != 0 {
 			return Denied
 		}
-		if err := v.createKey(&contents{Minutes: 10, HideSeconds: 15}, pass); err != nil {
+		var c contents
+		c.setTimers(0, 15)
+		if err := v.createKey(&c, pass); err != nil {
 			return err
 		}
 	} else {
@@ -329,7 +358,10 @@ func (v *Vault) touch() error {
 		return err
 	}
 	defer c.wipe()
-	v.deadline = v.now().Add(time.Duration(c.Minutes) * time.Minute)
+	v.deadline = time.Time{}
+	if minutes := c.lockMinutes(); minutes > 0 {
+		v.deadline = v.now().Add(time.Duration(minutes) * time.Minute)
+	}
 	return nil
 }
 func (v *Vault) verify(pass []byte) bool {
@@ -375,12 +407,15 @@ func (v *Vault) Summary() ([]Metadata, int, int, error) {
 			out = append(out, r.Metadata)
 		}
 	}
-	return out, c.Minutes, c.HideSeconds, nil
+	return out, c.lockMinutes(), c.HideSeconds, nil
 }
 func (v *Vault) Settings(minutes, seconds int) error {
 	v.mu.Lock()
 	defer v.mu.Unlock()
-	err := v.update(func(c *contents) error { c.Minutes = minutes; c.HideSeconds = seconds; return nil })
+	err := v.update(func(c *contents) error {
+		c.setTimers(minutes, seconds)
+		return nil
+	})
 	if err == nil {
 		return v.touch()
 	}

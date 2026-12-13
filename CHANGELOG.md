@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.55 · Egg Vault Session Fix
+
+Unlock once for playback and navigation. The optional fixed timeout defaults to off, including for the old 10-minute default. Other saved intervals remain active. Reveal and Copy still require the master password every time.
+
 ## 0.54 · Now Playing Quick Actions
 
 Skin-aware title, artist and album menus with metadata copy, track favourites, library navigation and local Explorer actions.
