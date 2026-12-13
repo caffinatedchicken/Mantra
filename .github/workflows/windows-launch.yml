@@ -87,6 +87,8 @@ jobs:
           python -m pip install imageio-ffmpeg==0.6.0
           python tests/audio_modes.py extracted/MANTRA.exe
           if ($LASTEXITCODE) { throw 'Audio mode tests failed' }
+          python tests/discovery_windows.py extracted/MANTRA.exe
+          if ($LASTEXITCODE) { throw 'Discovery UI tests failed' }
   web-policy:
     needs: compile
     runs-on: windows-latest
