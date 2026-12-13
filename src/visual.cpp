@@ -14,6 +14,7 @@ static HMODULE loader;
 static ICoreWebView2Controller *controller;
 static ICoreWebView2 *browser;
 static std::atomic<bool> listening{false};
+static std::atomic<bool> ambient_listening{false};
 static SRWLOCK lock=SRWLOCK_INIT;
 static VisualFeed feed;
 static unsigned serial,last;
@@ -21,15 +22,35 @@ static unsigned generation;
 static RECT previous;
 static bool full;
 extern "C" void visual_pcm(const BYTE *data,unsigned frames,unsigned channels,unsigned bytes,unsigned rate){
-    if(!listening.load(std::memory_order_relaxed) || !TryAcquireSRWLockExclusive(&lock))return;
+    if((!listening.load(std::memory_order_relaxed) && !ambient_listening.load(std::memory_order_relaxed)) || !TryAcquireSRWLockExclusive(&lock))return;
     feed_pcm(&feed,data,frames,channels,bytes,rate);++serial;
     ReleaseSRWLockExclusive(&lock);
+}
+static void copy_feed(BYTE *out){
+    unsigned at=feed.head*2;
+    memcpy(out,feed.stereo+at,2048-at);
+    memcpy(out+2048-at,feed.stereo,at);
+}
+extern "C" void ambient_capture(BOOL enable){
+    if(enable && !listening.load()){
+        AcquireSRWLockExclusive(&lock);
+        memset(feed.stereo,128,sizeof(feed.stereo));
+        ReleaseSRWLockExclusive(&lock);
+    }
+    ambient_listening.store(enable!=FALSE);
+}
+extern "C" BOOL ambient_snapshot(BYTE *out,unsigned *seen){
+    if(!TryAcquireSRWLockShared(&lock))return FALSE;
+    bool changed=*seen!=serial;
+    if(changed){copy_feed(out);*seen=serial;}
+    ReleaseSRWLockShared(&lock);
+    return changed;
 }
 static void resize(){if(controller && window){RECT r;GetClientRect(window,&r);controller->put_Bounds(r);}}
 static void send_frame(){
     if(!browser || IsIconic(window) || !TryAcquireSRWLockShared(&lock))return;
-    BYTE data[2048];unsigned at=feed.head*2;bool changed=last!=serial;
-    if(changed){last=serial;memcpy(data,feed.stereo+at,2048-at);memcpy(data+2048-at,feed.stereo,at);}
+    BYTE data[2048];bool changed=last!=serial;
+    if(changed){last=serial;copy_feed(data);}
     ReleaseSRWLockShared(&lock);if(!changed)return;
     wchar_t encoded[2800];DWORD len=2800;
     if(CryptBinaryToStringW(data,sizeof(data),CRYPT_STRING_BASE64|CRYPT_STRING_NOCRLF,encoded,&len))browser->PostWebMessageAsString(encoded);
@@ -48,7 +69,9 @@ static void on_message(const wchar_t *s){
     if(!wcscmp(s,L"fullscreen") || (full && !wcscmp(s,L"exit-fullscreen")))fullscreen();
 }
 static void on_ready(){
-    AcquireSRWLockExclusive(&lock);memset(feed.stereo,128,2048);ReleaseSRWLockExclusive(&lock);
+    if(!ambient_listening.load()){
+        AcquireSRWLockExclusive(&lock);memset(feed.stereo,128,2048);ReleaseSRWLockExclusive(&lock);
+    }
     listening=true;SetTimer(window,1,33,nullptr);
 }
 #include "web_panel.h"

@@ -1,4 +1,4 @@
-MANTRA · Windows x64 · 0.52
+MANTRA · Windows x64 · 0.53
 
 Egg Vault ligger under Sources. Opret en hovedadgangskode lokalt. Brug Migrate for hver gemt konto. Gem koden sikkert. Uden den kan data gå tabt.
 

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.53 · Ambient Spectrum
+
+Skin-aware frequency bars behind now-playing text, with four remembered intensity settings and a smooth pause and stop fade.
+
 ## 0.52 · Egg Vault
 
 Optional master-password protection for music credentials with Windows DPAPI, authenticated backups, per-account migration, session locking and timed reveal or copy. Last.fm API keys travel in HTTPS request bodies.

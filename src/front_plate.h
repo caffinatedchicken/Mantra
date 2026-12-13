@@ -20,6 +20,7 @@ static HFONT brand_font,lcd_font;
 static void face_rect(HDC dc,RECT r,COLORREF color){
     SetDCBrushColor(dc,color);FillRect(dc,&r,(HBRUSH)GetStockObject(DC_BRUSH));
 }
+#include "ambient_display.h"
 static void face_ring(HDC dc,int x,int y,int radius,COLORREF fill,COLORREF edge){
     SelectObject(dc,GetStockObject(DC_BRUSH));SelectObject(dc,GetStockObject(DC_PEN));
     SetDCBrushColor(dc,fill);SetDCPenColor(dc,edge);Ellipse(dc,x-radius,y-radius,x+radius+1,y+radius+1);
@@ -42,11 +43,14 @@ static void paint_face(HDC dc,RECT r){
     face_ring(dc,31,h/2,7,f->edge,f->edge);
     face_ring(dc,31+(int)(5*cos(record_angle)),h/2+(int)(5*sin(record_angle)),1,RGB(29,26,24),RGB(29,26,24));
     BOOL compact=h<70;
+    COLORREF accent=skin_color(skin.display,85,188,f->edge);
     if(compact){
+        paint_ambient(dc,r,f->metal,accent);
         face_text(dc,(RECT){118,0,w-118,h},brand_font,face_id==3?RGB(25,31,35):RGB(241,226,201),*display_title?display_title:f->name);
     }else{
         face_text(dc,(RECT){58,0,w-58,26},brand_font,face_id==3?RGB(25,31,35):RGB(241,226,201),L"M A N T R A");
         RECT lcd={62,27,w-15,h-5};face_rect(dc,lcd,f->lcd);
+        paint_ambient(dc,r,f->lcd,accent);
         face_text(dc,(RECT){65,29,w-65,52},font,f->ink,display_artist);
         face_text(dc,(RECT){65,53,w-65,75},lcd_font,f->ink,display_album);
         face_text(dc,(RECT){65,76,w-65,103},brand_font,f->ink,*display_title?display_title:f->name);
