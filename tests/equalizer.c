@@ -1,7 +1,9 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 #include <assert.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include "../src/equalizer.h"
+#include "../src/eq_presets.h"
 int main(void){
     EqStage stage;EqSettings s={0};
     for(unsigned width=2;width<=4;width++){
@@ -30,5 +32,25 @@ int main(void){
         eq_process(&stage,(uint8_t*)pcm,1,2,4,32);
         assert(pcm[0]>=INT32_MAX-1 && pcm[1]<=-1073741822);
     }
+    for(unsigned p=0;p<sizeof(factory_eq)/sizeof(*factory_eq);p++){
+        s=factory_eq[p].curve;
+        assert(eq_valid(&s));
+        for(unsigned rate=24000;rate<=192000;rate*=2){
+            eq_configure(&stage,&s,rate);
+            for(double hz=20;hz<rate*0.5;hz*=1.025)
+                assert(eq_response_db(&stage,hz,rate)<0.001);
+        }
+    }
+    EqStage dry={0};
+    s=(EqSettings){.enabled=1,.preamp=-12};
+    eq_configure(&stage,&s,48000);
+    unsigned remaining=480;
+    int last=10000;
+    for(int i=0;i<480;i++){
+        int16_t pcm=10000;
+        eq_render(&stage,&dry,&remaining,480,(uint8_t*)&pcm,1,1,2,16);
+        assert(pcm<=last && last-pcm<=17);last=pcm;
+    }
+    assert(!remaining && abs(last-2512)<=1);
     puts("PASS bypass, ten band responses, stereo independence and linked headroom");
 }

@@ -294,7 +294,9 @@ DWORD WINAPI play_audio(void *argument) {
     int last_volume=-1,last_eq=-1;
     unsigned offset=0;
     BOOL refill=FALSE;
-    EqStage eq={0};
+    EqStage eq={0},previous_eq={0};
+    unsigned fade_frames=rate/100,fade_left=0;
+    InterlockedExchange(&p->eq_rate,rate);
     for (;;) {
         if (WaitForSingleObject(p->stop,0)==WAIT_OBJECT_0) goto done;
         if (running && !refill) {
@@ -343,8 +345,13 @@ DWORD WINAPI play_audio(void *argument) {
         memcpy(dst,samples,(size_t)submit*w.Format.nBlockAlign);
         EqSettings settings;
         AcquireSRWLockShared(&p->eq_lock);settings=p->eq;ReleaseSRWLockShared(&p->eq_lock);
-        if(memcmp(&settings,&eq.settings,sizeof(settings)))eq_configure(&eq,&settings,rate);
-        eq_process(&eq,dst,count,f->channels,queue.width,w.Samples.wValidBitsPerSample);
+        if(!fade_left && memcmp(&settings,&eq.settings,sizeof(settings))){
+            previous_eq=eq;
+            eq_configure(&eq,&settings,rate);
+            fade_left=fade_frames;
+        }
+        int processing=eq_processing(&eq) || (fade_left && eq_processing(&previous_eq));
+        eq_render(&eq,&previous_eq,&fade_left,fade_frames,dst,count,f->channels,queue.width,w.Samples.wValidBitsPerSample);
         int volume=InterlockedCompareExchange(&p->volume,0,0);
         attenuate_pcm(dst,(size_t)count*f->channels,queue.width,w.Samples.wValidBitsPerSample,volume);
         CHECK(IAudioRenderClient_ReleaseBuffer(render,submit,0));
@@ -364,8 +371,8 @@ DWORD WINAPI play_audio(void *argument) {
         if (!running) {
             CHECK(IAudioClient_Start(client));running=1;
         }
-        if(active_hz!=last_hz || volume!=last_volume || settings.enabled!=last_eq){
-            last_eq=settings.enabled;
+        if(active_hz!=last_hz || volume!=last_volume || processing!=last_eq){
+            last_eq=processing;
             last_volume=volume;
             last_hz=active_hz;
             wchar_t dsp[190];
@@ -376,13 +383,13 @@ DWORD WINAPI play_audio(void *argument) {
                 size_t prefix=wcslen(dsp);
                 swprintf(dsp+prefix,190-prefix,L"%lsDSP: volume %d%%",prefix?L" | ":L"",volume);
             }
-            if(settings.enabled){
+            if(processing){
                 if(!convert && active_hz==440 && volume==100)dsp[0]=0;
                 wcscat(dsp,*dsp?L" | EQ on":L"DSP: EQ on");
             }
-            if(settings.enabled || active_hz!=440 || volume<100 || convert)wcscat(dsp,L" | Bit-perfect: no");
+            if(processing || active_hz!=440 || volume<100 || convert)wcscat(dsp,L" | Bit-perfect: no");
             if(p->shared){
-                if(!settings.enabled && active_hz==440 && volume==100)wcscpy(dsp,L"Player DSP: off");
+                if(!processing && active_hz==440 && volume==100)wcscpy(dsp,L"Player DSP: off");
                 swprintf(message,1400,L"Signal Path · %ls\r\n%ls | WASAPI Shared\r\nStream: %u Hz | Windows mixer: %u-bit / %u Hz / %u ch\r\n%ls | Bit-perfect output unverified",source,dsp,rate,mix_bits,mix_rate,mix_channels,p->label);
             }else
             swprintf(message,1400,L"Signal Path · %ls\r\nDecoder: integer PCM | %ls\r\nDriver accepted: %u valid bits in %u-bit PCM / %u Hz / WASAPI Exclusive\r\n%ls | DAC internals: unverified",source,dsp,w.Samples.wValidBitsPerSample,w.Format.wBitsPerSample,rate,p->label);

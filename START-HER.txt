@@ -1,4 +1,4 @@
-MANTRA · Windows x64 · 0.49
+MANTRA · Windows x64 · 0.50
 
 Vælg Audio → Output mode → WASAPI Shared for at dele din DAC med andre programmer. Tryk Play efter et skift. Audio → Equalizer åbner de ti bånd. Skriv et navn og vælg Save preset for at gemme din kurve.
 

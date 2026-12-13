@@ -34,34 +34,72 @@ static void eq_configure(EqStage *eq,const EqSettings *s,unsigned rate){
         b->b2=(1-alpha*a)*norm;b->a2=(1-alpha/a)*norm;
     }
 }
-/* Process only the valid PCM bits. Link peak attenuation across channels to
-   preserve the stereo image and release it smoothly after an overload. */
-static void eq_process(EqStage *eq,uint8_t *pcm,unsigned frames,unsigned channels,unsigned width,unsigned bits){
-    if(!eq->settings.enabled || (!eq->count && !eq->settings.preamp))return;
+/* Small-signal transfer magnitude of the configured cascade, before limiting. */
+static double eq_response_db(const EqStage *stage,double frequency,unsigned rate){
+    double w=6.283185307179586*frequency/rate;
+    double c=cos(w),s=sin(w),cc=cos(2*w),ss=sin(2*w);
+    double db=stage->settings.preamp;
+    for(unsigned i=0;i<stage->count;i++){
+        const EqBand *b=&stage->active[i];
+        double nr=b->b0+b->b1*c+b->b2*cc, ni=b->b1*s+b->b2*ss;
+        double dr=1+b->a1*c+b->a2*cc, di=b->a1*s+b->a2*ss;
+        db+=10*log10((nr*nr+ni*ni)/(dr*dr+di*di));
+    }
+    return db;
+}
+
+static int eq_processing(const EqStage *eq){
+    return eq->settings.enabled && (eq->settings.preamp || eq->count);
+}
+static void eq_frame(EqStage *eq,const double input[2],double out[2],unsigned channels,double ceiling){
+    double peak=0;
+    for(unsigned c=0;c<channels;c++){
+        double x=input[c]*eq->gain;
+        for(unsigned i=0;i<eq->count;i++){
+            EqBand *b=&eq->active[i];
+            double y=b->b0*x+b->z1[c];
+            b->z1[c]=b->b1*x-b->a1*y+b->z2[c];
+            b->z2[c]=b->b2*x-b->a2*y;
+            x=y;
+        }
+        out[c]=x;peak=fmax(peak,fabs(x));
+    }
+    eq->limiter+=eq->recovery*(1-eq->limiter);
+    if(peak*eq->limiter>ceiling)eq->limiter=ceiling/peak;
+    for(unsigned c=0;c<channels;c++)out[c]*=eq->limiter;
+}
+
+/* Blend two independently running filter histories during live edits. */
+static void eq_render(EqStage *eq,EqStage *previous,unsigned *remaining,unsigned length,
+                      uint8_t *pcm,unsigned frames,unsigned channels,unsigned width,unsigned bits){
     unsigned pad=8*width-bits;
     double scale=ldexp(1.0,bits-1),ceiling=1-1/scale;
+    int wet=eq_processing(eq),was_wet=previous && eq_processing(previous);
     for(unsigned frame=0;frame<frames;frame++,pcm+=channels*width){
-        double y[2],peak=0;
+        if(!wet && !*remaining)return;
+        double input[2]={0},out[2],old[2];
         for(unsigned c=0;c<channels;c++){
             uint32_t raw=0;
             for(unsigned k=0;k<width;k++)raw|=(uint32_t)pcm[c*width+k]<<(8*k);
             int64_t sample=raw>>pad;
             if(sample>=(int64_t)scale)sample-=2*(int64_t)scale;
-            double x=sample/scale*eq->gain;
-            for(unsigned i=0;i<eq->count;i++){
-                EqBand *b=&eq->active[i];
-                double out=b->b0*x+b->z1[c];
-                b->z1[c]=b->b1*x-b->a1*out+b->z2[c];
-                b->z2[c]=b->b2*x-b->a2*out;
-                x=out;
-            }
-            y[c]=x;peak=fmax(peak,fabs(x));
+            input[c]=sample/scale;
         }
-        eq->limiter+=eq->recovery*(1-eq->limiter);
-        if(peak*eq->limiter>ceiling)eq->limiter=ceiling/peak;
+        if(wet)eq_frame(eq,input,out,channels,ceiling);
+        else memcpy(out,input,sizeof(out));
+        if(*remaining){
+            if(was_wet)eq_frame(previous,input,old,channels,ceiling);
+            else memcpy(old,input,sizeof(old));
+            double mix=(double)(--*remaining)/length;
+            for(unsigned c=0;c<channels;c++)out[c]+=(old[c]-out[c])*mix;
+        }
         for(unsigned c=0;c<channels;c++){
-            uint32_t raw=(uint32_t)llround(y[c]*eq->limiter*scale)<<pad;
+            uint32_t raw=(uint32_t)llround(out[c]*scale)<<pad;
             for(unsigned k=0;k<width;k++)pcm[c*width+k]=(uint8_t)(raw>>(8*k));
         }
     }
+}
+static void eq_process(EqStage *eq,uint8_t *pcm,unsigned frames,unsigned channels,unsigned width,unsigned bits){
+    unsigned remaining=0;
+    eq_render(eq,NULL,&remaining,0,pcm,frames,channels,width,bits);
 }

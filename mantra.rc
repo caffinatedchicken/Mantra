@@ -169,48 +169,54 @@ BEGIN
     PUSHBUTTON "Cancel", 2, 244, 51, 56, 16
 END
 
-4900 DIALOGEX 0, 0, 252, 245
-STYLE 0x80ca00c0
+4900 DIALOGEX 0, 0, 394, 251
+STYLE 0x80ce00c0
 CAPTION "MANTRA Equalizer"
 FONT 9, "Segoe UI"
 BEGIN
-    CONTROL "Enable equalizer", 4901, "Button", 0x50010003, 8, 6, 90, 14
-    LTEXT "Stereo peak protection", -1, 140, 8, 105, 12
-    COMBOBOX 4902, 8, 27, 119, 90, 0x50210042
-    PUSHBUTTON "Save preset", 4903, 133, 26, 56, 16
-    PUSHBUTTON "Reset to flat", 4904, 192, 26, 54, 16
-    LTEXT "Preamp", -1, 9, 53, 42, 12
-    CONTROL "", 4910, "msctls_trackbar32", 0x50010010, 52, 52, 148, 14
-    LTEXT "", 4930, 207, 53, 38, 12
-    LTEXT "31 Hz", -1, 9, 68, 42, 12
-    CONTROL "", 4911, "msctls_trackbar32", 0x50010010, 52, 67, 148, 14
-    LTEXT "", 4931, 207, 68, 38, 12
-    LTEXT "63 Hz", -1, 9, 83, 42, 12
-    CONTROL "", 4912, "msctls_trackbar32", 0x50010010, 52, 82, 148, 14
-    LTEXT "", 4932, 207, 83, 38, 12
-    LTEXT "125 Hz", -1, 9, 98, 42, 12
-    CONTROL "", 4913, "msctls_trackbar32", 0x50010010, 52, 97, 148, 14
-    LTEXT "", 4933, 207, 98, 38, 12
-    LTEXT "250 Hz", -1, 9, 113, 42, 12
-    CONTROL "", 4914, "msctls_trackbar32", 0x50010010, 52, 112, 148, 14
-    LTEXT "", 4934, 207, 113, 38, 12
-    LTEXT "500 Hz", -1, 9, 128, 42, 12
-    CONTROL "", 4915, "msctls_trackbar32", 0x50010010, 52, 127, 148, 14
-    LTEXT "", 4935, 207, 128, 38, 12
-    LTEXT "1 kHz", -1, 9, 143, 42, 12
-    CONTROL "", 4916, "msctls_trackbar32", 0x50010010, 52, 142, 148, 14
-    LTEXT "", 4936, 207, 143, 38, 12
-    LTEXT "2 kHz", -1, 9, 158, 42, 12
-    CONTROL "", 4917, "msctls_trackbar32", 0x50010010, 52, 157, 148, 14
-    LTEXT "", 4937, 207, 158, 38, 12
-    LTEXT "4 kHz", -1, 9, 173, 42, 12
-    CONTROL "", 4918, "msctls_trackbar32", 0x50010010, 52, 172, 148, 14
-    LTEXT "", 4938, 207, 173, 38, 12
-    LTEXT "8 kHz", -1, 9, 188, 42, 12
-    CONTROL "", 4919, "msctls_trackbar32", 0x50010010, 52, 187, 148, 14
-    LTEXT "", 4939, 207, 188, 38, 12
-    LTEXT "16 kHz", -1, 9, 203, 42, 12
-    CONTROL "", 4920, "msctls_trackbar32", 0x50010010, 52, 202, 148, 14
-    LTEXT "", 4940, 207, 203, 38, 12
-    DEFPUSHBUTTON "Close", 1, 190, 224, 56, 16
+    CONTROL "Enable equalizer", 4901, "Button", 0x50010003, 8, 7, 90, 15
+    PUSHBUTTON "A/B", 4950, 102, 7, 90, 15
+    RTEXT "", 4951, 197, 8, 188, 12
+    CONTROL "", 4960, "Static", 0x5000000D, 8, 25, 378, 62
+    COMBOBOX 4902, 8, 91, 117, 146, 0x50210042
+    PUSHBUTTON "Save", 4903, 129, 91, 38, 16
+    PUSHBUTTON "Rename", 4952, 170, 91, 40, 16
+    PUSHBUTTON "Delete", 4953, 213, 91, 40, 16
+    PUSHBUTTON "Import", 4954, 256, 91, 40, 16
+    PUSHBUTTON "Export", 4955, 299, 91, 40, 16
+    PUSHBUTTON "Flat", 4904, 342, 91, 44, 16
+    LTEXT "Preamp", 4970, 8, 226, 40, 14
+    CONTROL "", 4910, "msctls_trackbar32", 0x50010010, 52, 224, 182, 17
+    LTEXT "", 4930, 240, 226, 50, 14
+    CTEXT "31 Hz", 4971, 7, 113, 37, 12
+    CONTROL "", 4911, "msctls_trackbar32", 0x50010012, 14, 127, 23, 71
+    CTEXT "", 4931, 7, 200, 37, 12
+    CTEXT "63 Hz", 4972, 45, 113, 37, 12
+    CONTROL "", 4912, "msctls_trackbar32", 0x50010012, 52, 127, 23, 71
+    CTEXT "", 4932, 45, 200, 37, 12
+    CTEXT "125 Hz", 4973, 83, 113, 37, 12
+    CONTROL "", 4913, "msctls_trackbar32", 0x50010012, 90, 127, 23, 71
+    CTEXT "", 4933, 83, 200, 37, 12
+    CTEXT "250 Hz", 4974, 121, 113, 37, 12
+    CONTROL "", 4914, "msctls_trackbar32", 0x50010012, 128, 127, 23, 71
+    CTEXT "", 4934, 121, 200, 37, 12
+    CTEXT "500 Hz", 4975, 159, 113, 37, 12
+    CONTROL "", 4915, "msctls_trackbar32", 0x50010012, 166, 127, 23, 71
+    CTEXT "", 4935, 159, 200, 37, 12
+    CTEXT "1 kHz", 4976, 197, 113, 37, 12
+    CONTROL "", 4916, "msctls_trackbar32", 0x50010012, 204, 127, 23, 71
+    CTEXT "", 4936, 197, 200, 37, 12
+    CTEXT "2 kHz", 4977, 235, 113, 37, 12
+    CONTROL "", 4917, "msctls_trackbar32", 0x50010012, 242, 127, 23, 71
+    CTEXT "", 4937, 235, 200, 37, 12
+    CTEXT "4 kHz", 4978, 273, 113, 37, 12
+    CONTROL "", 4918, "msctls_trackbar32", 0x50010012, 280, 127, 23, 71
+    CTEXT "", 4938, 273, 200, 37, 12
+    CTEXT "8 kHz", 4979, 311, 113, 37, 12
+    CONTROL "", 4919, "msctls_trackbar32", 0x50010012, 318, 127, 23, 71
+    CTEXT "", 4939, 311, 200, 37, 12
+    CTEXT "16 kHz", 4980, 349, 113, 37, 12
+    CONTROL "", 4920, "msctls_trackbar32", 0x50010012, 356, 127, 23, 71
+    CTEXT "", 4940, 349, 200, 37, 12
+    DEFPUSHBUTTON "Close", 1, 332, 223, 54, 18
 END
