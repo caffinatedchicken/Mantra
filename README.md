@@ -5,9 +5,9 @@ When ListenBrainz rankings are unavailable, Mix Lab labels its fallback selectio
 
 ![MANTRA copper knot and record grooves](assets/mantra-logo.png)
 
-**Windows 11 x64 portable preview** · [Download MANTRA 0.49](https://github.com/caffinatedchicken/Mantra/releases/download/v0.49/MANTRA-0.49-Windows-x64.zip)
+**Windows 11 x64 portable preview** · [Download MANTRA 0.50](https://github.com/caffinatedchicken/Mantra/releases/download/v0.50/MANTRA-0.50-Windows-x64.zip)
 
-Under **Audio → Output mode**, choose **WASAPI Shared** to listen alongside other apps. Exclusive is the default. Changing modes stops playback and keeps your selected device. Shared uses the Windows mixer format shown in Signal Path. **Audio → Equalizer** provides ten bands, preamp, linked peak protection and named presets. Turn it off for byte-exact EQ bypass.
+Under **Audio → Output mode**, choose **WASAPI Shared** to listen alongside other apps. Exclusive is the default. Changing modes stops playback and keeps your selected device. Shared uses the Windows mixer format shown in Signal Path. **Audio → Equalizer** provides ten bands, preamp, linked peak protection and named presets. Use A/B to hear the untreated signal, or double-click a slider to centre it. The response graph includes preamp gain. Imported Skin Forge colours and typography apply to the EQ without a skin format change.
 
 ### ChickenShield
 

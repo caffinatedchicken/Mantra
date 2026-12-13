@@ -16,6 +16,7 @@ typedef struct {
     unsigned progress_track, progress_rate;
     ULONGLONG progress_frame, progress_total;
     SRWLOCK eq_lock;
+    LONG eq_rate;
     EqSettings eq;
     int shared, convert, always96, repeat_one;
     wchar_t **following;

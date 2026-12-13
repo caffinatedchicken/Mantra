@@ -76,6 +76,15 @@ def change_eq(window, save=False):
     send(dlg,273,4902|(1<<16),combo)
     send(get_item(dlg,4901),0xf5,0,0)
     if save:
+        assert send(combo,0x146,0,0) >= 26
+        for _ in range(2):
+            send(dlg,273,4950,0)
+        slider = get_item(dlg,4911)
+        send(slider,0x203,0,0)  # double-click the 31 Hz control
+        assert send(slider,0x400,0,0) == 0
+        marker = c.create_unicode_buffer(80)
+        send(get_item(dlg,4951),13,len(marker),c.addressof(marker))
+        assert "Modified" in marker.value
         preset = c.create_unicode_buffer("Evening")
         send(combo,12,0,c.addressof(preset))
         send(dlg,273,4903,0)
@@ -84,7 +93,7 @@ def change_eq(window, save=False):
         assert row >= 4
         send(combo,0x14e,row,0)
         send(dlg,273,4902|(1<<16),combo)
-        assert c.c_int(send(get_item(dlg,4910),0x400,0,0)).value == -3
+        assert c.c_int(send(get_item(dlg,4910),0x400,0,0)).value == -5
     send(dlg,273,1,0)
 
 with winreg.CreateKey(winreg.HKEY_CURRENT_USER,r"Software\MANTRA\Phase1") as key:

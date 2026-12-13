@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.50 · Equalizer refinement
+
+Skin-aware frequency response display, 23 named factory curves, live A/B and portable custom presets.
+
 ## 0.49 · Shared output and equalizer
 
 Selectable WASAPI Shared and Exclusive playback, saved endpoint and mode, and a live ten-band equalizer with preamp, presets and stereo peak protection.
