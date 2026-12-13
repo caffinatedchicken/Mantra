@@ -133,6 +133,37 @@ func TestLifecycle(t *testing.T) {
 	reject(t, err)
 	check(t, v.Reset())
 }
+func TestServiceBoundaries(t *testing.T) {
+	v := New(filepath.Join(t.TempDir(), "vault"))
+	defer v.Lock()
+	pass := bytes.Repeat([]byte{86, 0}, 18)
+	check(t, v.Open(pass, true))
+	secret := bytes.Repeat([]byte{87, 0}, 32)
+	for _, id := range []Identity{
+		{Last, "last.fm", "Discovery", "https://ws.audioscrobbler.com/2.0/"},
+		{Amp, "server/{00000000-0000-0000-0000-000000000001}", "fixture", "https://ampache.invalid/music"},
+		{Share, "smb/\\\\fixture\\music", "fixture", "\\\\fixture\\Music"},
+	} {
+		check(t, v.Put(id, secret, 0, nil, true))
+		check(t, v.Check(id))
+		mismatch := id
+		mismatch.Account = "different"
+		reject(t, v.Check(mismatch))
+		mismatch = id
+		mismatch.Destination += "2"
+		reject(t, v.Check(mismatch))
+		reject(t, v.Put(mismatch, secret, 0, nil, true))
+		_, err := v.Reveal(id, pass)
+		reject(t, err)
+		check(t, v.Delete(id))
+		reject(t, v.Check(id))
+		reject(t, v.Put(id, secret, 0, nil, true))
+	}
+	for _, dest := range []string{"http://test.invalid", "https://user@test.invalid", "https://test.invalid/#fragment", "https://test.invalid/?q=1"} {
+		reject(t, v.Put(Identity{Nav, "server/{00000000-0000-0000-0000-000000000002}", "fixture", dest}, secret, 0, nil, true))
+	}
+}
+
 func TestAuthentication(t *testing.T) {
 	key := bytes.Repeat([]byte{91}, 32)
 	salt := bytes.Repeat([]byte{47}, 16)
