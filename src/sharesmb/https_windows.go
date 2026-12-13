@@ -78,7 +78,11 @@ func ShieldHTTPRequest(guid *C.GUID,hostPtr,pathPtr *C.WCHAR,port C.ushort,bodyP
     defer func(){if !transferred{cancel()}}()
     method:="GET"
     var payload io.Reader
-    if bodyPtr!=nil{method="POST";payload=bytes.NewReader(C.GoBytes(bodyPtr,C.int(bodySize)))}
+    if bodyPtr!=nil{
+        data:=C.GoBytes(bodyPtr,C.int(bodySize))
+        defer clear(data)
+        method="POST";payload=bytes.NewReader(data)
+    }
     req,err:=http.NewRequestWithContext(ctx,method,u.String(),payload);if err!=nil{return 0}
     req.Header.Set("User-Agent","MANTRA (https://github.com/caffinatedchicken/Mantra)")
     if method=="POST"{req.Header.Set("Content-Type","application/x-www-form-urlencoded")}

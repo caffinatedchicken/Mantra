@@ -24,6 +24,7 @@ import (
     "golang.org/x/sys/windows"
     "github.com/hirochachacha/go-smb2"
     "mantra/sharesmb/bound"
+    "mantra/sharesmb/egg"
 )
 
 type access struct{
@@ -51,6 +52,28 @@ func rejected(err error)bool{
     var status *smb2.ResponseError
     return errors.As(err,&status) && uint32(status.Code)==0xc000006d
 }
+// Use only the resolved share root, never the caller's filename or a drive alias.
+func shareVaultLogin(v *egg.Vault,login *C.ShareLogin,root string)(egg.Identity,bool,error){
+    var id egg.Identity
+    if v==nil{return id,false,egg.Denied}
+    if v.Status()==0{return id,false,nil}
+    rows,_,_,err:=v.Summary();if err!=nil{return id,false,err}
+    id=egg.Identity{Service:egg.Share,ID:"smb/"+strings.ToLower(root),Destination:root,Account:wide(&login.expected[0])}
+    for _,row:=range rows{
+        if row.ID!=id.ID{continue}
+        if id.Account!="" && !strings.EqualFold(id.Account,row.Account){return id,false,egg.Denied}
+        id.Account=row.Account
+        if !strings.EqualFold(root,row.Destination){return id,false,egg.Denied}
+        id.Destination=row.Destination
+        break
+    }
+    if id.Account==""{id.Account="unassigned"}
+    secret,err:=v.Use(id);defer clear(secret)
+    if err==egg.Missing{return id,false,nil}
+    if err!=nil || !copyLabel(&login.user[0],len(login.user),id.Account) || !copySecret(&login.password[0],len(login.password),secret){return id,false,egg.Denied}
+    return id,true,nil
+}
+
 //export ShieldOpen
 func ShieldOpen(path *C.WCHAR,guid *C.GUID,owner C.HWND,dir C.int,prompt C.int,handle *C.uintptr_t) C.ulong {
     if path==nil || guid==nil || handle==nil{return 87}
@@ -68,7 +91,15 @@ func ShieldOpen(path *C.WCHAR,guid *C.GUID,owner C.HWND,dir C.int,prompt C.int,h
         index:=int(C.selected_share_index(guid));if index==0{return 1231}
         var retry C.BOOL
         if attempt>0{retry=1}
-        if rc:=C.share_get_login(login,owner,C.BOOL(prompt),retry);rc!=0{return C.ulong(rc)}
+        v:=vault.Load()
+        identity,managed,loginErr:=shareVaultLogin(v,login,root)
+        if loginErr!=nil{return 1312}
+        if !managed{
+            if v.Status()==2{login.egg=1}
+            if rc:=C.share_get_login(login,owner,C.BOOL(prompt),retry);rc!=0{return C.ulong(rc)}
+        }
+        saveToVault:=login.egg!=0 && login.save!=0
+        if saveToVault && v.Status()!=2{return 1312}
         ctx,cancel:=context.WithTimeout(context.Background(),10*time.Second)
         conn,err:=bound.DialHost(ctx,index,func()bool{return currentAdapter(guid,index)},parts[0],"445")
         if err!=nil{cancel();return 1231}
@@ -89,11 +120,18 @@ func ShieldOpen(path *C.WCHAR,guid *C.GUID,owner C.HWND,dir C.int,prompt C.int,h
         clear(hash);init.Hash=nil
         if err!=nil{
             cancel();a.close();C.share_finish_login(login,0)
-            if attempt==0 && prompt!=0 && rejected(err){continue}
+            if !managed && attempt==0 && prompt!=0 && rejected(err){continue}
             return 1326
         }
         a.share,err=a.session.WithContext(ctx).Mount(root)
         if err!=nil{cancel();a.close();return 5}
+        if saveToVault{
+            login.save=0
+            identity.Account=wide(&login.user[0])
+            secret:=utf16bytes(&login.password[0],len(login.password))
+            if v.Put(identity,secret,0,nil,false)!=nil{cancel();a.close();return 5}
+        }
+        if managed || saveToVault{v.Success(identity)}
         if rc:=C.share_finish_login(login,1);rc!=0{cancel();a.close();return C.ulong(rc)}
         a.share=a.share.WithContext(context.Background())
         relative:=strings.TrimPrefix(unc[len(root):],"\\")

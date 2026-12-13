@@ -33,7 +33,9 @@ using std::string;
 static std::mutex quality_lock;
 static std::map<std::pair<wstring,string>,NavQuality> hints,probed;
 static std::map<std::pair<wstring,string>,string> track_albums;
+#include "vault_accounts.h"
 struct Query{
+    bool vaulted=false;
     wstring url,user,password,status,key;
     string album_id,song_id,cover_id;
     bool mix_metadata=false;
@@ -60,16 +62,34 @@ static string utf8(const wstring &w){
 }
 static string hex(const BYTE*,size_t);
 static bool store_login(const Query &q,const wstring &key){
+    if(EggVault(EGG_STATE,nullptr)!=EGG_NONE)
+        return vault_store(music_account(key,q.ampache,q.user,q.url),q.password);
     wstring target=L"MANTRA/Navidrome/"+key;
     CREDENTIALW c{};c.Type=CRED_TYPE_GENERIC;c.TargetName=target.data();c.UserName=(LPWSTR)q.user.c_str();
     c.Comment=(LPWSTR)q.url.c_str();c.CredentialBlob=(BYTE*)q.password.data();c.CredentialBlobSize=q.password.size()*sizeof(wchar_t);
     c.Persist=CRED_PERSIST_LOCAL_MACHINE;return CredWriteW(&c,0);
 }
 static bool load_login(Query &q){
+    if(!nav_key(q.key))return false;
+    MusicAccount account;
+    bool mounted=service_account(q.key,account);
+    if(EggVault(EGG_STATE,nullptr)!=EGG_NONE){
+        if(!mounted)return false;
+        int result=vault_login(account,q.password);
+        if(result<0){q.status=L"Unlock Egg Vault under Sources to use this account.";return false;}
+        if(result==1){
+            q.url=account.url;q.user=account.user;q.ampache=account.service==EGG_AMP;q.vaulted=true;
+            return true;
+        }
+    }
     PCREDENTIALW c=nullptr;
-    if(!nav_key(q.key) || !CredReadW((L"MANTRA/Navidrome/"+q.key).c_str(),CRED_TYPE_GENERIC,0,&c))return false;
+    if(!CredReadW((L"MANTRA/Navidrome/"+q.key).c_str(),CRED_TYPE_GENERIC,0,&c))return false;
     q.url=c->Comment?c->Comment:L"";q.user=c->UserName?c->UserName:L"";
-    q.password.assign((wchar_t*)c->CredentialBlob,c->CredentialBlobSize/sizeof(wchar_t));CredFree(c);return true;
+    bool ok=c->CredentialBlob && c->CredentialBlobSize && c->CredentialBlobSize%sizeof(wchar_t)==0 &&
+        (!mounted || same_login(q.url,q.user,account.url,account.user));
+    if(ok)q.password.assign((wchar_t*)c->CredentialBlob,c->CredentialBlobSize/sizeof(wchar_t));
+    if(c->CredentialBlob)SecureZeroMemory(c->CredentialBlob,c->CredentialBlobSize);
+    CredFree(c);return ok;
 }
 #include "nav_tree.inc"
 static string hex(const BYTE *p,size_t n){
@@ -176,14 +196,25 @@ static bool open_request(Query &q,Request &r){
     while(!path.empty() && path.back()==L'/')path.pop_back();
     path+=q.describe?L"/rest/getSong.view":!q.cover_id.empty()?L"/rest/getCoverArt.view":q.song_id.empty()?(q.album_id.empty()?L"/rest/getAlbumList2.view":L"/rest/getAlbum.view"):L"/rest/stream.view";
     string body;q.status=L"Could not prepare the secure request.";
-    if(!auth(q,body))return false;
+    MusicAccount binding;
+    if(q.vaulted){
+        if(!service_account(q.key,binding) || binding.url!=q.url || binding.user!=q.user ||
+           binding.service!=(q.ampache?EGG_AMP:EGG_NAV))return false;
+        SecureZeroMemory(q.password.data(),q.password.size()*sizeof(wchar_t));q.password.clear();
+        if(vault_login(binding,q.password)!=1){q.status=L"Unlock Egg Vault to reconnect.";return false;}
+    }
+    bool ready=auth(q,body);
+    if(q.vaulted){SecureZeroMemory(q.password.data(),q.password.size()*sizeof(wchar_t));q.password.clear();}
+    if(!ready)return false;
     if(q.describe)body+="&id="+encoded(q.song_id);
     else if(!q.cover_id.empty())body+="&size=256&id="+encoded(q.cover_id);
     else if(!q.song_id.empty())body+="&format=raw&id="+encoded(q.song_id);
     else if(!q.album_id.empty())body+="&id="+encoded(q.album_id);
     else body+="&type="+string(q.sync?"alphabeticalByName&size=200":"newest&size=50")+"&offset="+std::to_string(q.offset);
     q.status=L"Connection failed. Check the HTTPS address, certificate and selected adapter.";
-    if(!r.open(host.c_str(),u.nPort,path.c_str(),&body))return false;
+    bool opened=r.open(host.c_str(),u.nPort,path.c_str(),&body);
+    SecureZeroMemory(body.data(),body.size());
+    if(!opened)return false;
     auto code=r.status;
     if(code!=200){
         q.status=L"Server returned HTTP "+std::to_wstring(code)+L". Check the server base URL.";return false;
@@ -197,6 +228,7 @@ static void fetch(Query &q){
     do{if(!r.read(chunk,sizeof(chunk),&n) || bytes.size()+n>1024*1024)return;
        bytes.insert(bytes.end(),chunk,chunk+n);}while(n);
     q.ok=parse(q,bytes);
+    if(q.ok && q.vaulted)vault_used(music_account(q.key,q.ampache,q.user,q.url));
 }
 HBITMAP cover_bytes(const BYTE*,unsigned);
 extern "C" HBITMAP nav_cover(const wchar_t *key,const char *id){
@@ -285,10 +317,17 @@ static INT_PTR CALLBACK dialog(HWND h,UINT m,WPARAM w,LPARAM parameter){
     if(m==WM_DESTROY){KillTimer(h,1);if(state && *state)(*state)->cancelled=true;delete state;return TRUE;}
     if(m==WM_COMMAND && (LOWORD(w)==2104 || LOWORD(w)==2107) && state && !*state){
         auto q=std::make_shared<Query>();q->ampache=GetPropW(h,L"MantraAmpache")!=nullptr;q->sync=LOWORD(w)==2107;q->url=input(h,2101);q->user=input(h,2102);q->password=input(h,2103);
+        SetDlgItemTextW(h,2103,L"");
+        if(q->sync && EggVault(EGG_STATE,nullptr)==EGG_LOCKED){
+            SetDlgItemTextW(h,2105,L"Unlock Egg Vault under Sources before saving.");return TRUE;
+        }
         if(q->password.empty())for(auto &[handle,source]:sources){
             if(source.catalog.ampache!=q->ampache || !same_login(q->url,q->user,wide(source.catalog.url),wide(source.catalog.user)))continue;
             Query saved;saved.key=source.file.stem().wstring();
-            if(load_login(saved) && same_login(q->url,q->user,saved.url,saved.user))q->password.swap(saved.password);
+            if(load_login(saved) && same_login(q->url,q->user,saved.url,saved.user)){
+                q->password.swap(saved.password);q->vaulted=saved.vaulted;
+                if(q->vaulted){q->key=saved.key;q->url=saved.url;}
+            }
             break;
         }
         if(q->user.empty() || q->password.empty()){SetDlgItemTextW(h,2105,q->ampache?L"Enter your Ampache username and API key or Subsonic password.":L"Enter your username and password.");return TRUE;}
@@ -351,3 +390,5 @@ extern "C" void forge_playlist(HWND owner,int count,const wchar_t* (*path)(int))
 }
 extern "C" int forge_key(MSG *msg){auto h=rabbit::mix_export::window;return h && IsDialogMessageW(h,msg);}
 extern "C" void forge_close(){if(auto h=rabbit::mix_export::window)DestroyWindow(h);}
+
+#include "vault_ui.inc"

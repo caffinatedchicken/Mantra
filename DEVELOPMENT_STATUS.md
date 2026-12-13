@@ -1,3 +1,7 @@
-# MANTRA 0.51
+# MANTRA 0.52
 
-Intelligent Roulette integrates with the existing catalogue scanner, Windows system SQLite and playback progress. History is optional and kept local. Windows package validation gates publication. Egg Vault development follows validated 0.51 publication.
+0.51 was published from 7e0563394efa408e00bb2e69156cefd157b00c36. The downloadable Windows ZIP, included source and release notes were verified.
+
+0.52 integrates Egg Vault into the Sources menu, the protected SMB client, Navidrome, Ampache and the opt-in Last.fm provider. Format v1 uses Argon2id (64 MiB, three passes, four lanes), AES-256-GCM with authenticated version and salt, and current-user Windows DPAPI for the local envelope. Local writes use flushed temporary files, replacement and read-back verification. A separate encrypted backup supports recovery. Each service requires a matching account and destination.
+
+Run Go tests in src/sharesmb with go test -mod=mod ./egg. CI additionally runs Windows DPAPI and packaged native-dialog tests with synthetic credentials. Verify the release job before relying on the download link. Live personal accounts, physical hardware and desktop clipboard managers require separate user testing.

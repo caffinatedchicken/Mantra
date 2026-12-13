@@ -17,6 +17,11 @@
 #include "audio.h"
 #include "listening_api.h"
 #include "app_theme.h"
+#include <wtsapi32.h>
+extern void egg_init(void);
+extern void egg_panel(HWND);
+extern void egg_tick(BOOL);
+extern void egg_registered(BOOL);
 #include <ntsecapi.h>
 #include "skin_palette.h"
 #include "mp3_path.h"
@@ -24,8 +29,8 @@
 #include "play_order.h"
 #include "track_action.h"
 
-#define MANTRA_BUILD L"0.51"
-enum { ID_OPEN_FLAC=100, ALBUM_ADD, PLAY, PAUSE, STOP, DEVICE, ALBUMS, TRACKS, REFRESH, RETRY96, ALWAYS96, REMOVE_ROOT, PLAYLIST, CLEAR_LIST, PREVIOUS, NEXT, SHUFFLE, REPEAT, TUNING, ROULETTE, FLOAT_LIBRARY, FLOAT_QUEUE, SAVE_NAMED, ADD_NAMED, NAVIDROME, NAV_SEARCH, VISUALIZER, CACHE_SETTINGS, AMPACHE, ARRANGE_WINDOWS, TUNE440,TUNE432,SHOW_SIGNAL_PATH,PLAYER_MENU,ABOUT_MANTRA,LYRICS,RABBIT,EXPORT_PLAYLIST,MODE_EXCLUSIVE,MODE_SHARED,OPEN_EQ };
+#define MANTRA_BUILD L"0.52"
+enum { ID_OPEN_FLAC=100, ALBUM_ADD, PLAY, PAUSE, STOP, DEVICE, ALBUMS, TRACKS, REFRESH, RETRY96, ALWAYS96, REMOVE_ROOT, PLAYLIST, CLEAR_LIST, PREVIOUS, NEXT, SHUFFLE, REPEAT, TUNING, ROULETTE, FLOAT_LIBRARY, FLOAT_QUEUE, SAVE_NAMED, ADD_NAMED, NAVIDROME, NAV_SEARCH, VISUALIZER, CACHE_SETTINGS, AMPACHE, ARRANGE_WINDOWS, TUNE440,TUNE432,SHOW_SIGNAL_PATH,PLAYER_MENU,ABOUT_MANTRA,LYRICS,RABBIT,EXPORT_PLAYLIST,MODE_EXCLUSIVE,MODE_SHARED,OPEN_EQ,EGG_MENU };
 extern void forge_playlist(HWND,int,const wchar_t* (*)(int));
 extern void forge_close(void);
 extern int forge_key(MSG*);
@@ -835,12 +840,16 @@ static LRESULT CALLBACK wnd(HWND h,UINT msg,WPARAM wp,LPARAM lp){
     case WM_CAPTURECHANGED:album_drag=FALSE;split_drag=0;break;
     case WM_CANCELMODE:if(GetCapture()==win)ReleaseCapture();break;
     case WM_APP+27:skin_cover_done((unsigned)wp,(int)lp);return 0;
-    case WM_CREATE:win=h;init_ui();EnumChildWindows(win,theme_child,0);return 0;
+    case WM_CREATE:win=h;egg_registered(WTSRegisterSessionNotification(h,NOTIFY_FOR_THIS_SESSION));init_ui();EnumChildWindows(win,theme_child,0);return 0;
     case WM_CTLCOLOREDIT:case WM_CTLCOLORSTATIC:case WM_CTLCOLORLISTBOX:{
         HDC dc=(HDC)wp;BOOL box=msg==WM_CTLCOLOREDIT || msg==WM_CTLCOLORLISTBOX || (HWND)lp==signal;
         SetTextColor(dc,SKIN_INK);SetBkColor(dc,box?SKIN_PANEL:SKIN_BG);return (LRESULT)(box?panel:dark);}
     case WM_ERASEBKGND:{RECT r;GetClientRect(h,&r);FillRect((HDC)wp,&r,dark);return 1;}
+    case WM_WTSSESSION_CHANGE:
+        if(wp==WTS_SESSION_LOCK || wp==WTS_CONSOLE_DISCONNECT || wp==WTS_REMOTE_DISCONNECT)egg_tick(TRUE);
+        return 0;
     case WM_TIMER:{
+        egg_tick(FALSE);
         if(web_shutdown_deadline){
             if(wp==4 && (!local_web_tickets || GetTickCount64()>=web_shutdown_deadline)){
                 KillTimer(h,4);DestroyWindow(h);
@@ -992,6 +1001,7 @@ static LRESULT CALLBACK wnd(HWND h,UINT msg,WPARAM wp,LPARAM lp){
         case ALBUM_ADD:add_album();break;
         case EXPORT_PLAYLIST:forge_playlist(h,(int)SendMessageW(playlist,LB_GETCOUNT,0,0),queue_path);break;
         case SAVE_NAMED:case ADD_NAMED:named_playlist(LOWORD(wp)==SAVE_NAMED);break;
+        case EGG_MENU:egg_panel(h);return 0;
         case NAVIDROME:case AMPACHE:server_dialog(win,LOWORD(wp)==AMPACHE);break;
         case NAV_SEARCH:if(HIWORD(wp)==EN_CHANGE)SetTimer(win,3,200,NULL);break;
         case ALWAYS96:{
@@ -1077,11 +1087,12 @@ static LRESULT CALLBACK wnd(HWND h,UINT msg,WPARAM wp,LPARAM lp){
         }else DestroyWindow(h);
         return 0;
     }
-    case WM_DESTROY:forge_close();if(player_menu){DestroyMenu(player_menu);player_menu=NULL;}free_status_center();if(roulette_window)DestroyWindow(roulette_window);halt();free_playlist();PostQuitMessage(0);return 0;
+    case WM_DESTROY:egg_tick(TRUE);WTSUnRegisterSessionNotification(h);forge_close();if(player_menu){DestroyMenu(player_menu);player_menu=NULL;}free_status_center();if(roulette_window)DestroyWindow(roulette_window);halt();free_playlist();PostQuitMessage(0);return 0;
     }
     return DefWindowProcW(h,msg,wp,lp);
 }
 int WINAPI wWinMain(HINSTANCE instance,HINSTANCE previous,LPWSTR cmd,int show){
+    egg_init();
     if(!wcsncmp(cmd,L"--verify-https ",15)){
         extern int verify_tunnel_https(const wchar_t *);
         int argc=0,result=64;

@@ -123,3 +123,5 @@ Preview 0.16 adds remembered panel layouts, single-entry removal and local FLAC 
 MANTRA-specific isolation of the embedded browser is deferred beyond 0.48. For this release the embedded web windows are unavailable when an adapter is selected.
 
 Intelligent Roulette supplies an optional local playback-history foundation. Listening Chronicle and EggyAI remain future work.
+
+Egg Vault v1 is scoped to MANTRA music services. Future adapters need an explicit service identity, purpose and destination binding before accessing credentials.

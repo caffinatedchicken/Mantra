@@ -1,4 +1,6 @@
-MANTRA · Windows x64 · 0.51
+MANTRA · Windows x64 · 0.52
+
+Egg Vault ligger under Sources. Opret en hovedadgangskode lokalt. Brug Migrate for hver gemt konto. Gem koden sikkert. Uden den kan data gå tabt.
 
 Vælg Audio → Output mode → WASAPI Shared for at dele din DAC med andre programmer. Tryk Play efter et skift. Audio → Equalizer åbner de ti bånd. Skriv et navn og vælg Save preset for at gemme din kurve.
 

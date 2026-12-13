@@ -1,0 +1,155 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+package egg
+
+import (
+	"bytes"
+	"encoding/base64"
+	"os"
+	"path/filepath"
+	"testing"
+	"time"
+)
+
+func check(t *testing.T, err error) {
+	t.Helper()
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+func reject(t *testing.T, err error) {
+	t.Helper()
+	if err == nil {
+		t.Fatal("unexpected success")
+	}
+}
+func TestLifecycle(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "vault")
+	backup := filepath.Join(dir, "test.eggbak")
+	pass := bytes.Repeat([]byte{77, 0}, 20)
+	wrong := bytes.Repeat([]byte{76, 0}, 20)
+	id := Identity{Nav, "server/{00000000-0000-0000-0000-000000000000}", "fixture", "https://fixture.invalid/music"}
+	secret := bytes.Repeat([]byte{88, 0}, 32)
+	v := New(path)
+	defer v.Lock()
+	now := time.Unix(1780000000, 0)
+	v.now = func() time.Time { return now }
+	check(t, v.Open(pass, true))
+	second := New(path)
+	reject(t, second.Open(pass, false))
+	reject(t, second.Reset())
+	check(t, v.Put(id, secret, 0, nil, true))
+	check(t, v.Put(id, secret, 0, nil, true))
+	reject(t, v.Put(id, pass, 0, nil, true))
+	r, err := v.Use(id)
+	check(t, err)
+	if !bytes.Equal(r, secret) {
+		t.Fatal("migration mismatch")
+	}
+	clear(r)
+	_, err = v.Reveal(id, pass)
+	reject(t, err)
+	reject(t, v.Put(id, secret, 1, pass, false))
+	for _, other := range []Identity{{Amp, id.ID, id.Account, id.Destination}, {Nav, id.ID, "other", id.Destination}, {Nav, id.ID, id.Account, "https://other.invalid"}, {Nav, id.ID, id.Account, "https://fixture.invalid/other"}} {
+		_, err = v.Use(other)
+		reject(t, err)
+	}
+	check(t, v.Success(id))
+	rows, _, _, err := v.Summary()
+	check(t, err)
+	if len(rows) != 1 || rows[0].LastSuccess != now.Unix() {
+		t.Fatal("usage")
+	}
+	check(t, v.Settings(1, 5))
+	now = now.Add(time.Minute)
+	_, err = v.Use(id)
+	reject(t, err)
+	reject(t, v.Open(wrong, false))
+	check(t, v.Open(pass, false))
+	other := Identity{Last, "last.fm", "Discovery", "https://ws.audioscrobbler.com/2.0/"}
+	check(t, v.Put(other, secret, 1, pass, false))
+	_, err = v.Reveal(other, wrong)
+	reject(t, err)
+	out, err := v.Reveal(other, pass)
+	check(t, err)
+	if !bytes.Equal(out, secret) {
+		t.Fatal("reveal")
+	}
+	clear(out)
+	check(t, v.Backup(backup, pass))
+	for _, file := range []string{backup, path} {
+		b, err := os.ReadFile(file)
+		check(t, err)
+		for _, needle := range [][]byte{secret, pass, []byte(id.Account), []byte(base64.StdEncoding.EncodeToString(secret))} {
+			if bytes.Contains(b, needle) {
+				t.Fatal("plaintext leaked")
+			}
+		}
+	}
+	reject(t, v.Change(wrong, pass))
+	check(t, v.Change(pass, wrong))
+	v.Lock()
+	reject(t, v.Open(pass, false))
+	check(t, v.Open(wrong, false))
+	reject(t, v.Restore(backup, wrong, wrong))
+	check(t, v.Restore(backup, wrong, pass))
+	_, err = v.Reveal(id, pass)
+	reject(t, err)
+	check(t, v.Delete(other))
+	_, err = v.Use(other)
+	if err != Denied {
+		t.Fatal("deleted credential fallback")
+	}
+	v.Lock()
+	_, err = v.Use(id)
+	reject(t, err)
+	check(t, v.Reset())
+	if v.Status() != 0 {
+		t.Fatal("reset")
+	}
+	check(t, v.Restore(backup, nil, pass))
+	_, err = v.Reveal(id, pass)
+	reject(t, err)
+	check(t, v.Reset())
+}
+func TestAuthentication(t *testing.T) {
+	key := bytes.Repeat([]byte{91}, 32)
+	salt := bytes.Repeat([]byte{47}, 16)
+	c := contents{Minutes: 1, HideSeconds: 10}
+	seen := map[string]bool{}
+	for i := 0; i < 1000; i++ {
+		blob, e := encrypt(&c, key, salt)
+		check(t, e)
+		nonce := string(blob[header : header+12])
+		if seen[nonce] {
+			t.Fatal("reused nonce")
+		}
+		seen[nonce] = true
+		for _, j := range []int{0, header - 1, header, header + 13, len(blob) - 1} {
+			blob[j] ^= 1
+			_, err := decrypt(blob, key)
+			reject(t, err)
+			blob[j] ^= 1
+		}
+		_, e = decrypt(blob[:len(blob)-1], key)
+		reject(t, e)
+	}
+}
+func TestInterruptedCommit(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "egg")
+	check(t, atomicWrite(path, []byte("previous"), replace))
+	reject(t, atomicWrite(path, []byte("next"), func(string, string) error { return Denied }))
+	b, e := os.ReadFile(path)
+	check(t, e)
+	files, e := os.ReadDir(dir)
+	check(t, e)
+	if string(b) != "previous" || len(files) != 1 {
+		t.Fatal("interrupted write")
+	}
+}
+func BenchmarkArgon2id(b *testing.B) {
+	for i := 0; i < b.N; i++ {
+		clear(derive(make([]byte, 32), make([]byte, 16)))
+	}
+}
