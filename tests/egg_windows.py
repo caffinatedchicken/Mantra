@@ -78,8 +78,12 @@ def check_playback():
     until(lambda:send(get_item(panel,5206),0x18b,0,0)==2) # LB_GETCOUNT
     post(panel,16,0,0)
     until(lambda:not is_window(panel))
-    queue=get_item(main,commands()["PLAYLIST"])
-    assert send(queue,0x18b,0,0)==3
+    # The default listening layout detaches the playlist into its own host.
+    host=find("MantraPanel","MANTRA · Playlist") or main
+    queue=get_item(host,commands()["PLAYLIST"])
+    assert queue, "Playlist control missing"
+    count=send(queue,0x18b,0,0)
+    assert count==3, ("Unexpected playlist size",count)
     post(main,273,commands()["PLAYLIST"] | (2<<16),0)
     for index in (1,2):
         until(lambda:send(queue,0x188,0,0)==index) # LB_GETCURSEL after automatic advance

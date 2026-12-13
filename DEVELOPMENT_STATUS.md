@@ -6,6 +6,8 @@ The Go tests advance a simulated clock across playback, source changes, reconnec
 
 # MANTRA 0.54
 
+Published from edb99a9345ce1dd51eee6c8b3d36725f2175734e after all mandatory checks passed. The [release notes and Windows x64 ZIP](https://github.com/caffinatedchicken/Mantra/releases/tag/v0.54) are public.
+
 Now-playing actions share the text painting rectangles and snapshot metadata before opening a native popup. Explorer checks the local path again when invoked.
 
 # MANTRA 0.53
