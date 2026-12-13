@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.54 · Now Playing Quick Actions
+
+Skin-aware title, artist and album menus with metadata copy, track favourites, library navigation and local Explorer actions.
+
 ## 0.53 · Ambient Spectrum
 
 Skin-aware frequency bars behind now-playing text, with four remembered intensity settings and a smooth pause and stop fade.

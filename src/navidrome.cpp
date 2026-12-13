@@ -131,6 +131,11 @@ static bool parse(Query &q,const std::vector<BYTE> &bytes){
             if(!name)continue;
             if(!wcscmp(name,L"subsonic-response"))root=attribute(r,L"status")==L"ok";
             else if(root && q.describe && !wcscmp(name,L"song") && utf8(attribute(r,L"id"))==q.song_id){
+                auto album=attribute(r,L"albumId");
+                if(!album.empty()){
+                    std::lock_guard<std::mutex> guard(quality_lock);
+                    track_albums[{q.key,q.song_id}]=utf8(album);
+                }
                 list=true;q.artist_name=attribute(r,L"artist");q.album_name=attribute(r,L"album");q.song_name=attribute(r,L"title");
                 q.song_seconds=wcstoul(attribute(r,L"duration").c_str(),nullptr,10);q.song_bytes=wcstoull(attribute(r,L"size").c_str(),nullptr,10);
             }
@@ -359,6 +364,23 @@ extern "C" int nav_skin_album(const wchar_t *track,wchar_t *out,size_t capacity)
     wcscpy(out,key.c_str());return 1;
 }
 
+extern "C" bool now_remote_album(const wchar_t *track,bool reveal){
+    NavRef ref;if(!nav_ref(track,ref))return false;
+    string id;
+    {
+        std::lock_guard<std::mutex> guard(quality_lock);
+        auto it=track_albums.find({ref.key,ref.id});
+        if(it==track_albums.end())return false;
+        id=it->second;
+    }
+    for(const auto &[root,source]:sources){
+        if(source.file.stem().wstring()!=ref.key)continue;
+        for(const auto &album:source.catalog.albums)if(album.id==id){
+            return !reveal || rabbit_reveal_remote(ref.key.c_str(),id.c_str());
+        }
+    }
+    return false;
+}
 extern "C" HBITMAP nav_track_cover(const wchar_t *track){
     NavRef ref;if(!nav_ref(track,ref))return nullptr;
     string album;
