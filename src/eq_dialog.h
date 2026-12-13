@@ -82,6 +82,7 @@ static INT_PTR CALLBACK eq_dialog(HWND h,UINT msg,WPARAM wp,LPARAM lp){
         if(rate!=eq_graph_rate){eq_graph_rate=rate;InvalidateRect(GetDlgItem(h,4960),NULL,FALSE);}
         return TRUE;
     }
+    if(msg==WM_DRAWITEM && wp==4902){eq_draw_preset((DRAWITEMSTRUCT*)lp);return TRUE;}
     if(msg==WM_DRAWITEM && wp==4960){eq_plot((DRAWITEMSTRUCT*)lp,eq_graph_rate>0?(unsigned)eq_graph_rate:48000);return TRUE;}
     if(msg==WM_NOTIFY){
         NMHDR *note=(NMHDR*)lp;

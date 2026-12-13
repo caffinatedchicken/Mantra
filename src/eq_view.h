@@ -32,28 +32,50 @@ static LRESULT CALLBACK eq_slider(HWND h,UINT msg,WPARAM wp,LPARAM lp,UINT_PTR i
 }
 static void eq_plot(const DRAWITEMSTRUCT *draw,unsigned rate){
     HDC dc=draw->hDC;RECT box=draw->rcItem;
-    FillRect(dc,&box,panel);
+    const Face *face=&faces[face_id];
+    face_rect(dc,box,skin_color(skin.display,25,48,face->lcd));
     int width=box.right-box.left,height=box.bottom-box.top;
     if(width<2 || height<2)return;
     EqStage stage;eq_configure(&stage,&job.eq,rate);
-    HGDIOBJ original=SelectObject(dc,GetStockObject(DC_PEN));
+    int saved=SaveDC(dc);
+    HFONT type=(HFONT)SendMessageW(GetParent(draw->hwndItem),WM_GETFONT,0,0);
+    SelectObject(dc,text_font?text_font:type);
+    SIZE label;GetTextExtentPoint32W(dc,L"+12 dB ",7,&label);
+    int left=label.cx+3;
+    width-=left;
+    if(width<2){RestoreDC(dc,saved);return;}
+    SetTextColor(dc,theme_ink());SetBkMode(dc,TRANSPARENT);
+    SelectObject(dc,GetStockObject(DC_PEN));
     SetDCPenColor(dc,SKIN_ACTIVE);
     for(int i=1;i<4;i++){
-        int y=height*i/4;MoveToEx(dc,0,y,NULL);LineTo(dc,width,y);
+        int y=height*i/4;
+        const wchar_t *label_text=i==1?L"+12 dB":i==2?L"0 dB":L"-12 dB";
+        TextOutW(dc,3,y-label.cy/2,label_text,(int)wcslen(label_text));
+        MoveToEx(dc,left,y,NULL);LineTo(dc,left+width,y);
     }
     double last=fmin(20000,rate*0.499),span=log(last/20);
     for(int i=0;i<EQ_BANDS && eq_hz[i]<last;i++){
         int x=(int)(log(eq_hz[i]/20)/span*(width-1));
-        MoveToEx(dc,x,0,NULL);LineTo(dc,x,height);
+        MoveToEx(dc,left+x,0,NULL);LineTo(dc,left+x,height);
     }
     SetDCPenColor(dc,theme_ink());
     for(int x=0;x<width;x++){
         double hz=20*exp(span*x/(width-1));
         double db=job.eq.enabled?eq_response_db(&stage,hz,rate):0;
         int y=(int)lround((0.5-fmin(24,fmax(-24,db))/48)*(height-1));
-        if(x==0)MoveToEx(dc,x,y,NULL);else LineTo(dc,x,y);
+        if(x==0)MoveToEx(dc,left+x,y,NULL);else LineTo(dc,left+x,y);
     }
-    SelectObject(dc,original);
+    RestoreDC(dc,saved);
+}
+static void eq_draw_preset(const DRAWITEMSTRUCT *draw){
+    if(draw->itemID==(UINT)-1)return;
+    wchar_t name[128];SendMessageW(draw->hwndItem,CB_GETLBTEXT,draw->itemID,(LPARAM)name);
+    HDC dc=draw->hDC;RECT r=draw->rcItem;int saved=SaveDC(dc);
+    face_rect(dc,r,(draw->itemState&ODS_SELECTED)?SKIN_ACTIVE:SKIN_PANEL);
+    r.left+=4;SetTextColor(dc,theme_ink());SetBkMode(dc,TRANSPARENT);
+    DrawTextW(dc,name,-1,&r,DT_SINGLELINE|DT_VCENTER|DT_END_ELLIPSIS|DT_NOPREFIX);
+    if(draw->itemState&ODS_FOCUS)DrawFocusRect(dc,&draw->rcItem);
+    RestoreDC(dc,saved);
 }
 static BOOL eq_draw_slider(HWND h,NMCUSTOMDRAW *draw){
     LRESULT result=CDRF_DODEFAULT;
