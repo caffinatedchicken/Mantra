@@ -47,7 +47,13 @@ static void layout_panels(void) {
             if(c.h==volume_bar)y=r.bottom-43;
             if(c.h==volume_label)y=r.bottom-63;
             if(c.h==seek_bar || c.h==time_label)y=r.bottom-105+(c.y-354);
-            MoveWindow(c.h,x,y,w,c.height,TRUE);
+            if(c.y==399 && c.h!=retry_button){
+                /* A sibling may still occupy the destination during layout.
+                   Repaint the icon at its final position after all moves. */
+                SetWindowPos(c.h,NULL,x,y,w,c.height,
+                    SWP_NOZORDER|SWP_NOACTIVATE|SWP_NOCOPYBITS);
+                InvalidateRect(c.h,NULL,FALSE);
+            }else MoveWindow(c.h,x,y,w,c.height,TRUE);
         }
     }
 }
