@@ -99,6 +99,13 @@ def check_clipboard():
     action(panel,5217)
     until(lambda:"Use Only is the default" in text_of(get_item(panel,5221)))
     assert text_of(seconds)=="3"
+    # A running session never authorizes a copy on its own.
+    before=sequence()
+    action(panel,5211)
+    enter(secrets.token_hex(18))
+    until(lambda:"Reauthentication failed" in text_of(get_item(panel,5221)))
+    assert sequence()==before
+    status("Unlocked")
     for replace in (False,True):
         before=sequence()
         action(panel,5211)
@@ -198,6 +205,7 @@ try:
                 enter(master)
                 status("Unlocked")
                 until(lambda:enabled(get_item(panel,5211)))
+                assert text_of(get_item(panel,5215))=="0" and text_of(get_item(panel,5216))=="3"
                 action(panel,5211)
                 enter(master)
                 until(lambda:"Copied temporarily" in text_of(get_item(panel,5221)))
