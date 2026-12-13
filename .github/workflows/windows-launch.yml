@@ -52,6 +52,7 @@ jobs:
           c++ -std=c++17 tests/forge_command.cpp -o /tmp/forge-command
           command -v ffmpeg >/dev/null || (sudo apt-get update -qq && sudo apt-get install -y ffmpeg)
           python tests/forge_formats.py /tmp/forge-command
+          sh tools/test-discovery.sh
       - uses: actions/upload-artifact@v4
         with:
           name: unbundled-player
@@ -86,6 +87,8 @@ jobs:
           python -m pip install imageio-ffmpeg==0.6.0
           python tests/audio_modes.py extracted/MANTRA.exe
           if ($LASTEXITCODE) { throw 'Audio mode tests failed' }
+          python tests/discovery_windows.py extracted/MANTRA.exe
+          if ($LASTEXITCODE) { throw 'Discovery UI tests failed' }
   web-policy:
     needs: compile
     runs-on: windows-latest

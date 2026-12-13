@@ -139,8 +139,11 @@ static bool parse(Query &q,const std::vector<BYTE> &bytes){
             else if(list && !wcscmp(name,L"album")){
                 auto title=attribute(r,L"name"),artist=attribute(r,L"artist");
                 auto id=utf8(attribute(r,L"id"));++q.rows;
-                if(!id.empty() && q.ids.insert(id).second)
-                    q.albums.push_back({id,utf8(artist.empty()?title:artist+L" — "+title),utf8(attribute(r,L"genre"))});
+                if(!id.empty() && q.ids.insert(id).second){
+                    auto date=attribute(r,L"year");
+                    int year=date.size()==4 && date.find_first_not_of(L"0123456789")==date.npos?_wtoi(date.c_str()):0;
+                    q.albums.push_back({id,utf8(artist.empty()?title:artist+L" — "+title),utf8(attribute(r,L"genre")),utf8(artist),year});
+                }
             }else if(!wcscmp(name,L"error"))q.status=L"Server rejected the request. Check your login and Subsonic API access.";
         }
         r->Release();

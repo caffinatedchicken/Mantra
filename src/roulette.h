@@ -2,6 +2,7 @@
 #pragma once
 #include <stddef.h>
 #include <stdint.h>
+#include "discovery.h"
 #ifdef __cplusplus
 extern "C" {
 #endif
@@ -19,6 +20,12 @@ void roulette_resolution(const Roulette *,int,unsigned *,unsigned *);
 int roulette_count(const Roulette *);
 int roulette_genres(const Roulette *);
 const char *roulette_genre(const Roulette *,int);
+int roulette_discover(const Roulette *,const DiscoveryFilter *,int previous,int64_t now,unsigned *seed);
+const char *roulette_edition_id(const Roulette *,int);
+const char *roulette_artist(const Roulette *,int);
+ListeningStats roulette_get_stats(const Roulette *,int);
+void roulette_stats(Roulette *,int,ListeningStats);
+void roulette_remote_details(Roulette *,int library,const char *artist,int year);
 int roulette_draw(const Roulette *,int genre,int previous,unsigned *seed);
 const char *roulette_title(const Roulette *,int);
 const wchar_t *roulette_art(const Roulette *,int,uint64_t *,unsigned *);

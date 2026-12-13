@@ -14,7 +14,8 @@
 #include "shield_storage.h"
 #endif
 namespace fs=std::filesystem;
-struct Edition {std::wstring path,sample,server;uint64_t offset=0;unsigned bytes=0,bits=0,rate=0;std::string title,id;std::vector<int> genres;};
+#include "discovery_edition.h"
+struct Edition : DiscoveryEdition {std::wstring path,sample,server;uint64_t offset=0;unsigned bytes=0,bits=0,rate=0;std::string title,id;std::vector<int> genres;};
 struct Roulette {
     std::atomic<unsigned> refs{1};
     std::atomic<bool> cancelled{false};
@@ -57,10 +58,17 @@ static void add_genres(Roulette &r,Edition &e,std::string values){
 }
 int roulette_remote(Roulette *r,const wchar_t *key,const char *id,const char *title,const wchar_t *label,const char *genre){
     try{
-        Edition e;e.server=key;e.id=id;e.title=title;e.path=label;add_genres(*r,e,genre);
+        Edition e;e.server=key;e.id=id;e.title=title;e.path=label;e.library=D_NAVIDROME;e.album=title;e.edition="remote:"+fs::path(key).u8string()+"/"+id;add_genres(*r,e,genre);
         r->albums.push_back(std::move(e));return 1;
     }catch(...){return 0;}
 }
+void roulette_remote_details(Roulette *r,int library,const char *artist,int year){
+    auto &e=r->albums.back();e.library=library;e.artist=artist;e.year=year;
+}
+const char *roulette_edition_id(const Roulette *r,int i){return r->albums[i].edition.c_str();}
+const char *roulette_artist(const Roulette *r,int i){return r->albums[i].artist.c_str();}
+ListeningStats roulette_get_stats(const Roulette *r,int i){return r->albums[i].history;}
+void roulette_stats(Roulette *r,int i,ListeningStats stats){r->albums[i].history=stats;}
 const wchar_t *roulette_server(const Roulette *r,int i){return r->albums[i].server.c_str();}
 const char *roulette_album_id(const Roulette *r,int i){return r->albums[i].id.c_str();}
 struct EditionTags {AlbumTags tags{};uint64_t offset=0;unsigned bytes=0;bool front=false;};
@@ -73,6 +81,32 @@ static void edition_tags(void *ctx,drflac_metadata *metadata){
     if(!e.bytes || (!e.front && p.type==3)){
         e.offset=p.pictureDataOffset;e.bytes=p.pictureDataSize;e.front=p.type==3;
     }
+}
+static int positive_tag(const char *text){
+    if(!*text)return 0;char *end=nullptr;long n=std::strtol(text,&end,10);
+    return !*end && n>0 && n<=10000?(int)n:0;
+}
+static bool complete_edition(Roulette *r,const std::vector<fs::path> &files,const AlbumTags &sample){
+    int expected=positive_tag(sample.track_total);
+    if(!expected || files.size()!=(size_t)expected || !*sample.album ||
+       (*sample.disc_total && positive_tag(sample.disc_total)!=1))return false;
+    std::set<int> seen;
+    for(const auto &file:files){
+        if(r->cancelled.load())return false;
+        AlbumTags tags{};
+#ifdef _WIN32
+        LocalStorageAccess access;if(!access.allows(file))return false;
+        auto *flac=drflac_open_file_with_metadata_w(file.c_str(),album_tags,&tags,nullptr);
+#else
+        auto *flac=drflac_open_file_with_metadata(file.c_str(),album_tags,&tags,nullptr);
+#endif
+        if(!flac)return false;drflac_close(flac);
+        std::string number=tags.track_number;number=number.substr(0,number.find('/'));
+        int track=positive_tag(number.c_str());
+        if(track<1 || track>expected || strcmp(tags.album,sample.album) ||
+           strcmp(tags.artist,sample.artist) || !seen.insert(track).second)return false;
+    }
+    return true;
 }
 int roulette_scan(Roulette *r,int (*cancelled)()){
     try{
@@ -87,7 +121,7 @@ int roulette_scan(Roulette *r,int (*cancelled)()){
             if(!access.allows(folder))continue;
 #endif
             std::error_code ec;
-            fs::path sample;
+            fs::path sample;std::vector<fs::path> files;
             for(fs::directory_iterator it(folder,fs::directory_options::skip_permission_denied,ec),end;!ec && it!=end;it.increment(ec)){
                 if((cancelled && cancelled()) || r->cancelled.load())return 0;
                 const auto &p=it->path();
@@ -101,8 +135,9 @@ int roulette_scan(Roulette *r,int (*cancelled)()){
 #endif
                 if(it->is_directory(error)){
                     if(!it->is_symlink(error))pending.push_back(p);
-                }else if(it->is_regular_file(error) && fold(p.extension().u8string())==".flac" &&
-                         (sample.empty() || p.filename()<sample.filename()))sample=p;
+                }else if(it->is_regular_file(error) && fold(p.extension().u8string())==".flac"){
+                    files.push_back(p);if(sample.empty() || p.filename()<sample.filename())sample=p;
+                }
             }
             if(r->cancelled.load())return 0;
             if(sample.empty())continue;
@@ -117,6 +152,17 @@ int roulette_scan(Roulette *r,int (*cancelled)()){
             if(flac){e.bits=flac->bitsPerSample;e.rate=flac->sampleRate;drflac_close(flac); }
             if(r->cancelled.load())return 0;
             e.path=folder.wstring();e.sample=sample.wstring();e.offset=info.offset;e.bytes=info.bytes;
+            e.edition="local:"+fs::path(key(folder)).u8string();e.artist=tags.artist;
+            e.album=*tags.album?std::string(tags.album):folder.filename().u8string();
+            std::string date=tags.date;
+            if(date.size()>=4 && date.substr(0,4).find_first_not_of("0123456789")==date.npos &&
+               (date.size()==4 || date[4]=='-'))e.year=std::atoi(date.substr(0,4).c_str());
+            auto medium=fold(tags.medium);
+            if(medium=="cd" || medium=="compact disc")e.medium=D_CD;
+            else if(medium=="vinyl" || medium=="lp")e.medium=D_RECORD;
+            else if(medium=="sacd" || medium=="super audio cd")e.medium=D_SACD;
+            e.complete=complete_edition(r,files,tags);
+            add_genres(*r,e,tags.subgenre);
             if(*tags.artist)e.title=std::string(tags.artist)+" — ";
             e.title+=*tags.album?std::string(tags.album):folder.filename().u8string();
             add_genres(*r,e,tags.genre);
@@ -148,3 +194,5 @@ int roulette_draw(const Roulette *r,int genre,int previous,unsigned *seed){
 const wchar_t *roulette_art(const Roulette *r,int i,uint64_t *offset,unsigned *bytes){
     const auto &e=r->albums[i];*offset=e.offset;*bytes=e.bytes;return e.sample.c_str();
 }
+
+#include "discovery_select.h"
