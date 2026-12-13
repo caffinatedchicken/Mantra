@@ -4,7 +4,8 @@ namespace eggui {
 static HWND panel,private_view,input_window;
 static bool registered;
 static int displayed=-1;
-static DWORD clipboard_sequence;
+static HWND clipboard_owner;
+static UINT clipboard_marker;
 static ULONGLONG clipboard_due;
 static std::vector<MusicAccount> accounts,targets;
 static std::vector<bool> revealable;
@@ -22,10 +23,11 @@ static bool confirm(const wchar_t *text){
     return MessageBoxW(panel,text,L"Confirm Egg Vault action",MB_YESNO|MB_DEFBUTTON2|MB_ICONWARNING)==IDYES;
 }
 static void clear_clipboard(){
-    if(!clipboard_sequence)return;
-    if(GetClipboardSequenceNumber()!=clipboard_sequence){clipboard_sequence=0;return;}
-    if(!OpenClipboard(nullptr))return;
-    if(GetClipboardSequenceNumber()!=clipboard_sequence || EmptyClipboard())clipboard_sequence=0;
+    if(!clipboard_owner || !OpenClipboard(nullptr))return;
+    // Windows can synthesize text formats when the clipboard is closed.
+    // Check ownership under the clipboard lock, including the vault copy marker.
+    if(GetClipboardOwner()!=clipboard_owner || !IsClipboardFormatAvailable(clipboard_marker) || EmptyClipboard())
+        clipboard_owner=nullptr;
     CloseClipboard();
 }
 static bool copy_for(const wchar_t *value,int seconds){
@@ -34,14 +36,19 @@ static bool copy_for(const wchar_t *value,int seconds){
     void *ptr=GlobalLock(data);if(!ptr){GlobalFree(data);return false;}
     memcpy(ptr,value,bytes);GlobalUnlock(data);
     bool ok=false;
-    if(OpenClipboard(panel)){
+    HWND owner=GetAncestor(panel,GA_ROOTOWNER);
+    if(owner && OpenClipboard(owner)){
         if(EmptyClipboard()){
             // Opt out of Windows clipboard history and device roaming.
             UINT format=RegisterClipboardFormatW(L"ExcludeClipboardContentFromMonitorProcessing");
             HGLOBAL marker=GlobalAlloc(GMEM_MOVEABLE|GMEM_ZEROINIT,sizeof(DWORD));
             if(format && marker && SetClipboardData(format,marker))ok=SetClipboardData(CF_UNICODETEXT,data)!=nullptr;
             else if(marker)GlobalFree(marker);
-            if(ok){clipboard_sequence=GetClipboardSequenceNumber();clipboard_due=GetTickCount64()+seconds*1000;}
+            if(ok){
+                clipboard_owner=owner;
+                clipboard_marker=format;
+                clipboard_due=GetTickCount64()+seconds*1000;
+            }
         }
         CloseClipboard();
     }
