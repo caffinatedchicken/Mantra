@@ -1,3 +1,38 @@
+# MANTRA 0.56 · Metadata Forge Foundation (proposal only)
+
+Baseline is [0.55](https://github.com/caffinatedchicken/Mantra/releases/tag/v0.55), commit `25da73a`. No implementation or release yet. Start with **stage 1 only** when development is requested.
+
+## Local data and windows
+
+- In `src/now_actions.h`, append **Artist Information** to the artist menu and **Album Information** to the album menu. Preserve existing actions, IDs and layout. Before the popup, copy the displayed fields and source reference together. Keep the chosen subject pinned across track changes.
+- Use two independent native modeless windows, one per type. Follow the Rabbit Hole dialog and keyboard routing in `rabbit.inc` and `main.c`. Apply `app_theme.h` colours and typography on open and skin changes, including custom Skin Forge skins. No new skin fields. Keep work off the playback thread.
+- Show the artist credit and matching albums in the library. Show album artist, year, genre, tracks, edition quality and artwork where available. Reuse `track_display.h`, `album_tags.h`, `cover.cpp` and loaded Navidrome/Ampache catalogue and track data. Distinguish track artist from album artist. Prefer embedded and folder art. Missing data stays unknown.
+- Share the read-only Roulette snapshot and artist index used by `rabbit_library()` and `index_library()` when available. Build lazily on a worker from captured roots and catalogues. Preserve existing share exclusions, older catalogue readers and library navigation. Opening a window must never start discovery, fetch remote tracks or prompt for credentials.
+
+## Optional enrichment
+
+Each adapter takes a minimal public query or confirmed ID and returns candidates, sourced fields and a status. Keep source IDs and local references internal. Never overwrite tags. Prefer confirmed IDs, then artist, title, year and edition evidence. The existing `brainz.inc` name cache can suggest a candidate. Require selection for ambiguous names or editions.
+
+| Adapter | Proposed role and reuse |
+| --- | --- |
+| MusicBrainz | Resolve artists, release groups and individual releases separately. Reuse the shared request gate, bounded JSON parser and 429/503 retry handling. |
+| Discogs | Supplement a selected edition with credits, label, catalogue number, country and format. Keep master and release IDs distinct. |
+| Fanart.tv | Offer optional artist and album artwork for a confirmed compatible ID. Never silently enable another provider to obtain an ID. |
+
+Keep providers individually off by default. Only an explicit lookup may send allowlisted public fields. No paths, server URLs, library dumps, history, telemetry, cookies, scripts or WebView. Route every API and image request through `https_request.h` and ChickenShield. Reject unapproved hosts and redirects. A failed VPN binding must never fall back to direct access.
+
+Before enabling each adapter, verify current authentication, limits, attribution and cache rights. Egg Vault needs distinct Use Only service and destination bindings for new secrets. Require safe header support on both HTTPS paths. Keep the adapter unavailable if this cannot be met. Never put secrets in URLs, logs, caches or exports. Preserve 0.55 lock and reauthentication rules.
+
+Reuse the session cache pattern from Rabbit Hole. Coalesce identical requests by provider, entity type and ID or normalized query. Bound entries and expiry per provider. Keep artwork separate from the audio cache. No persistent enrichment cache in the foundation. Discard late results after close or subject change. Keep local content visible on failure.
+
+## Implementation order and acceptance
+
+1. **Next session** — Wire both menu actions to local-only windows. Extend `tests/audio_modes.py` menu checks and test simultaneous windows, track changes during selection, missing tags, custom skins, uninterrupted playback and zero additional requests with a locked vault.
+2. Add the common result model, session cache and optional MusicBrainz adapter. Test ambiguous matches, cancellation, stale results, 429/503, timeouts and offline recovery with fixtures.
+3. Add Discogs and then Fanart.tv independently after the security and terms review. Test wrong destinations, locked credentials, VPN loss and malformed or oversized responses using synthetic data.
+
+Before any future release, run all mandatory Windows, ChickenShield, Egg Vault, discovery and audio checks per `AGENTS.md`. Live availability remains advisory.
+
 # MANTRA 0.55
 
 Egg Vault keeps the derived key and authenticated ciphertext for the session by default. An optional AutoLock flag inside the encrypted v1 payload distinguishes an explicit 10-minute timer from the old default. Older readers still see a valid Minutes value. Exit, manual lock and Windows lock or disconnect clear the session.
