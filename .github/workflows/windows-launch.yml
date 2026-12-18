@@ -48,6 +48,7 @@ jobs:
           (cd src/sharesmb && go test -mod=mod ./bound)
           (cd src/sharesmb && go test -mod=mod -race ./egg)
           cc -std=c11 -O2 tests/equalizer.c -lm -o /tmp/mantra-eq && /tmp/mantra-eq
+          cc -std=c11 -O2 tests/visual_field.c -lm -o /tmp/mantra-visual && /tmp/mantra-visual
           cc -std=c11 -O2 tests/ambient_spectrum.c -lm -o /tmp/mantra-spectrum && /tmp/mantra-spectrum
           cc -std=c11 tests/now_fields.c -o /tmp/mantra-fields && /tmp/mantra-fields
           sh build.sh

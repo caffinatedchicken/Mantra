@@ -113,7 +113,8 @@ static void network_status(HMENU menu){
     if(route==ROUTE_CLUCKIFY){
         menu_note(menu,L"Verify VPN in CLUCKIFY.");
         AppendMenuW(menu,MF_STRING,STATUS_PROXY_OFF,L"Disable CLUCKIFY Proxy Lock…");
-        menu_note(menu,L"SMB, adapter tests, Lyrics and Psychedelic Mode are unavailable.");
+        menu_note(menu,L"Psychedelic Mode uses the offline sandbox.");
+        menu_note(menu,L"SMB, adapter tests and Lyrics are unavailable.");
         return;
     }
     HMENU choices=CreatePopupMenu();
@@ -123,7 +124,7 @@ static void network_status(HMENU menu){
     AppendMenuW(menu,MF_STRING|(saved && !probe_thread?0:MF_GRAYED),STATUS_PROBE,probe_thread?L"Testing selected adapter…":L"Test public IP via OpenDNS (UDP)…");
     if(saved){
         menu_note(menu,L"Selected adapter applies to SMB, DNS and native HTTPS requests.");
-        menu_note(menu,L"Lyrics and Psychedelic Mode are unavailable with an adapter selected.");
+        menu_note(menu,L"Psychedelic Mode runs offline. Lyrics is unavailable.");
     }
     if(route==ROUTE_BLOCKED)menu_note(choices,L"Could not read adapter preference");
     MIB_IF_TABLE2 *table=NULL;
@@ -191,7 +192,7 @@ static BOOL save_adapter_command(HWND owner,UINT cmd){
     if(cmd==STATUS_PROXY_ON || cmd==STATUS_PROXY_OFF){
         BOOL enable=cmd==STATUS_PROXY_ON;
         const WCHAR *message=enable?
-            L"Send native HTTPS only through 127.0.0.1:3687? This replaces any selected adapter. Configure VPN and app enforcement in CLUCKIFY first.\n\nSMB, Lyrics and Psychedelic Mode will be unavailable. Local music and cached tracks remain available.":
+            L"Send native HTTPS only through 127.0.0.1:3687? This replaces any selected adapter. Configure VPN and app enforcement in CLUCKIFY first.\n\nPsychedelic Mode will run offline. SMB and Lyrics will be unavailable. Local music and cached tracks remain available.":
             L"Disable Proxy Lock and return to Windows network settings? Direct connections may be possible. No adapter will be selected.";
         if(MessageBoxW(owner,message,L"ChickenShield",MB_YESNO|MB_DEFBUTTON2|MB_ICONWARNING)!=IDYES)return TRUE;
         result=select_shield_route(owner,enable?ROUTE_CLUCKIFY:ROUTE_SYSTEM,NULL,!enable);
