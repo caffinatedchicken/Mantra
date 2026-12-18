@@ -64,7 +64,13 @@ def verify_blocked_web(window, pid, offline=True):
     try:
         for feature in ["LYRICS", "VISUALIZER"]:
             post(window, 273, ids[feature], 0)
-            if feature == "VISUALIZER" and offline:
+            if feature == "LYRICS" and offline:
+                dialog = until(lambda: find("MantraProtectedLyrics", None))
+                fetch = until(lambda: child(dialog, None, "BUTTON", "Fetch LRCLIB…"))
+                assert not bind("IsWindowEnabled", w.BOOL, w.HWND)(fetch)
+                assert not find("MantraLyrics", None)
+                assert not child(dialog, None, "Chrome_WidgetWin_0", None)
+            elif feature == "VISUALIZER" and offline:
                 # The title is populated only after the first frame arrives.
                 prefix = "MANTRA · Psychedelic Mode · Offline · "
                 def rendered():

@@ -40,9 +40,11 @@ class MusicServer(BaseHTTPRequestHandler):
 
 
 class Proxy(BaseHTTPRequestHandler):
+    target = hostname + ":8443"
+
     def do_CONNECT(self):
         tunnels.append(self.path)
-        if self.path != hostname + ":8443" or self.headers.get("Proxy-Authorization"):
+        if self.path != self.target or self.headers.get("Proxy-Authorization"):
             return self.send_error(403)
         with socket.create_connection(("127.0.0.1", 443), timeout=10) as tls:
             self.send_response_only(200, "Connection established")
@@ -114,37 +116,38 @@ def check():
     return subprocess.run([str(exe), "--verify-gateway"], timeout=35).returncode
 
 
-if os.environ.get("GITHUB_ACTIONS") != "true" or os.environ.get("RUNNER_ENVIRONMENT") != "github-hosted":
-    raise RuntimeError("Requires a disposable GitHub-hosted desktop")
+if __name__ == "__main__":
+    if os.environ.get("GITHUB_ACTIONS") != "true" or os.environ.get("RUNNER_ENVIRONMENT") != "github-hosted":
+        raise RuntimeError("Requires a disposable GitHub-hosted desktop")
 
-with winreg.CreateKey(winreg.HKEY_CURRENT_USER, key) as handle:
-    try:
-        winreg.QueryValueEx(handle, "Adapter")
-    except FileNotFoundError:
-        pass
-    else:
-        raise AssertionError("Expected a fresh profile")
-    try:
-        toggle(True)
-        assert winreg.QueryValueEx(handle, "Adapter") == ("CLUCKIFY-v1", winreg.REG_SZ)
-        # Hosts points at our trap. A direct retry is visible even if TLS fails.
-        with local_service([hostname], MusicServer), listener(8443, trap):
-            with listener(3687, Proxy):
-                assert check() == 0
-                assert tunnels == [hostname + ":8443"] * 2, tunnels
-                assert methods == ["GET", "POST"], methods
-            assert check() == 1, "Proxy loss must fail closed"
-            assert not direct, "Unexpected direct connection"
-        toggle(False)
+    with winreg.CreateKey(winreg.HKEY_CURRENT_USER, key) as handle:
         try:
             winreg.QueryValueEx(handle, "Adapter")
         except FileNotFoundError:
             pass
         else:
-            raise AssertionError("Explicit unlock failed")
-    finally:
+            raise AssertionError("Expected a fresh profile")
         try:
-            winreg.DeleteValue(handle, "Adapter")
-        except FileNotFoundError:
-            pass
-print("PASS Proxy Lock persistence, WebView blocking, hostname CONNECT, HTTPS GET/POST and proxy loss")
+            toggle(True)
+            assert winreg.QueryValueEx(handle, "Adapter") == ("CLUCKIFY-v1", winreg.REG_SZ)
+            # Hosts points at our trap. A direct retry is visible even if TLS fails.
+            with local_service([hostname], MusicServer), listener(8443, trap):
+                with listener(3687, Proxy):
+                    assert check() == 0
+                    assert tunnels == [hostname + ":8443"] * 2, tunnels
+                    assert methods == ["GET", "POST"], methods
+                assert check() == 1, "Proxy loss must fail closed"
+                assert not direct, "Unexpected direct connection"
+            toggle(False)
+            try:
+                winreg.QueryValueEx(handle, "Adapter")
+            except FileNotFoundError:
+                pass
+            else:
+                raise AssertionError("Explicit unlock failed")
+        finally:
+            try:
+                winreg.DeleteValue(handle, "Adapter")
+            except FileNotFoundError:
+                pass
+    print("PASS Proxy Lock persistence, WebView blocking, hostname CONNECT, HTTPS GET/POST and proxy loss")

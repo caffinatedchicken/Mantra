@@ -54,10 +54,6 @@ struct Query{
     std::atomic<bool> done{false};
     ~Query(){SecureZeroMemory(password.data(),password.size()*sizeof(wchar_t));}
 };
-struct Internet{
-    HINTERNET h=nullptr;
-    ~Internet(){if(h)WinHttpCloseHandle(h);}
-};
 static string utf8(const wstring &w){
     int n=WideCharToMultiByte(CP_UTF8,0,w.data(),w.size(),nullptr,0,nullptr,nullptr);
     string s(n,0);WideCharToMultiByte(CP_UTF8,0,w.data(),w.size(),s.data(),n,nullptr,nullptr);return s;

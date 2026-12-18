@@ -318,6 +318,78 @@ def check_front_cover(album,artist):
         until(lambda:"Fixture photographer" in text_of(get_item(artist,5421)))
         print("PASS opt-in selected preview, Commons artist photo, saved attribution and separate biography")
 
+def check_protected_lyrics(advance):
+    import threading
+    resume=threading.Event()
+    from brainz_package import local_service, Service, urlsplit, parse_qs
+    from gateway import Proxy, listener, tunnels
+    requests=[]
+    class LyricsProxy(Proxy):
+        target="lrclib.net:443"
+    class Lyrics(Service):
+        def do_GET(self):
+            target=urlsplit(self.path)
+            requests.append((self.headers["Host"],target.path,parse_qs(target.query)))
+            if any(k in self.headers for k in ("Cookie","Authorization","Proxy-Authorization")):
+                return self.send_error(403)
+            if len(requests)>1:resume.wait(8)
+            self.json({"syncedLyrics":"[00:00.00]First\n[00:05.67]Second"})
+
+    with winreg.CreateKeyEx(winreg.HKEY_CURRENT_USER,r"Software\MANTRA\ChickenShield",0,winreg.KEY_READ|winreg.KEY_WRITE) as key:
+        try:old=winreg.QueryValueEx(key,"Adapter")
+        except FileNotFoundError:old=None
+        winreg.SetValueEx(key,"Adapter",0,winreg.REG_SZ,"CLUCKIFY-v1")
+        try:
+            with local_service(["lrclib.net"],Lyrics), listener(3687,LyricsProxy):
+                post(main,273,commands()["LYRICS"],0)
+                view=until(lambda:find("MantraProtectedLyrics",None))
+                until(lambda:enabled(get_item(view,5601)))
+                action(view,5602)
+                until(lambda:text_of(get_item(view,5602))=="Use album")
+                assert not enabled(get_item(view,5603))
+                action(view,5602)
+                until(lambda:enabled(get_item(view,5603)))
+                def confirm(answer):
+                    action(view,5601)
+                    prompt=until(lambda:find("#32770","Send to LRCLIB?"))
+                    until(lambda:get_item(prompt,answer))
+                    action(prompt,answer)
+                    until(lambda:not is_window(prompt))
+                confirm(7)
+                assert not tunnels and not requests
+                confirm(6)
+                until(lambda:" · Synced" in text_of(view))
+                assert tunnels==["lrclib.net:443"],tunnels
+                assert requests==[("lrclib.net","/api/get",{"artist_name":["Fixture artist"],
+                    "track_name":["Tune 1"],"album_name":["Record 1"],"duration":["45"]})],requests
+                # A stale protected window must never retry on the system route.
+                winreg.DeleteValue(key,"Adapter")
+                try:
+                    confirm(6)
+                    until(lambda:" · Synced" not in text_of(view))
+                    assert not find("#32770","Egg Vault authentication")
+                    assert len(tunnels)==len(requests)==1
+                finally:
+                    winreg.SetValueEx(key,"Adapter",0,winreg.REG_SZ,"CLUCKIFY-v1")
+                # Hold the reply while the playlist advances. Its result must
+                # never be displayed on the next song or trigger another GET.
+                confirm(6)
+                until(lambda:len(requests)==2 and "Looking up" in text_of(view))
+                try:
+                    album=advance()
+                    until(lambda:"Looking up" not in text_of(view))
+                finally:
+                    resume.set()
+                until(lambda:enabled(get_item(view,5601)))
+                assert "Synced" not in text_of(view) and len(tunnels)==len(requests)==2
+                post(view,16,0,0)
+                until(lambda:not is_window(view))
+                print("PASS protected Lyrics, consent, hostname CONNECT, tag privacy, route and track changes")
+                return album
+        finally:
+            if old:winreg.SetValueEx(key,"Adapter",0,old[1],old[0])
+            else:winreg.DeleteValue(key,"Adapter")
+
 def check_information():
     from status_ui import child, count, command
     import struct
@@ -349,7 +421,7 @@ def check_information():
     assert field(artist,5401)=="Fixture artist" and "Tune 1" in field(artist,5402)
     editions=send(get_item(artist,5403),0x18b,0,0)
     assert editions==2,editions # local plus cached Ampache
-    album=open_info(64,12,"Album",advance=True)
+    album=check_protected_lyrics(lambda:open_info(64,12,"Album",advance=True))
     until(lambda:"48 kHz" in field(album,5408))
     assert field(album,5401)=="Record 1" and "Various" in field(album,5402)
     assert "Unknown" in field(album,5406) and "Unknown" in field(album,5407)

@@ -68,7 +68,7 @@ static HWND nav_search_box;
 extern int cache_percent(void);
 extern void cache_settings(HWND);
 extern void open_lyrics(HWND);
-extern void lyrics_position(const wchar_t*,const wchar_t*,const wchar_t*,const wchar_t*,unsigned,unsigned);
+extern void lyrics_position(const wchar_t*,const wchar_t*,const wchar_t*,const wchar_t*,unsigned,unsigned,BOOL);
 extern void open_visual(HWND);
 extern void nav_load(HWND);
 extern bool nav_expand(HTREEITEM);
@@ -388,7 +388,8 @@ static void refresh_position(void) {
     if(wcscmp(old,label))SetWindowTextW(pause_button,label);
     lyrics_position(active && !lookup_thread && !display_pending?playing_path:L"",
                     active?display_artist:L"",active?display_album:L"",active?display_title:L"",
-                    active?(unsigned)(total/rate):0,active?(unsigned)(frame*1000/rate):0);
+                    active?(unsigned)(total/rate):0,active?(unsigned)(frame*1000/rate):0,
+                    active && !lookup_thread && !display_pending && *lookup_job.title && !wcscmp(lookup_job.path,playing_path));
     if(!active)return;
     listening_tick(playing_path,display_artist,job.generation,rate,frame,total,GetTickCount64());
     if(dragging)frame=total*(unsigned)SendMessageW(seek_bar,TBM_GETPOS,0,0)/10000;

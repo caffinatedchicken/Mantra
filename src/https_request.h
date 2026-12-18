@@ -4,6 +4,12 @@
 #include <atomic>
 #include <string>
 #include "shield_web.h"
+#include <winhttp.h>
+
+struct Internet{
+    HINTERNET h=nullptr;
+    ~Internet(){if(h)WinHttpCloseHandle(h);}
+};
 
 extern "C" {
 __declspec(dllimport) int ShieldHTTPRequest(const GUID*,const WCHAR*,const WCHAR*,unsigned short,

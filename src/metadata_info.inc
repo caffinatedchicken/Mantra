@@ -278,7 +278,7 @@ static INT_PTR CALLBACK dialog(HWND h,UINT msg,WPARAM w,LPARAM l){
 
 // Called off the UI thread. Only the resulting thumbnail crosses into Lyrics.
 // Never open a metadata provider or unlock a vault to fill in missing artwork.
-HBITMAP lyrics_cover(const wchar_t *path,const wchar_t *album){
+HBITMAP lyrics_cover(const wchar_t *path,const wchar_t *album,bool localOnly){
     NavRef ref;
     bool remote=nav_ref(path,ref);
     if(!remote){
@@ -301,7 +301,7 @@ HBITMAP lyrics_cover(const wchar_t *path,const wchar_t *album){
             }
         }
     }
-    return remote?nav_track_cover(path):nullptr;
+    return remote && !localOnly?nav_track_cover(path):nullptr;
 }
 
 extern "C" bool metadata_open(HWND owner,bool artist,const wchar_t *path,const wchar_t *credit,
