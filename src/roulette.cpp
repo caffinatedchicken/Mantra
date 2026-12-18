@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 #include "roulette.h"
-#include "album_tags.h"
+#include "edition_tags.h"
 #include <filesystem>
 #include <atomic>
 #include <vector>
@@ -19,12 +19,14 @@ struct Edition : DiscoveryEdition {std::wstring path,sample,server;uint64_t offs
 struct Roulette {
     std::atomic<unsigned> refs{1};
     std::atomic<bool> cancelled{false};
+    bool local_only=false;
     std::vector<fs::path> roots;
     std::vector<Edition> albums;
     std::vector<std::string> genres;
     std::map<std::string,int> genre_ids;
 };
 Roulette *roulette_create(){try{return new Roulette;}catch(...){return nullptr;}}
+void roulette_local_only(Roulette *r){if(r)r->local_only=true;}
 void roulette_retain(Roulette *r){r->refs.fetch_add(1);}
 void roulette_cancel(Roulette *r){if(r)r->cancelled.store(true);}
 void roulette_free(Roulette *r){if(r && r->refs.fetch_sub(1)==1)delete r;}
@@ -71,21 +73,6 @@ ListeningStats roulette_get_stats(const Roulette *r,int i){return r->albums[i].h
 void roulette_stats(Roulette *r,int i,ListeningStats stats){r->albums[i].history=stats;}
 const wchar_t *roulette_server(const Roulette *r,int i){return r->albums[i].server.c_str();}
 const char *roulette_album_id(const Roulette *r,int i){return r->albums[i].id.c_str();}
-struct EditionTags {AlbumTags tags{};uint64_t offset=0;unsigned bytes=0;bool front=false;};
-static void edition_tags(void *ctx,drflac_metadata *metadata){
-    auto &e=*static_cast<EditionTags*>(ctx);
-    album_tags(&e.tags,metadata);
-    if(metadata->type!=DRFLAC_METADATA_BLOCK_TYPE_PICTURE)return;
-    auto &p=metadata->data.picture;
-    if(!p.pictureDataOffset || !p.pictureDataSize || p.pictureDataSize>16*1024*1024)return;
-    if(!e.bytes || (!e.front && p.type==3)){
-        e.offset=p.pictureDataOffset;e.bytes=p.pictureDataSize;e.front=p.type==3;
-    }
-}
-static int positive_tag(const char *text){
-    if(!*text)return 0;char *end=nullptr;long n=std::strtol(text,&end,10);
-    return !*end && n>0 && n<=10000?(int)n:0;
-}
 static bool complete_edition(Roulette *r,const std::vector<fs::path> &files,const AlbumTags &sample){
     int expected=positive_tag(sample.track_total);
     if(!expected || files.size()!=(size_t)expected || !*sample.album ||
@@ -95,7 +82,7 @@ static bool complete_edition(Roulette *r,const std::vector<fs::path> &files,cons
         if(r->cancelled.load())return false;
         AlbumTags tags{};
 #ifdef _WIN32
-        LocalStorageAccess access;if(!access.allows(file))return false;
+        LocalStorageAccess access;if(!access.allows(file) || (r->local_only && !shield_plain_local(file.c_str())))return false;
         auto *flac=drflac_open_file_with_metadata_w(file.c_str(),album_tags,&tags,nullptr);
 #else
         auto *flac=drflac_open_file_with_metadata(file.c_str(),album_tags,&tags,nullptr);
@@ -118,7 +105,7 @@ int roulette_scan(Roulette *r,int (*cancelled)()){
             if(!visited.insert(key(folder)).second)continue;
 #ifdef _WIN32
             LocalStorageAccess access;
-            if(!access.allows(folder))continue;
+            if(!access.allows(folder) || (r->local_only && !shield_plain_local(folder.c_str())))continue;
 #endif
             std::error_code ec;
             fs::path sample;std::vector<fs::path> files;
@@ -131,7 +118,7 @@ int roulette_scan(Roulette *r,int (*cancelled)()){
                 DWORD attr=GetFileAttributesW(p.c_str());
                 if(attr==INVALID_FILE_ATTRIBUTES)continue;
                 if((attr&FILE_ATTRIBUTE_REPARSE_POINT) &&
-                   ((attr&FILE_ATTRIBUTE_DIRECTORY) || !access.allows(p)))continue;
+                   (r->local_only || (attr&FILE_ATTRIBUTE_DIRECTORY) || !access.allows(p)))continue;
 #endif
                 if(it->is_directory(error)){
                     if(!it->is_symlink(error))pending.push_back(p);
@@ -143,7 +130,7 @@ int roulette_scan(Roulette *r,int (*cancelled)()){
             if(sample.empty())continue;
             EditionTags info;auto &tags=info.tags;
 #ifdef _WIN32
-            if(!access.allows(sample))continue;
+            if(!access.allows(sample) || (r->local_only && !shield_plain_local(sample.c_str())))continue;
             drflac *flac=drflac_open_file_with_metadata_w(sample.c_str(),edition_tags,&info,nullptr);
 #else
             drflac *flac=drflac_open_file_with_metadata(sample.c_str(),edition_tags,&info,nullptr);

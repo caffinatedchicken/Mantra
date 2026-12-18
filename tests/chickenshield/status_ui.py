@@ -50,7 +50,7 @@ def commands():
     fields = re.search(r"enum \{ ID_OPEN_FLAC=100, (.*?) \};", source).group(1).split(",")
     return {field.strip(): 101 + i for i, field in enumerate(fields)}
 
-def verify_blocked_web(window, pid):
+def verify_blocked_web(window, pid, offline=True):
     ids = commands()
     modules = c.WinDLL("psapi")
     kernel = c.WinDLL("kernel32", use_last_error=True)
@@ -64,8 +64,38 @@ def verify_blocked_web(window, pid):
     try:
         for feature in ["LYRICS", "VISUALIZER"]:
             post(window, 273, ids[feature], 0)
-            dialog = until(lambda: find("#32770", "ChickenShield"))
-            assert child(dialog, None, "Static", "This window is unavailable while ChickenShield protection is enabled or its settings cannot be verified.")
+            if feature == "LYRICS" and offline:
+                dialog = until(lambda: find("MantraProtectedLyrics", None))
+                fetch = until(lambda: child(dialog, None, "BUTTON", "Fetch LRCLIB…"))
+                assert not bind("IsWindowEnabled", w.BOOL, w.HWND)(fetch)
+                assert not find("MantraLyrics", None)
+                assert not child(dialog, None, "Chrome_WidgetWin_0", None)
+            elif feature == "VISUALIZER" and offline:
+                # The title is populated only after the first frame arrives.
+                prefix = "MANTRA · Psychedelic Mode · Offline · "
+                def rendered():
+                    failure = find("#32770", "ChickenShield")
+                    if failure:
+                        note = child(failure, None, "Static", None)
+                        while note:
+                            buf = c.create_unicode_buffer(512)
+                            send(note, 13, len(buf), c.addressof(buf))
+                            if buf.value:
+                                raise AssertionError(buf.value)
+                            note = child(failure, note, "Static", None)
+                        raise AssertionError("Could not start sandbox")
+                    return find("MantraOfflineVisual", prefix + "Silk Orbit")
+                dialog = until(rendered)
+                for scene in ("Prism Bloom", "Deep Current", "Silk Orbit"):
+                    post(dialog, 0x100, 0x27, 0)  # VK_RIGHT
+                    until(lambda: find("MantraOfflineVisual", prefix + scene) == dialog)
+                send(dialog, 0x100, 0x7a, 0)  # F11
+                send(dialog, 0x100, 0x1b, 0)  # Escape
+                assert not find("MantraMilkdrop", None)
+                assert not child(dialog, None, None, None)
+            else:
+                dialog = until(lambda: find("#32770", "ChickenShield"))
+                assert child(dialog, None, "Static", "This window is unavailable while ChickenShield protection is enabled or its settings cannot be verified.")
             handles = (w.HMODULE * 1024)()
             size = w.DWORD()
             assert modules.EnumProcessModules(process, handles, c.sizeof(handles), c.byref(size))
@@ -136,7 +166,7 @@ def check_protected_entries(version,key):
     # independent test (Album Forge uses an ordinary localhost fixture).
     with winreg.OpenKey(winreg.HKEY_CURRENT_USER, key, 0, winreg.KEY_SET_VALUE) as handle:
         winreg.DeleteValue(handle, "Adapter")
-    print("Protected web entries blocked before loader startup across a packaged restart.",flush=True)
+    print("Protected visualizer rendered offline, switched scenes and closed without WebView2 across a packaged restart.",flush=True)
 
 def check_unavailable_adapter(version, key):
     # A missing adapter and a malformed preference both have to stay blocked.
@@ -153,7 +183,7 @@ def check_unavailable_adapter(version, key):
             assert labels(submenu(menu, 0))[0] == "Adapter unavailable — protected connections blocked"
             post(window, 0x1f, 0, 0)
             until(lambda: not find("#32768", None))
-            verify_blocked_web(window, app.pid)
+            verify_blocked_web(window, app.pid, offline=False)
             post(window, 16, 0, 0)
             assert app.wait(25) == 0
             with winreg.OpenKey(winreg.HKEY_CURRENT_USER, key) as handle:

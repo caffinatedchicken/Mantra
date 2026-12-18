@@ -1,6 +1,40 @@
-# MANTRA 0.56 · Metadata Forge Foundation (proposal only)
+# MANTRA 0.57 · Living Lyrics, Metadata Forge and ChickenShield Gateway
 
-Baseline is [0.55](https://github.com/caffinatedchicken/Mantra/releases/tag/v0.55), commit `25da73a`. No implementation or release yet. Start with **stage 1 only** when development is requested.
+The [0.57 release notes](releases/0.57.md) cover the changes since [0.55](https://github.com/caffinatedchicken/Mantra/releases/tag/v0.55). The 0.56 milestone is included here. Manual metadata lookup and local imports are available. Background enrichment remains off.
+
+## Metadata Forge
+
+`src/metadata_info.inc` reads a completed Rabbit Hole index or builds a private, cancellable local index with the loaded catalogues. Album details use matching FLAC tags in the selected folder or existing server metadata and completed track lists. No cover or quality request is issued. Missing data remains unknown. Close and reopen Artist Information to refresh a private index after changing library roots.
+
+### Living Lyrics
+
+The existing Lyrics window displays a sharp cover, track title and artist/album above the lyrics. Album and Skin change only this window. Blur controls the backdrop independently, with zero hiding it. Both choices last until the window closes. A missing cover uses the current skin. Both lyric views centre a horizontal reading bar using playback time. LRCLIB timestamps take priority. For plain text with at least two nonempty lines and known duration, Estimated spaces those lines evenly. Click the line being sung to align it with playback and recalculate the surrounding intervals. Protected Lyrics also supports the wheel and arrow keys. This approximation cannot detect solos or changes in vocal pace. Corrections last for this lookup only. Without a usable duration, plain lyrics remain scrollable.
+
+One background worker reads embedded FLAC or folder artwork on local disks, then the matching saved album JPG in The Archive. For Navidrome or Ampache, try The Archive first and then the existing authenticated cover request to that library. No automatic external artwork lookup. The WebView receives only decoded 256 × 256 pixels for the current selection. The existing LRCLIB lookup and ChickenShield web restrictions remain in place.
+
+Run `node tests/lyrics.js` and, with Google Chrome installed, `node tests/lyrics_layout.js`. Check rapid track changes, backward seeks and skin changes during playback on Windows, including an archived album and a track without art.
+
+### Folder hints
+
+Album Information reads the immediate album folder, for example `Artist - Album (1973) [Japan First Press] [Vinyl 24-96]`. Recognized annotations appear separately from tags and measured track audio. Conflicting hints for the same field are dropped. For local files with no album tag, right-click the track title. Missing album and artist names inferred from the folder are marked `(folder)`.
+
+For Navidrome or Ampache, use only a path already included in a song or album response. Retain only standardized hints in the in-memory track cache. Never forward folder-derived data to lyrics, discovery or providers, or change the files. See `src/folder_hints.h`, `tests/folder_hints.cpp` and `tests/egg_windows.py`.
+
+## Manual Fetch Metadata
+
+From either information window, choose **Fetch Metadata**. Review or edit the tag-derived public names, then explicitly search one service. Local folder hints never populate the search box. Choose a result to preview it. **Save text** writes the displayed material and its source into The Archive. Existing copies require replacement confirmation. The original music and tags stay untouched.
+
+- MusicBrainz returns up to 25 candidates. Select a specific release by credit, date, format, country and catalogue number. Keep artist, release group and release IDs distinct. The saved source link records the selected ID. Never reuse the first match as proof of identity.
+- English Wikipedia search is independent. Preview introductions in plain text and retain attribution, revision link and CC BY-SA 4.0 notice with the excerpt.
+- **Fetch front cover** uses the selected MusicBrainz release. Request the 500 px front thumbnail via Cover Art Archive. The HTTP clients never automatically follow redirects. Validate each HTTPS handoff against the exact release and file, from CAA to archive.org and optionally a numbered US or Canadian storage host. Check the original ChickenShield mode at each step. Fail closed on any other route. Only save JPEGs on explicit confirmation of permission. Prefer the original embedded or folder artwork.
+- **Fetch artist photo** uses the selected artist's MusicBrainz ID, its Wikidata relation and P18 image, or the selected English Wikipedia page's free lead image. Check the preview. A page may show a different subject. Request only matching JPEG thumbnails on `thumb.wikimedia.org` or the legacy `upload.wikimedia.org` host. Match the complete HTTPS origin and the selected filename, with no redirects. Strip the known Commons imageinfo UTM suffix before validation and reject other queries. The Windows fixture verifies that both the manual MusicBrainz → Wikidata path and Wikipedia preview request the bare thumbnail path. Require a supported license and credit. Keep attribution with the offline JPEG in a UTF-8 comment, independent of the biography.
+- **Preview art on selection** starts unchecked each time Fetch Metadata opens. Enabling it requests the selected image and later selections in that dialog only. Never fetch images on playback, opening the dialog or receiving a list. Display progress and errors in the image area, distinguish a missing edition cover from service errors, and leave all saving to the user. Both paths use the same network policy, 2 MiB download bound and JPEG validation.
+
+Search results are held in memory for up to ten minutes, with a 24-query limit per provider and expiry on next use. The provider workers use the shared MusicBrainz request gate and bounded JSON reader. Closing a lookup discards late results. No account or vault unlock required. See `src/metadata_lookup.inc`, `src/metadata_fetch.inc`, `tests/metadata_results.cpp`, `tests/metadata_fetch.cpp` and `tests/egg_windows.py`.
+
+**MusicBrainz HTTP 502 and 503** — Metadata Forge and Rabbit Hole share the same bounded retry policy. After HTTP 429, 502 or 503, allow at most two retries with 2 s and 4 s backoff. Honor longer numeric Retry-After delays up to 10 s. Stop on larger or unrecognized values. Never switch providers or network modes to recover a manual search. Failed searches do not populate the session cache. The image panel displays the search error so a service outage is distinguishable from a successful empty search.
+
+**Next session** — Verify real-world match quality and cover routes before building background downloads. Add confirmed identity bindings separate from free text before using saved matches automatically. Keep providers and background work opt-in. Discogs and Fanart.tv remain proposals.
 
 ## Local data and windows
 
@@ -15,23 +49,72 @@ Each adapter takes a minimal public query or confirmed ID and returns candidates
 
 | Adapter | Proposed role and reuse |
 | --- | --- |
-| MusicBrainz | Resolve artists, release groups and individual releases separately. Reuse the shared request gate, bounded JSON parser and 429/503 retry handling. |
+| MusicBrainz | Resolve artists, release groups and individual releases separately. Reuse the shared request gate, bounded JSON parser and 429/502/503 retry handling. |
 | Discogs | Supplement a selected edition with credits, label, catalogue number, country and format. Keep master and release IDs distinct. |
 | Fanart.tv | Offer optional artist and album artwork for a confirmed compatible ID. Never silently enable another provider to obtain an ID. |
 
-Keep providers individually off by default. Only an explicit lookup may send allowlisted public fields. No paths, server URLs, library dumps, history, telemetry, cookies, scripts or WebView. Route every API and image request through `https_request.h` and ChickenShield. Reject unapproved hosts and redirects. A failed VPN binding must never fall back to direct access.
+Keep providers individually off by default. In stage 2 only an explicit lookup may send allowlisted public fields. No paths, server URLs, library dumps, history, telemetry, cookies, scripts or WebView. Route every API and image request through `https_request.h` and ChickenShield. Reject unapproved hosts and redirects. A failed VPN binding must never fall back to direct access.
 
 Before enabling each adapter, verify current authentication, limits, attribution and cache rights. Egg Vault needs distinct Use Only service and destination bindings for new secrets. Require safe header support on both HTTPS paths. Keep the adapter unavailable if this cannot be met. Never put secrets in URLs, logs, caches or exports. Preserve 0.55 lock and reauthentication rules.
 
-Reuse the session cache pattern from Rabbit Hole. Coalesce identical requests by provider, entity type and ID or normalized query. Bound entries and expiry per provider. Keep artwork separate from the audio cache. No persistent enrichment cache in the foundation. Discard late results after close or subject change. Keep local content visible on failure.
+Reuse the session cache pattern from Rabbit Hole. Coalesce identical requests by provider, entity type and ID or normalized query. Bound entries and expiry per provider. Keep artwork separate from the audio cache. Keep provider responses in memory only in the foundation. The Archive stores only explicitly imported or saved material independently. Discard late results after close or subject change. Keep local content visible on failure.
+
+## The Archive · offline artist and album material
+
+**Local import** — In either information window, import a local UTF-8 TXT (up to 256 KiB) and JPG/JPEG (up to 16 MiB) or clear the saved copies for that subject. No new network calls. See `src/metadata_archive.inc` and `tests/egg_windows.py`. Artist copies use exact credit per server or local collection, so namesakes within a source may share them. Albums use the local folder and title, or server and album ID with a per-track fallback. These are provisional keys, not provider matches. The Archive stores ordinary local files, never secrets. Automatic retrieval and the modes below are planned.
+
+Keep the entire music collection read-only, including writable drives, seedbox folders and linked files. Never rename, move, retag or write sidecars. Keep offline material separate from the audio cache under `%LOCALAPPDATA%\MANTRA\MetadataForge`. Use opaque keys, local paths only and bounded, validated UTF-8 text and JPEG files. A bad download or failed refresh must leave the last good copy intact.
+
+Show biographies and artist portraits in Artist Information, and album notes and missing covers in Album Information. Prefer existing embedded and folder artwork. Treat the artist, release group and specific edition separately. A title alone cannot identify an edition. With sparse tags, ask for a match or keep the material local to that source. Only confirmed identities can link Navidrome and Ampache. Never silently replace user material.
+
+| Mode | Planned behavior |
+| --- | --- |
+| Manual (default) | Read saved material offline. Only fetch on explicit request with the relevant provider enabled. |
+| On Playback (opt-in) | Queue missing items for the playing subject. Coalesce repeats, yield to streaming and never prompt for credentials. |
+| Library Enrichment (separate opt-in) | Preview the selected scope and data shared. Process incrementally with pause, resume, cancellation, provider limits and a storage budget. Never upload a catalogue. |
+
+**Provider work after matching** — Verify offline storage rights for each field and image. Record source, attribution, retrieval time and any expiry. Skip items without permission. Keep the provider session cache transient. Add a way to inspect storage, refresh individual items and remove archived copies. Disable automatic modes by default and cancel pending network work on opt-out, vault lock or policy changes. Reuse ChickenShield and Egg Vault as above. No automatic fallback to a different provider.
+
+**Acceptance** — Test sparse tags, same-name artists, conflicting editions, cached reads after an offline restart, invalid or oversized files, redirected paths, interrupted refresh and cancellation. Verify unchanged music files and directory contents, no archive traffic by default, uninterrupted playback under load, and no credential prompts on background jobs.
 
 ## Implementation order and acceptance
 
-1. **Next session** — Wire both menu actions to local-only windows. Extend `tests/audio_modes.py` menu checks and test simultaneous windows, track changes during selection, missing tags, custom skins, uninterrupted playback and zero additional requests with a locked vault.
-2. Add the common result model, session cache and optional MusicBrainz adapter. Test ambiguous matches, cancellation, stale results, 429/503, timeouts and offline recovery with fixtures.
+1. **Stage 1** — Wire both menu actions to local-only windows. Extend `tests/audio_modes.py` menu checks and test simultaneous windows, track changes during selection, missing tags, custom skins, uninterrupted playback and zero additional requests with a locked vault.
+2. Manual lookup adds the common result model, session cache and optional MusicBrainz adapter. Test ambiguous matches, cancellation, stale results, 429/502/503, timeouts and offline recovery with fixtures.
 3. Add Discogs and then Fanart.tv independently after the security and terms review. Test wrong destinations, locked credentials, VPN loss and malformed or oversized responses using synthetic data.
 
 Before any future release, run all mandatory Windows, ChickenShield, Egg Vault, discovery and audio checks per `AGENTS.md`. Live availability remains advisory.
+
+## ChickenShield Gateway
+
+Use **Status → ChickenShield / Network → Enable CLUCKIFY Proxy Lock** after setting up the local listener and app rules in CLUCKIFY. This opt-in choice replaces the adapter preference for this Windows user. It never edits the system proxy. Disabling it explicitly selects Windows networking. Choose the VPN adapter again if needed. Avoid running older builds alongside the preview.
+
+Native HTTPS uses a fixed proxy at `127.0.0.1:3687` with hostname CONNECT. Only adapter mode may enter ChickenShield’s own DNS, SMB or OpenDNS test. The proxy setting is a distinct registry value type so older players reject it as an invalid GUID. Stop active transfers before switching. After using SMB, the adapter test or a WebView, close all players and reopen before enabling Proxy Lock. WebView2 stays blocked under either protection mode. Psychedelic Mode uses a separate offline renderer. Local files and authorised cached tracks remain available. No change to Egg Vault, remote files or external service opt-ins.
+
+**Protected Lyrics** — Both protected modes open a native window with local or archived cover art. Each LRCLIB request requires confirmation of the displayed tags and duration. No filename fallback, folder hints, automatic network lookup, web runtime or persistent lyrics cache. The request uses the shared HTTPS transport pinned to the original route and adapter. Close and reopen Lyrics to change routes. A track change invalidates pending consent, discards late results and clears the displayed lyrics. Ordinary mode retains the existing WebView. Tests cover bounded LRC parsing, plain text, blocked web startup and synthetic LRCLIB traffic through a local CONNECT proxy.
+
+**Test scope** — The packaged Windows fixture exercises the menu, restart, blocked WebView entry points, TLS GET and POST through a local CONNECT listener and a direct-connection trap after proxy loss. CLUCKIFY must enforce app identity and VPN requirements separately. MANTRA cannot verify the listener’s identity or its upstream route. A configured proxy never earns a green VPN indicator.
+
+**Manual check** — With the new executable approved in CLUCKIFY, stream an uncached track without relying on the Windows proxy. Check the observed destination and check for blocked adapter DNS attempts. Stop the listener with the app lock still enforced. A different uncached track should fail while local and cached playback continue. Restore the listener and retry.
+
+### Offline Psychedelic Mode
+
+The player embeds a native renderer and starts it in a fresh AppContainer using the same isolation checks as Album Forge. Before resume, verify the expected AppContainer SID, zero capabilities and membership in a kill-on-close job. Child creation is restricted. Pass only an unnamed shared frame and a wake event to the worker. Limit its environment to Windows application data and system folder locations. The player supplies 24 smoothed bands, the scene index and aspect ratio. It draws a fixed-size BGRX image and owns all window controls. No script, external preset, vault API, library path or remote resource is required. Failure must never start WebView2.
+
+The Windows UI tests require the first rendered frame in both protected modes, scene switching, closed web entry points and ordinary-mode WebView lifecycle checks. A separate disposable probe must see denied IPv4 and IPv6 connections under the same worker policy while the unsandboxed control can connect. Check the real display and audio continuity during fullscreen playback on the listening PC.
+
+### Planned next · The Bawk Collective
+
+### Permission changes on update
+
+1. Embed a versioned network manifest in `MANTRA.exe` as a Windows resource. Declare each feature's destinations or server types, protocols, ports, DNS needs and helper processes. For a user-configured library, declare “a Navidrome server you choose”. Keep actual private addresses, paths, credentials and tokens out of the manifest.
+2. CLUCKIFY should read the resource without running the program. Compare the whole executable's SHA-256 with the locally approved fingerprint. A change requires review. The initial fingerprint alone cannot establish publisher identity. Add publisher verification with signed releases later.
+3. Show changes against the last locally approved permissions. Keep new or expanded access disabled until the user approves it. For example, declining Discogs must leave approved music playback working. A signature never grants permissions. Honour prior denials and retire removed permissions.
+4. Compare observed destinations with the approved profile. Distinguish blocked attempts, successful connections and gaps in observation. A quiet cache hit proves nothing about routing. Check WebView2 processes separately. Keep the ordinary WebView distinct from protected native LRCLIB requests when describing coverage.
+
+**Acceptance checks** — Exercise a changed binary with identical permissions, a new optional destination, a rejected request, a modified manifest, loss of the proxy and uncached playback. Verify that no personal server details enter the distributed resource.
+
+**Offline Easter egg** — Seven clicks on the chicken in About reveal “THE BAWK COLLECTIVE” on a dark background. Use bundled resources only. No network request, telemetry or vault access.
 
 # MANTRA 0.55
 

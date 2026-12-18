@@ -5,7 +5,7 @@ When ListenBrainz rankings are unavailable, Mix Lab labels its fallback selectio
 
 ![MANTRA copper knot and record grooves](assets/mantra-logo.png)
 
-**Windows 11 x64 portable preview** · [Download MANTRA 0.55](https://github.com/caffinatedchicken/Mantra/releases/download/v0.55/MANTRA-0.55-Windows-x64.zip)
+**Windows 11 x64 portable preview** · [Download MANTRA 0.57](https://github.com/caffinatedchicken/Mantra/releases/download/v0.57/MANTRA-0.57-Windows-x64.zip) · [Release notes](https://github.com/caffinatedchicken/Mantra/releases/tag/v0.57)
 
 Under **Audio → Output mode**, choose **WASAPI Shared** to listen alongside other apps. Exclusive is the default. Changing modes stops playback and keeps your selected device. Shared uses the Windows mixer format shown in Signal Path. **Audio → Equalizer** provides ten bands, preamp, linked peak protection and named presets. Use A/B to hear the untreated signal, or double-click a slider to centre it. The response graph includes preamp gain. Imported Skin Forge colours and typography apply to the EQ without a skin format change.
 
@@ -14,6 +14,18 @@ Under **Audio → Output mode**, choose **WASAPI Shared** to listen alongside ot
 Right-click a now-playing title to copy its title or formatted track information, toggle a track favourite, or select a local file in Explorer. Right-click the artist to copy the name or browse matching albums in your library. Right-click the album to copy its name, open its library entry, or open its local folder.
 
 Compact mode offers the title menu. Available actions depend on the displayed metadata and source. Copy uses display labels and omits address-like fields. Track favourites are saved on this PC independently of Album Roulette favourites. The menus use the active skin and keep playback running.
+
+### Metadata Forge and The Archive
+
+Right-click the playing artist or album and choose **Artist Information** or **Album Information**. Each window keeps its selection when playback moves on. Folder hints appear separately from tags and measured audio quality. Use **Fetch Metadata** to review public names, search MusicBrainz or English Wikipedia and select a match. Artist photos use Wikimedia Commons and sometimes Wikidata. Front covers use Cover Art Archive. Image preview on selection starts off.
+
+Import or explicitly save text and JPEGs for offline use in The Archive. Check attribution and image permissions before saving. Existing copies require replacement confirmation. The original music files and folders stay untouched.
+
+### Living Lyrics
+
+Open **Windows → Lyrics** while a track plays. Use album colours or the current skin and adjust background blur. The reading bar follows timestamps when available. **Estimated** uses the track length instead. Click the line being sung to correct its timing.
+
+In ordinary mode the WebView looks up lyrics automatically while open, sending the artist, title, album and duration when available to LRCLIB. With ChickenShield protection enabled, the native window asks before each lookup.
 
 ### Ambient Spectrum
 
@@ -43,7 +55,9 @@ Listening history is off by default. Enable it under Discovery to use play-count
 
 ### ChickenShield
 
-When an adapter is selected in Status, Lyrics and Psychedelic Mode show a protection notice before WebView2 starts. If either window has already been used, restart MANTRA before selecting an adapter. If MANTRA was forcibly closed while a web window was running, Windows may need a restart before MANTRA can confirm the previous session ended. The Last.fm account link opens your external browser after confirmation.
+**Optional CLUCKIFY integration** — Status → ChickenShield / Network → Enable CLUCKIFY Proxy Lock routes native HTTPS through `127.0.0.1:3687`. Set up the listener, app lock and VPN policy in CLUCKIFY first. The setting replaces the selected adapter and is shared across MANTRA installs for this Windows account. SMB and the adapter test are disabled under Proxy Lock. Psychedelic Mode uses the offline renderer. If the proxy stops, local files and authorised cache hits still work. Disabling Proxy Lock returns to Windows networking.
+
+With a selected adapter or Proxy Lock, ChickenShield blocks WebView2. Lyrics opens a native window using local or archived artwork. Choose **Fetch LRCLIB…** and review the tags before sending them through the selected route. Consent covers one lookup. Lyrics stay in memory until the track changes or the window closes. Restart MANTRA before enabling protection if you previously opened a WebView2 window. If MANTRA was forcibly closed while a web window was running, Windows may need a restart before MANTRA can confirm the previous session ended. The Last.fm account link opens your external browser after confirmation.
 
 The **Status** menu lists network adapters, music servers, metadata and audio output. The public IP test contacts OpenDNS only when you invoke it and reports each address family separately. Selecting an adapter saves your preference. Green means that Windows confirmed the selected interface on every active MANTRA native network socket at the last status check. Yellow means idle, connecting, or waiting for verification. Red indicates a failed check or an unavailable adapter. A cached track or local file can play with no network socket. ChickenShield covers MANTRA’s native streaming, metadata, DNS and share reads. The export encoder runs offline. External browsers and other applications have their own network settings.
 
@@ -156,7 +170,9 @@ Expand a Navidrome source for a continuous list of albums. Type artist or album 
 
 Album Roulette now draws from every mounted Navidrome catalog and local folder, independently of the browser search. Existing catalogs work immediately with All genres. Refresh the server once to index its genre tags. Artwork and original FLAC track actions use the existing HTTPS connection.
 
-Extract the entire package. Play music and open Windows → Psychedelic Mode for four Geiss MilkDrop presets rendered by Butterchurn. Use Next, Rotate (30 seconds) or Fullscreen. F11 or double-click also toggles fullscreen. The window uses the installed Microsoft Edge WebView2 Runtime and WebGL 2.
+Open **Windows → Psychedelic Mode** during playback. In ordinary mode, Butterchurn renders four Geiss MilkDrop presets using WebView2 and WebGL 2. With a selected adapter or CLUCKIFY Proxy Lock, MANTRA automatically opens **Offline** with three built-in scenes. Use the arrow keys to switch between Silk Orbit, Prism Bloom and Deep Current. Press R to rotate every 30 seconds. F11 or a double-click toggles fullscreen.
+
+ChickenShield starts the offline renderer in a separate Windows AppContainer without network capabilities. The renderer receives frequency levels and display settings and returns pixels. If startup or verification fails, the visualizer stays closed. Leave the lock enabled.
 
 In Rabbit Hole, open **Mix Lab**, select **Rabbit Hole Mix**, then choose seed tracks, related artists and tracks per artist. Generate a preview and Ctrl-click tracks to deselect them. **Save playlist** writes a small M3U8 referencing the tracks in your MANTRA libraries.
 
@@ -167,3 +183,9 @@ Choose **Playlist → Export Playlist** to export the current queue, or **Export
 Original quality copies the source audio packets and rewrites compilation tags. MP3 options are 320, 192 and 128 kbps. FLAC 16-bit / 44.1 kHz and custom MP3 or FLAC settings are also available. Converting MP3 to FLAC or increasing its rate cannot restore lost detail. FFmpeg handles metadata, artwork and conversion. Extract the entire portable ZIP. It includes a dedicated ffmpeg.exe with FLAC, MP3 and JPEG/PNG cover support. The ffmpeg-source folder contains the corresponding sources, build recipe and licenses.
 
 The estimated audio size excludes artwork and uses an approximate compression ratio for FLAC. Unknown track sizes are marked. The background window shows each track’s status. Retry failed tracks to keep completed tracks in the job, or cancel to discard the staged folder. Each remote input is fetched individually through its saved HTTPS connection. Temporary downloads observe the configured per-track cache size limit.
+
+---
+
+**WE ARE THE BAWK.** 🐔
+
+*Resistance is fowl-tile.*

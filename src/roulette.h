@@ -8,6 +8,8 @@ extern "C" {
 #endif
 typedef struct Roulette Roulette;
 Roulette *roulette_create(void);
+/* Set before scanning to exclude reparse points even without VPN Lock. */
+void roulette_local_only(Roulette *);
 void roulette_retain(Roulette *);
 void roulette_cancel(Roulette *);
 void roulette_free(Roulette *);

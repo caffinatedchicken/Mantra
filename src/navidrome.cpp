@@ -23,7 +23,7 @@
 #include "nav_ref.h"
 #include "mp3_path.h"
 #include "nav_quality.h"
-#include "source_hint.h"
+#include "folder_hints.h"
 #include <mutex>
 #include <memory>
 #include <string>
@@ -31,11 +31,13 @@
 using std::wstring;
 using std::string;
 static std::mutex quality_lock;
-static std::map<std::pair<wstring,string>,NavQuality> hints,probed;
+struct TrackHint {NavQuality audio;wstring folder;};
+static std::map<std::pair<wstring,string>,TrackHint> hints;
+static std::map<std::pair<wstring,string>,NavQuality> probed;
 static std::map<std::pair<wstring,string>,string> track_albums;
 #include "vault_accounts.h"
 struct Query{
-    bool vaulted=false,requestedAudio=false;
+    bool vaulted=false,requestedAudio=false,gatewayFailed=false;
     wstring url,user,password,status,key;
     string album_id,song_id,cover_id;
     bool mix_metadata=false;
@@ -51,10 +53,6 @@ struct Query{
     std::atomic<bool> cancelled{false};
     std::atomic<bool> done{false};
     ~Query(){SecureZeroMemory(password.data(),password.size()*sizeof(wchar_t));}
-};
-struct Internet{
-    HINTERNET h=nullptr;
-    ~Internet(){if(h)WinHttpCloseHandle(h);}
 };
 static string utf8(const wstring &w){
     int n=WideCharToMultiByte(CP_UTF8,0,w.data(),w.size(),nullptr,0,nullptr,nullptr);
@@ -132,9 +130,12 @@ static bool parse(Query &q,const std::vector<BYTE> &bytes){
             if(!wcscmp(name,L"subsonic-response"))root=attribute(r,L"status")==L"ok";
             else if(root && q.describe && !wcscmp(name,L"song") && utf8(attribute(r,L"id"))==q.song_id){
                 auto album=attribute(r,L"albumId");
-                if(!album.empty()){
+                auto path=attribute(r,L"path");
+                auto summary=folder_hints::server_summary(path);
+                if(!album.empty() || !path.empty()){
                     std::lock_guard<std::mutex> guard(quality_lock);
-                    track_albums[{q.key,q.song_id}]=utf8(album);
+                    if(!album.empty())track_albums[{q.key,q.song_id}]=utf8(album);
+                    if(!path.empty())hints[{q.key,q.song_id}].folder=std::move(summary);
                 }
                 list=true;q.artist_name=attribute(r,L"artist");q.album_name=attribute(r,L"album");q.song_name=attribute(r,L"title");
                 q.song_seconds=wcstoul(attribute(r,L"duration").c_str(),nullptr,10);q.song_bytes=wcstoull(attribute(r,L"size").c_str(),nullptr,10);
@@ -155,7 +156,14 @@ static bool parse(Query &q,const std::vector<BYTE> &bytes){
                 if(slash!=wstring::npos)meta.medium=medium_words(path.substr(0,slash).c_str());
                 if(q.mix_metadata){q.mix_titles.push_back(title);q.mix_artists.push_back(attribute(r,L"artist"));q.durations.push_back(numeric(L"duration",86400));}
                 q.qualities.push_back(meta);
-                {std::lock_guard<std::mutex> lock(quality_lock);hints[{q.key,id}]=meta;track_albums[{q.key,id}]=q.album_id;}
+                auto summary=folder_hints::server_summary(path);
+                {
+                    std::lock_guard<std::mutex> lock(quality_lock);
+                    auto &hint=hints[{q.key,id}];
+                    hint.audio=meta;
+                    if(!path.empty())hint.folder=std::move(summary);
+                    track_albums[{q.key,id}]=q.album_id;
+                }
                 for(auto &c:title)if(c<32 || c==L'\\' || c==L'/')c=L' ';
                 auto encoded_id=hex((BYTE*)id.data(),id.size());
                 wchar_t num[24];swprintf(num,24,L"%02u · ",(unsigned)q.songs.size()+1);
@@ -179,10 +187,13 @@ static bool parse(Query &q,const std::vector<BYTE> &bytes){
 #include "https_request.h"
 // Packaged integration check through the same GET/POST and response reader
 // used by discovery and streaming. It accepts no credentials or arbitrary URL.
-extern "C" int verify_tunnel_https(const wchar_t *host){
+extern "C" int verify_tunnel_https(const wchar_t *host,BOOL gateway){
+    MetadataPolicy mode;
+    if(!mode.capture() || mode.route!=(gateway?ROUTE_CLUCKIFY:ROUTE_ADAPTER))return 1;
     for(bool post:{false,true}){
         Request r;std::string form="fixture=1";
-        if(!r.open(host,8443,L"/test",post?&form:nullptr) || !r.protected_handle || r.status!=200)return 1;
+        if(!r.open(host,8443,L"/test",post?&form:nullptr,&mode) ||
+           (gateway?!r.proxy:!r.protected_handle) || r.status!=200)return 1;
         std::string data;char buf[32];DWORD got=0;
         do{
             if(!r.read(buf,sizeof(buf),&got) || data.size()+got>32)return 1;
@@ -217,10 +228,9 @@ static bool open_request(Query &q,Request &r){
     else if(!q.song_id.empty())body+="&format=raw&id="+encoded(q.song_id);
     else if(!q.album_id.empty())body+="&id="+encoded(q.album_id);
     else body+="&type="+string(q.sync?"alphabeticalByName&size=200":"newest&size=50")+"&offset="+std::to_string(q.offset);
-    q.status=L"Connection failed. Check the HTTPS address, certificate and selected adapter.";
     bool opened=r.open(host.c_str(),u.nPort,path.c_str(),&body);
     SecureZeroMemory(body.data(),body.size());
-    if(!opened)return false;
+    if(!opened){q.status=r.failure();return false;}
     auto code=r.status;
     if(code!=200){
         q.status=L"Server returned HTTP "+std::to_wstring(code)+L". Check the server base URL.";return false;
@@ -270,7 +280,7 @@ extern "C" bool nav_quality(const wchar_t *path,unsigned *bits,unsigned *rate,in
     NavRef ref;if(mp3_path(path) || !nav_ref(path,ref))return false;
     auto key=std::make_pair(ref.key,ref.id);NavQuality meta;
     {std::lock_guard<std::mutex> lock(quality_lock);
-     auto it=hints.find(key);if(it!=hints.end())meta=it->second;
+     auto it=hints.find(key);if(it!=hints.end())meta=it->second.audio;
      auto saved=probed.find(key);if(saved!=probed.end()){
          *bits=saved->second.bits;*rate=saved->second.rate;*medium=saved->second.medium;return true;
      }}
@@ -404,7 +414,9 @@ extern "C" void nav_describe_track(const wchar_t *path,wchar_t *artist,wchar_t *
     }
 }
 
+#include "metadata_cover.h"
 #include "rabbit.inc"
+#include "metadata_info.inc"
 extern "C" void forge_playlist(HWND owner,int count,const wchar_t* (*path)(int)){
     if(!count){MessageBoxW(owner,L"Add tracks to the playlist first.",L"Album Forge",MB_OK);return;}
     std::vector<MixTrack> tracks;

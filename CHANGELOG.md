@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.57 · Living Lyrics, Metadata Forge and ChickenShield Gateway
+
+- Follow timed lyrics or adjust the estimated reading bar for plain text. Choose album or skin colours and background blur.
+- Open Artist and Album Information, review folder hints, search metadata manually and keep local text and JPEGs in The Archive. Includes the 0.56 development milestone.
+- Route native HTTPS through optional CLUCKIFY Proxy Lock. Protected playback uses native, per-request Lyrics and an offline Psychedelic Mode renderer.
+
 ## 0.55 · Egg Vault Session Fix
 
 Unlock once for playback and navigation. The optional fixed timeout defaults to off, including for the old 10-minute default. Other saved intervals remain active. Reveal and Copy still require the master password every time.

@@ -24,9 +24,9 @@ static HBITMAP thumbnail(Gdiplus::Bitmap &src){
     dst.GetHBITMAP(Gdiplus::Color(255,27,25,24),&result);
     return result;
 }
-static HBITMAP read_cover(const wchar_t *sample,uint64_t offset,unsigned bytes){
+static HBITMAP read_cover(const wchar_t *sample,uint64_t offset,unsigned bytes,bool local_only){
     LocalStorageAccess access;
-    if(!sample || !access.allows(sample))return nullptr;
+    if(!sample || !access.allows(sample) || (local_only && !shield_plain_local(sample)))return nullptr;
     if(bytes && bytes<=16*1024*1024){
         FILE *f=_wfopen(sample,L"rb");
         if(f){
@@ -46,23 +46,30 @@ static HBITMAP read_cover(const wchar_t *sample,uint64_t offset,unsigned bytes){
     for(auto base:{L"cover",L"folder",L"front"})for(auto ext:{L".jpg",L".png",L".jpeg"}){
         auto path=folder+base+ext;
         WIN32_FILE_ATTRIBUTE_DATA att;
-        if(!access.allows(path) || !GetFileAttributesExW(path.c_str(),GetFileExInfoStandard,&att) || att.nFileSizeHigh ||
+        if(!access.allows(path) || (local_only && !shield_plain_local(path.c_str())) || !GetFileAttributesExW(path.c_str(),GetFileExInfoStandard,&att) || att.nFileSizeHigh ||
            !att.nFileSizeLow || att.nFileSizeLow>16*1024*1024)continue;
         Gdiplus::Bitmap src(path.c_str());
         if(auto image=thumbnail(src))return image;
     }
     return nullptr;
 }
-extern "C" HBITMAP load_cover(const wchar_t *sample,uint64_t offset,unsigned bytes){
+static HBITMAP decode_cover(const wchar_t *sample,uint64_t offset,unsigned bytes,bool local_only){
     HRESULT com=CoInitializeEx(nullptr,COINIT_MULTITHREADED);
     Gdiplus::GdiplusStartupInput input;ULONG_PTR token;
     HBITMAP image=nullptr;
     if(Gdiplus::GdiplusStartup(&token,&input,nullptr)==Gdiplus::Ok){
-        try{image=read_cover(sample,offset,bytes);}catch(...){}
+        try{image=read_cover(sample,offset,bytes,local_only);}catch(...){}
         Gdiplus::GdiplusShutdown(token);
     }
     if(SUCCEEDED(com))CoUninitialize();
     return image;
+}
+
+extern "C" HBITMAP load_cover(const wchar_t *sample,uint64_t offset,unsigned bytes){
+    return decode_cover(sample,offset,bytes,false);
+}
+HBITMAP local_album_cover(const wchar_t *sample,uint64_t offset,unsigned bytes){
+    return decode_cover(sample,offset,bytes,true);
 }
 
 #include <shlwapi.h>

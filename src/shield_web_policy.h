@@ -34,19 +34,39 @@ static HANDLE web_policy_lock(void){
     return NULL;
 }
 static void web_policy_unlock(HANDLE lock){ReleaseMutex(lock);CloseHandle(lock);}
-LONG shield_request_mode(GUID *adapter,HANDLE *lease){
+static HANDLE network_lease(const WCHAR *kind){
+    WCHAR name[256];
+    return policy_name(kind,name)?CreateEventW(NULL,TRUE,FALSE,name):NULL;
+}
+static ShieldRoute acquire_route(GUID *adapter,HANDLE *lease,BOOL https){
     *lease=NULL;
     HANDLE lock=web_policy_lock();
-    if(!lock)return ERROR_BUSY;
-    LONG rc=share_adapter(adapter);
-    if(rc==ERROR_FILE_NOT_FOUND || rc==ERROR_PATH_NOT_FOUND){
-        wchar_t name[256];
-        if(policy_name(L"native-network-active-v1",name))
-            *lease=CreateEventW(NULL,TRUE,FALSE,name);
-        rc=*lease?ERROR_SUCCESS:ERROR_ACCESS_DENIED;
+    if(!lock)return ROUTE_BLOCKED;
+    ShieldRoute route=shield_route(adapter);
+    if(route==ROUTE_SYSTEM || (https && route!=ROUTE_BLOCKED)){
+        *lease=network_lease(route==ROUTE_SYSTEM?L"native-network-active-v1":L"protected-https-active-v1");
+        if(!*lease)route=ROUTE_BLOCKED;
     }
     web_policy_unlock(lock);
-    return rc;
+    return route;
+}
+LONG shield_request_mode(GUID *adapter,HANDLE *lease){
+    return acquire_route(adapter,lease,FALSE)==ROUTE_BLOCKED?ERROR_ACCESS_DENIED:ERROR_SUCCESS;
+}
+ShieldRoute shield_https_mode(GUID *adapter,HANDLE *lease){
+    return acquire_route(adapter,lease,TRUE);
+}
+// SMB handles may outlive their opener. Keep a process marker for adapter-only
+// I/O, including the asynchronous UDP probe, until this player exits.
+LONG shield_begin_adapter_io(GUID *adapter){
+    static HANDLE marker;
+    HANDLE lock=web_policy_lock();
+    if(!lock)return ERROR_BUSY;
+    BOOL allowed=shield_route(adapter)==ROUTE_ADAPTER;
+    if(allowed && !marker)marker=network_lease(L"adapter-io-used-v1");
+    LONG result=allowed && marker?ERROR_SUCCESS:ERROR_ACCESS_DENIED;
+    web_policy_unlock(lock);
+    return result;
 }
 static const WCHAR runtime_tickets[]=L"Software\\MANTRA\\ChickenShield\\PendingWebRuntimes";
 static LONG pending_web_count(void){
@@ -88,8 +108,7 @@ BOOL shield_allow_web(HWND owner){
     BOOL allowed=FALSE;
     if(lock){
         GUID guid;
-        LONG rc=share_adapter(&guid);
-        if(rc==ERROR_FILE_NOT_FOUND || rc==ERROR_PATH_NOT_FOUND){
+        if(shield_route(&guid)==ROUTE_SYSTEM){
             wchar_t name[256];
             if(!runtime_marker && policy_name(L"web-runtime-used-v1",name))runtime_marker=CreateEventW(NULL,TRUE,FALSE,name);
             allowed=runtime_marker!=NULL;
@@ -100,39 +119,49 @@ BOOL shield_allow_web(HWND owner){
                              L"ChickenShield",MB_OK|MB_ICONINFORMATION);
     return allowed;
 }
-static LONG select_shield_adapter(HWND owner,const GUID *adapter){
-    HANDLE lock=web_policy_lock();
-    if(!lock)return ERROR_BUSY;
-    wchar_t name[256];
-    if(!policy_name(L"web-runtime-used-v1",name)){web_policy_unlock(lock);return ERROR_ACCESS_DENIED;}
+static BOOL marker_absent(const WCHAR *kind){
+    WCHAR name[256];
+    if(!policy_name(kind,name))return FALSE;
     HANDLE marker=OpenEventW(SYNCHRONIZE,FALSE,name);
-    DWORD rc=marker?ERROR_BUSY:GetLastError();
-    if(marker)CloseHandle(marker);
-    if(rc==ERROR_FILE_NOT_FOUND){
-        if(!policy_name(L"native-network-active-v1",name)){web_policy_unlock(lock);return ERROR_ACCESS_DENIED;}
-        HANDLE active=OpenEventW(SYNCHRONIZE,FALSE,name);
-        rc=active?ERROR_BUSY:GetLastError();
-        if(active){
-            CloseHandle(active);web_policy_unlock(lock);
-            MessageBoxW(owner,L"A network request is still open. Stop streaming or let the request finish, then select the adapter again.",
-                        L"ChickenShield",MB_OK|MB_ICONINFORMATION);
-            return ERROR_BUSY;
-        }
-    }
-    if(rc==ERROR_FILE_NOT_FOUND && pending_web_count()!=0){
-        web_policy_unlock(lock);
-        MessageBoxW(owner,L"Windows has not confirmed that MANTRA’s web runtime finished. Close MANTRA and retry. If it was forcibly closed, restart Windows before enabling protection.",
-                    L"ChickenShield",MB_OK|MB_ICONINFORMATION);
+    if(!marker)return GetLastError()==ERROR_FILE_NOT_FOUND;
+    CloseHandle(marker);return FALSE;
+}
+static LONG select_shield_route(HWND owner,ShieldRoute target,const GUID *adapter,BOOL unlock_proxy){
+    HANDLE lock=web_policy_lock();
+    if(!lock){
+        MessageBoxW(owner,L"Network settings are busy. Try again.",L"ChickenShield",MB_OK|MB_ICONINFORMATION);
         return ERROR_BUSY;
     }
-    if(rc==ERROR_FILE_NOT_FOUND){
+    GUID current;
+    ShieldRoute old=shield_route(&current);
+    const WCHAR *reason=NULL;
+    BOOL web_busy=FALSE;
+    LONG rc=ERROR_SUCCESS;
+    if((old==ROUTE_CLUCKIFY)!=unlock_proxy)
+        reason=L"Network settings changed. Reopen Status before changing Proxy Lock.";
+    else if(target!=ROUTE_SYSTEM && !marker_absent(L"web-runtime-used-v1")){
+        web_busy=TRUE;
+        reason=L"A MANTRA session has used a web window. Close all MANTRA instances and select protection before opening Lyrics or Psychedelic Mode. The new selection has not been applied.";
+    }else if(target!=ROUTE_SYSTEM && pending_web_count()!=0)
+        reason=L"Windows has not confirmed that MANTRA’s web runtime finished. Close MANTRA and retry. If it was forcibly closed, restart Windows before enabling protection.";
+    else if((target!=ROUTE_SYSTEM && !marker_absent(L"native-network-active-v1")) ||
+            !marker_absent(L"protected-https-active-v1"))
+        reason=L"A network request is still open. Stop streaming or let the request finish, then try again.";
+    else if(target==ROUTE_CLUCKIFY && !marker_absent(L"adapter-io-used-v1"))
+        reason=L"Close all MANTRA instances after using SMB or testing an adapter. Then reopen MANTRA and enable Proxy Lock.";
+    else if(target==ROUTE_CLUCKIFY)
+        rc=RegSetKeyValueW(HKEY_CURRENT_USER,shield_key,L"Adapter",REG_SZ,gateway_tag,sizeof(gateway_tag));
+    else if(target==ROUTE_ADAPTER && adapter)
         rc=RegSetKeyValueW(HKEY_CURRENT_USER,shield_key,L"Adapter",REG_BINARY,adapter,sizeof(*adapter));
-    }
+    else if(target==ROUTE_SYSTEM){
+        rc=RegDeleteKeyValueW(HKEY_CURRENT_USER,shield_key,L"Adapter");
+        if(rc==ERROR_FILE_NOT_FOUND)rc=ERROR_SUCCESS;
+    }else rc=ERROR_INVALID_PARAMETER;
     web_policy_unlock(lock);
-    if(rc==ERROR_BUSY){
-        close_visual_for_shield();close_lyrics_for_shield();
-        MessageBoxW(owner,L"A MANTRA session has used a web window. Close all MANTRA instances, reopen the player, then select the adapter before opening Lyrics or Psychedelic Mode. The new selection has not been applied.",
-                    L"ChickenShield",MB_OK|MB_ICONINFORMATION);
+    if(web_busy){close_visual_for_shield();close_lyrics_for_shield();}
+    if(reason){
+        MessageBoxW(owner,reason,L"ChickenShield",MB_OK|MB_ICONINFORMATION);
+        return ERROR_BUSY;
     }
     return rc;
 }

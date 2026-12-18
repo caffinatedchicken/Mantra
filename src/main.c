@@ -29,7 +29,7 @@ extern void egg_registered(BOOL);
 #include "play_order.h"
 #include "track_action.h"
 
-#define MANTRA_BUILD L"0.55"
+#define MANTRA_BUILD L"0.57"
 enum { ID_OPEN_FLAC=100, ALBUM_ADD, PLAY, PAUSE, STOP, DEVICE, ALBUMS, TRACKS, REFRESH, RETRY96, ALWAYS96, REMOVE_ROOT, PLAYLIST, CLEAR_LIST, PREVIOUS, NEXT, SHUFFLE, REPEAT, TUNING, ROULETTE, FLOAT_LIBRARY, FLOAT_QUEUE, SAVE_NAMED, ADD_NAMED, NAVIDROME, NAV_SEARCH, VISUALIZER, CACHE_SETTINGS, AMPACHE, ARRANGE_WINDOWS, TUNE440,TUNE432,SHOW_SIGNAL_PATH,PLAYER_MENU,ABOUT_MANTRA,LYRICS,RABBIT,EXPORT_PLAYLIST,MODE_EXCLUSIVE,MODE_SHARED,OPEN_EQ,EGG_MENU, AMBIENT_OFF, AMBIENT_SUBTLE, AMBIENT_NORMAL, AMBIENT_VIVID };
 extern void forge_playlist(HWND,int,const wchar_t* (*)(int));
 extern void forge_close(void);
@@ -68,7 +68,7 @@ static HWND nav_search_box;
 extern int cache_percent(void);
 extern void cache_settings(HWND);
 extern void open_lyrics(HWND);
-extern void lyrics_position(const wchar_t*,const wchar_t*,const wchar_t*,unsigned,unsigned);
+extern void lyrics_position(const wchar_t*,const wchar_t*,const wchar_t*,const wchar_t*,unsigned,unsigned,BOOL);
 extern void open_visual(HWND);
 extern void nav_load(HWND);
 extern bool nav_expand(HTREEITEM);
@@ -386,8 +386,10 @@ static void refresh_position(void) {
         !InterlockedCompareExchange(&job.paused,0,0) ? L"Pause" : L"Play";
     wchar_t old[12];GetWindowTextW(pause_button,old,12);
     if(wcscmp(old,label))SetWindowTextW(pause_button,label);
-    lyrics_position(active?display_artist:L"",active?display_album:L"",active?display_title:L"",
-                    active?(unsigned)(total/rate):0,active?(unsigned)(frame*1000/rate):0);
+    lyrics_position(active && !lookup_thread && !display_pending?playing_path:L"",
+                    active?display_artist:L"",active?display_album:L"",active?display_title:L"",
+                    active?(unsigned)(total/rate):0,active?(unsigned)(frame*1000/rate):0,
+                    active && !lookup_thread && !display_pending && *lookup_job.title && !wcscmp(lookup_job.path,playing_path));
     if(!active)return;
     listening_tick(playing_path,display_artist,job.generation,rate,frame,total,GetTickCount64());
     if(dragging)frame=total*(unsigned)SendMessageW(seek_bar,TBM_GETPOS,0,0)/10000;
@@ -1106,14 +1108,15 @@ static LRESULT CALLBACK wnd(HWND h,UINT msg,WPARAM wp,LPARAM lp){
 }
 int WINAPI wWinMain(HINSTANCE instance,HINSTANCE previous,LPWSTR cmd,int show){
     egg_init();
+    extern int verify_tunnel_https(const wchar_t *,BOOL);
+    if(!wcscmp(cmd,L"--verify-gateway"))return verify_tunnel_https(L"mantra-nas.invalid",TRUE);
     if(!wcsncmp(cmd,L"--verify-https ",15)){
-        extern int verify_tunnel_https(const wchar_t *);
         int argc=0,result=64;
         wchar_t **argv=CommandLineToArgvW(GetCommandLineW(),&argc);
         if(argv && argc==3){
             const wchar_t *host=argv[2];
             if(!wcscmp(host,L"mantra-nas.invalid") || !wcscmp(host,L"fd37:97c3::78") || !wcscmp(host,L"192.0.2.79"))
-                result=verify_tunnel_https(host);
+                result=verify_tunnel_https(host,FALSE);
         }
         LocalFree(argv);return result;
     }
@@ -1176,7 +1179,7 @@ int WINAPI wWinMain(HINSTANCE instance,HINSTANCE previous,LPWSTR cmd,int show){
             SendMessageW(win,WM_COMMAND,MENU_FIRST,0);
             continue;
         }
-        if(!forge_key(&m) && !rabbit_dialog_key(&m) && !(roulette_window && IsDialogMessageW(roulette_window,&m)) &&
+        if(!forge_key(&m) && !metadata_key(&m) && !rabbit_dialog_key(&m) && !(roulette_window && IsDialogMessageW(roulette_window,&m)) &&
            !(floats[0] && IsDialogMessageW(floats[0],&m)) &&
            !(floats[1] && IsDialogMessageW(floats[1],&m)) && !IsDialogMessageW(h,&m)){
             TranslateMessage(&m);DispatchMessageW(&m);

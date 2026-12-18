@@ -3,6 +3,12 @@ set -eu
 cd "$(dirname "$0")/.."
 out=$(mktemp -d)
 trap 'rm -rf "$out"' EXIT
+for test in metadata_results metadata_fetch brainz_retry lyrics_text; do
+    c++ -std=c++17 "tests/$test.cpp" -o "$out/$test"
+    "$out/$test"
+done
+c++ -std=c++17 tests/folder_hints.cpp -o "$out/folder_hints"
+"$out/folder_hints"
 printf '#define DR_FLAC_IMPLEMENTATION\n#include "third_party/dr_flac.h"\n' | cc -O2 -I. -x c -c - -o "$out/flac.o"
 for test in discovery roulette_close roulette roulette_remote; do
     c++ -std=c++17 -O2 -pthread "tests/$test.cpp" src/roulette.cpp "$out/flac.o" -o "$out/$test"
@@ -19,3 +25,7 @@ done
 "$out/roulette_remote" "$out/music"
 c++ -std=c++17 tests/listening.cpp -ldl -o "$out/listening"
 "$out/listening" "$out/history.db"
+if command -v node >/dev/null; then
+    node tests/lyrics.js
+    if command -v google-chrome >/dev/null; then node tests/lyrics_layout.js; fi
+fi

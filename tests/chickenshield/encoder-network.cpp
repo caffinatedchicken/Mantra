@@ -36,18 +36,27 @@ static bool check_network(bool isolated){
     WSACleanup();
     return ipv4 && ipv6;
 }
-static bool exercise_encoder(){
+static bool exercise_worker(bool visual){
     if(!check_network(false))return false;
     wchar_t self[32768];
     DWORD size=GetModuleFileNameW(nullptr,self,32768);
     std::wstring failure;
-    EncoderSandbox sandbox(failure);
+    OfflineSandbox sandbox(failure,visual);
     if(!size || size>=32768 || !sandbox.create())return false;
-    auto exe=sandbox.dir/L"ffmpeg.exe";
+    auto exe=sandbox.dir/(visual?L"MANTRA-Visual.exe":L"ffmpeg.exe");
     if(!sandbox.stage(self,exe))return false;
     std::wstring command=L"\""+exe.wstring()+L"\" --isolated";
     PROCESS_INFORMATION process{};
-    if(!sandbox.launch(command,process))return false;
+    HANDLE job=nullptr,handles[2]{};
+    if(visual){
+        SECURITY_ATTRIBUTES sa{sizeof(sa),nullptr,TRUE};
+        job=CreateJobObjectW(nullptr,nullptr);
+        handles[0]=CreateFileMappingW(INVALID_HANDLE_VALUE,&sa,PAGE_READWRITE,0,4096,nullptr);
+        handles[1]=CreateEventW(&sa,FALSE,FALSE,nullptr);
+        if(!job || !handles[0] || !handles[1])return false;
+    }
+    if(!sandbox.launch(command,process,job,visual?handles:nullptr))return false;
+    if(visual)for(auto h:handles)CloseHandle(h);
     CloseHandle(process.hThread);
     DWORD code=1;
     if(WaitForSingleObject(process.hProcess,15000)==WAIT_OBJECT_0)
@@ -57,13 +66,14 @@ static bool exercise_encoder(){
         WaitForSingleObject(process.hProcess,INFINITE);
     }
     CloseHandle(process.hProcess);
+    if(job)CloseHandle(job);
     return code==0 && check_network(false);
 }
 int wmain(int argc,wchar_t **argv){
     if(argc==2 && !wcscmp(argv[1],L"--isolated"))return check_network(true)?0:1;
     if(argc!=1 || FAILED(CoInitializeEx(nullptr,COINIT_MULTITHREADED)))return 1;
-    bool ok=exercise_encoder();
+    bool ok=exercise_worker(false) && exercise_worker(true);
     CoUninitialize();
-    if(ok)puts("Both fixture listeners reachable before and after the isolated encoder received access denied on IPv4 and IPv6.");
+    if(ok)puts("Both fixture listeners reachable before and after the isolated encoder and visualizer test workers received access denied on IPv4 and IPv6.");
     return ok?0:1;
 }

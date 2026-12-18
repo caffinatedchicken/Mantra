@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
+#pragma once
 #include <wctype.h>
 enum { SOURCE_UNKNOWN,SOURCE_CD,SOURCE_VINYL };
 static int medium_words(const wchar_t *s){

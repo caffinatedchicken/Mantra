@@ -55,6 +55,7 @@ type shieldResponse struct {
     conn net.Conn
     cancel context.CancelFunc
     live func()bool
+    coverLocation string
 }
 
 func currentAdapter(guid *C.GUID,index int)bool{
@@ -107,7 +108,9 @@ func ShieldHTTPRequest(guid *C.GUID,hostPtr,pathPtr *C.WCHAR,port C.ushort,bodyP
         return 0
     }
     if method=="POST"{req.ContentLength=int64(bodySize)}
-    req.Header.Set("User-Agent","MANTRA (https://github.com/caffinatedchicken/Mantra)")
+    agent:="MANTRA"
+    if host=="musicbrainz.org" || host=="en.wikipedia.org" || host=="coverartarchive.org"{agent="MANTRA-Metadata/1.0"}
+    req.Header.Set("User-Agent",agent+" (https://github.com/caffinatedchicken/Mantra)")
     if method=="POST"{req.Header.Set("Content-Type","application/x-www-form-urlencoded")}
     var socket net.Conn
     tr:=&http.Transport{DisableKeepAlives:true,DisableCompression:true,ResponseHeaderTimeout:10*time.Second,MaxResponseHeaderBytes:1<<16}
@@ -135,8 +138,24 @@ func ShieldHTTPRequest(guid *C.GUID,hostPtr,pathPtr *C.WCHAR,port C.ushort,bodyP
         dst:=unsafe.Slice((*uint16)(unsafe.Pointer(retry)),int(retryCap));dst[0]=0
         text,err:=windows.UTF16FromString(resp.Header.Get("Retry-After"));if err==nil && len(text)<=len(dst){copy(dst,text)}
     }
-    *handle=C.uintptr_t(cgo.NewHandle(&shieldResponse{resp.Body,socket,cancel,live}))
+    var location string
+    if method=="GET" && port==443 && (host=="coverartarchive.org" || host=="archive.org") &&
+        (resp.StatusCode==302 || resp.StatusCode==307) && len(resp.Header.Values("Location"))==1{
+        location=resp.Header.Get("Location")
+    }
+    *handle=C.uintptr_t(cgo.NewHandle(&shieldResponse{resp.Body,socket,cancel,live,location}))
     transferred=true
+    return 1
+}
+
+// Report the header for strict validation by the caller. Never follow it here.
+//export ShieldCoverLocation
+func ShieldCoverLocation(id C.uintptr_t,dst *C.WCHAR,capacity C.uint32_t) C.int {
+    r:=cgo.Handle(id).Value().(*shieldResponse)
+    if !r.live() || dst==nil || len(r.coverLocation)==0 || len(r.coverLocation)>512{return 0}
+    text,err:=windows.UTF16FromString(r.coverLocation)
+    if err!=nil || len(text)>int(capacity){return 0}
+    copy(unsafe.Slice((*uint16)(unsafe.Pointer(dst)),len(text)),text)
     return 1
 }
 

@@ -46,6 +46,8 @@ extern "C" BOOL ambient_snapshot(BYTE *out,unsigned *seen){
     ReleaseSRWLockShared(&lock);
     return changed;
 }
+#include "visual_sandbox.h"
+static std::unique_ptr<VisualSandbox> offline;
 static void resize(){if(controller && window){RECT r;GetClientRect(window,&r);controller->put_Bounds(r);}}
 static void send_frame(){
     if(!browser || IsIconic(window) || !TryAcquireSRWLockShared(&lock))return;
@@ -72,16 +74,43 @@ static void on_ready(){
     if(!ambient_listening.load()){
         AcquireSRWLockExclusive(&lock);memset(feed.stereo,128,2048);ReleaseSRWLockExclusive(&lock);
     }
-    listening=true;SetTimer(window,1,33,nullptr);
+    listening=true;
+    if(!SetTimer(window,1,33,nullptr))DestroyWindow(window);
 }
 #include "web_panel.h"
 static LRESULT CALLBACK proc(HWND h,UINT m,WPARAM w,LPARAM l){
     if(m==WM_CLOSE){request_web_close();return 0;}
+    if(offline){
+        switch(m){
+        case WM_TIMER:
+            if(!offline->tick(h)){
+                HWND owner=GetWindow(h,GW_OWNER);
+                DestroyWindow(h);
+                MessageBoxW(owner,L"The isolated visualizer stopped. Network protection remains on.",L"ChickenShield",MB_OK|MB_ICONWARNING);
+            }
+            return 0;
+        case WM_ERASEBKGND:return 1;
+        case WM_PAINT:offline->paint(h);return 0;
+        case WM_MOUSEMOVE:offline->controls=GetTickCount64();return 0;
+        case WM_LBUTTONDBLCLK:if(HIWORD(l)>=36)fullscreen();return 0;
+        case WM_LBUTTONDOWN:
+            if(GetTickCount64()-offline->controls<3300 && HIWORD(l)<36){
+                if(LOWORD(l)<68)offline->select(h,1);
+                else if(LOWORD(l)<178)offline->rotate=!offline->rotate;
+                else if(LOWORD(l)<310)fullscreen();
+            }
+            offline->controls=GetTickCount64();return 0;
+        case WM_KEYDOWN:
+            if(w==VK_RIGHT || w==VK_LEFT || w==VK_SPACE){offline->select(h,w==VK_LEFT?-1:1);return 0;}
+            if(w=='R'){offline->rotate=!offline->rotate;offline->controls=GetTickCount64();return 0;}
+            break;
+        }
+    }
     switch(m){
     case WM_TIMER:send_frame();return 0;
     case WM_SIZE:resize();return 0;
     case WM_KEYDOWN:if(w==VK_F11 || (w==VK_ESCAPE && full)){fullscreen();return 0;}break;
-    case WM_DESTROY:listening=false;++generation;window=nullptr;full=false;KillTimer(h,1);
+    case WM_DESTROY:listening=false;++generation;window=nullptr;full=false;KillTimer(h,1);offline.reset();
         if(controller){controller->Close();controller->Release();controller=nullptr;}
         if(browser){browser->Release();browser=nullptr;}return 0;
     }
@@ -89,12 +118,35 @@ static LRESULT CALLBACK proc(HWND h,UINT m,WPARAM w,LPARAM l){
 }
 extern "C" void close_visual_for_shield(){request_web_close();}
 extern "C" void open_visual(HWND owner){
-    if(!shield_allow_web(owner))return;
     if(window && close_requested)return;
-    if(window){ShowWindow(window,SW_RESTORE);SetForegroundWindow(window);return;}
+    if(window){
+        if(!offline && !shield_allow_web(owner))return;
+        ShowWindow(window,SW_RESTORE);SetForegroundWindow(window);return;
+    }
+    GUID adapter{},empty{};
+    ShieldRoute route=shield_route(&adapter);
+    bool isolated=route==ROUTE_CLUCKIFY || (route==ROUTE_ADAPTER && !IsEqualGUID(adapter,empty));
+    // Never start WebView2 after a failed sandbox launch. Ordinary mode
+    // must still pass the cross-process web gate before loading the DLL.
+    if(!isolated && !shield_allow_web(owner))return;
+    if(isolated){
+        auto worker=std::make_unique<VisualSandbox>();
+        if(!worker->start()){
+            auto message=std::wstring(L"Could not start the offline visualizer. WebView2 stays blocked.\n")+worker->error;
+            worker.reset();
+            MessageBoxW(owner,message.c_str(),L"ChickenShield",MB_OK|MB_ICONWARNING);
+            return;
+        }
+        offline=std::move(worker);close_requested=false;
+    }
     HINSTANCE instance=GetModuleHandleW(nullptr);
-    WNDCLASSW cls{};cls.lpfnWndProc=proc;cls.hInstance=instance;cls.lpszClassName=L"MantraMilkdrop";
+    WNDCLASSW cls{};cls.lpfnWndProc=proc;cls.hInstance=instance;
+    cls.lpszClassName=isolated?L"MantraOfflineVisual":L"MantraMilkdrop";
+    cls.style=isolated?CS_DBLCLKS:0;
     cls.hCursor=LoadCursorW(nullptr,MAKEINTRESOURCEW(32512));cls.hbrBackground=(HBRUSH)GetStockObject(BLACK_BRUSH);RegisterClassW(&cls);
-    window=CreateWindowW(cls.lpszClassName,L"MANTRA · Psychedelic Mode",WS_OVERLAPPEDWINDOW|WS_VISIBLE,CW_USEDEFAULT,CW_USEDEFAULT,960,620,owner,nullptr,instance,nullptr);if(!window)return;
-    start_web_panel();
+    window=CreateWindowW(cls.lpszClassName,L"MANTRA · Psychedelic Mode",WS_OVERLAPPEDWINDOW|WS_VISIBLE,CW_USEDEFAULT,CW_USEDEFAULT,960,620,owner,nullptr,instance,nullptr);
+    if(!window){offline.reset();return;}
+    if(isolated){
+        on_ready();
+    }else start_web_panel();
 }
