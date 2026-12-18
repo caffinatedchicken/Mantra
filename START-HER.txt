@@ -1,6 +1,10 @@
-MANTRA · Windows x64 · 0.55
+MANTRA · Windows x64 · 0.57
 
-Højreklik på titel, kunstner eller album for at åbne hurtigmenuen.
+Højreklik på titel, kunstner eller album for at åbne hurtigmenuen. Vælg Artist Information eller Album Information for at se oplysninger fra biblioteket. Med Fetch Metadata kan du gennemgå søgeordene og vælge en ekstern tjeneste. The Archive gemmer tekst og JPEG-billeder lokalt uden at ændre musikfilerne.
+
+Åbn Windows → Lyrics. Bjælken følger tidskoderne i Synced. Ved Estimated fordeler MANTRA linjerne over nummerets spilletid. Klik på den linje, der synges, for at rette timingen. Uden netværksbeskyttelse slår vinduet automatisk sangtekster op hos LRCLIB, mens det er åbent. Med valgt netkort eller Proxy Lock skal du godkende hvert opslag med Fetch LRCLIB. Psychedelic Mode kører da med tre lokale scener.
+
+Bruger du CLUCKIFY, så kontrollér den nye MANTRA.exe og dens placering i CLUCKIFY. Sæt proxy, programlås og VPN op dér, før du vælger Enable CLUCKIFY Proxy Lock under Status → ChickenShield / Network. MANTRA bruger så 127.0.0.1:3687 til HTTPS. Låsen erstatter det gemte netkort. Slår du den fra, bruges Windows’ netværksindstillinger. Vælg eventuelt VPN-netkortet igen.
 
 Egg Vault ligger under Sources. Opret en hovedadgangskode lokalt. Brug Migrate for hver gemt konto. Gem koden sikkert. Uden den kan data gå tabt.
 
@@ -31,8 +35,6 @@ Kvaliteten til højre for hvert album i Rabbit Hole gælder første spilbare num
 Windows → Rabbit Hole starter ved kunstneren på displayet. Klik Get Last.fm key… første gang, indsæt API key (ikke shared secret) og klik Save key. Dobbeltklik på en anbefaling for at følge den. Back går tilbage. Open album viser den valgte udgave i biblioteket.
 
 Ved streaming viser Link og TLS forbindelsen. Cache betyder, at nummeret læses fra cache. Med bibliotek og playlist i egne vinduer kan du trække afspilleren lav for kompaktvisning.
-
-Åbn Windows → Lyrics under afspilning for at slå sangteksten op på LRCLIB. Luk vinduet for at stoppe opslag.
 
 Menuerne sidder over displayet. Help → About MANTRA viser buildnummeret.
 

@@ -1,10 +1,12 @@
-# MANTRA 0.56 · Metadata Forge (manual lookup)
+# MANTRA 0.57 · Living Lyrics, Metadata Forge and ChickenShield Gateway
 
-Baseline is [0.55](https://github.com/caffinatedchicken/Mantra/releases/tag/v0.55), commit `25da73a`. Stage 1 adds two local information windows. No version bump or release. Manual MusicBrainz, English Wikipedia and release cover lookup are on the same development branch. Background retrieval remains off.
+The [0.57 release notes](releases/0.57.md) cover the changes since [0.55](https://github.com/caffinatedchicken/Mantra/releases/tag/v0.55). The 0.56 milestone is included here. Manual metadata lookup and local imports are available. Background enrichment remains off.
+
+## Metadata Forge
 
 `src/metadata_info.inc` reads a completed Rabbit Hole index or builds a private, cancellable local index with the loaded catalogues. Album details use matching FLAC tags in the selected folder or existing server metadata and completed track lists. No cover or quality request is issued. Missing data remains unknown. Close and reopen Artist Information to refresh a private index after changing library roots.
 
-### Lyrics preview
+### Living Lyrics
 
 The existing Lyrics window displays a sharp cover, track title and artist/album above the lyrics. Album and Skin change only this window. Blur controls the backdrop independently, with zero hiding it. Both choices last until the window closes. A missing cover uses the current skin. Both lyric views centre a horizontal reading bar using playback time. LRCLIB timestamps take priority. For plain text with at least two nonempty lines and known duration, Estimated spaces those lines evenly. Click the line being sung to align it with playback and recalculate the surrounding intervals. Protected Lyrics also supports the wheel and arrow keys. This approximation cannot detect solos or changes in vocal pace. Corrections last for this lookup only. Without a usable duration, plain lyrics remain scrollable.
 
@@ -83,9 +85,9 @@ Show biographies and artist portraits in Artist Information, and album notes and
 
 Before any future release, run all mandatory Windows, ChickenShield, Egg Vault, discovery and audio checks per `AGENTS.md`. Live availability remains advisory.
 
-## 0.57 preview · ChickenShield Gateway
+## ChickenShield Gateway
 
-Based on the 0.56 test branch. Use **Status → ChickenShield / Network → Enable CLUCKIFY Proxy Lock** after setting up the local listener and app rules in CLUCKIFY. This opt-in choice replaces the adapter preference for this Windows user. It never edits the system proxy. Disabling it explicitly selects Windows networking. Choose the VPN adapter again if needed. Avoid running older builds alongside the preview.
+Use **Status → ChickenShield / Network → Enable CLUCKIFY Proxy Lock** after setting up the local listener and app rules in CLUCKIFY. This opt-in choice replaces the adapter preference for this Windows user. It never edits the system proxy. Disabling it explicitly selects Windows networking. Choose the VPN adapter again if needed. Avoid running older builds alongside the preview.
 
 Native HTTPS uses a fixed proxy at `127.0.0.1:3687` with hostname CONNECT. Only adapter mode may enter ChickenShield’s own DNS, SMB or OpenDNS test. The proxy setting is a distinct registry value type so older players reject it as an invalid GUID. Stop active transfers before switching. After using SMB, the adapter test or a WebView, close all players and reopen before enabling Proxy Lock. WebView2 stays blocked under either protection mode. Psychedelic Mode uses a separate offline renderer. Local files and authorised cached tracks remain available. No change to Egg Vault, remote files or external service opt-ins.
 
@@ -108,7 +110,7 @@ The Windows UI tests require the first rendered frame in both protected modes, s
 1. Embed a versioned network manifest in `MANTRA.exe` as a Windows resource. Declare each feature's destinations or server types, protocols, ports, DNS needs and helper processes. For a user-configured library, declare “a Navidrome server you choose”. Keep actual private addresses, paths, credentials and tokens out of the manifest.
 2. CLUCKIFY should read the resource without running the program. Compare the whole executable's SHA-256 with the locally approved fingerprint. A change requires review. The initial fingerprint alone cannot establish publisher identity. Add publisher verification with signed releases later.
 3. Show changes against the last locally approved permissions. Keep new or expanded access disabled until the user approves it. For example, declining Discogs must leave approved music playback working. A signature never grants permissions. Honour prior denials and retire removed permissions.
-4. Compare observed destinations with the approved profile. Distinguish blocked attempts, successful connections and gaps in observation. A quiet cache hit proves nothing about routing. Check WebView2 processes separately. Move LRCLIB requests into the native client and restrict web content before claiming proxy coverage.
+4. Compare observed destinations with the approved profile. Distinguish blocked attempts, successful connections and gaps in observation. A quiet cache hit proves nothing about routing. Check WebView2 processes separately. Keep the ordinary WebView distinct from protected native LRCLIB requests when describing coverage.
 
 **Acceptance checks** — Exercise a changed binary with identical permissions, a new optional destination, a rejected request, a modified manifest, loss of the proxy and uncached playback. Verify that no personal server details enter the distributed resource.
 

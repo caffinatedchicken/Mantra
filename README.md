@@ -5,7 +5,7 @@ When ListenBrainz rankings are unavailable, Mix Lab labels its fallback selectio
 
 ![MANTRA copper knot and record grooves](assets/mantra-logo.png)
 
-**Windows 11 x64 portable preview** · [Download MANTRA 0.55](https://github.com/caffinatedchicken/Mantra/releases/download/v0.55/MANTRA-0.55-Windows-x64.zip)
+**Windows 11 x64 portable preview** · [Download MANTRA 0.57](https://github.com/caffinatedchicken/Mantra/releases/download/v0.57/MANTRA-0.57-Windows-x64.zip) · [Release notes](https://github.com/caffinatedchicken/Mantra/releases/tag/v0.57)
 
 Under **Audio → Output mode**, choose **WASAPI Shared** to listen alongside other apps. Exclusive is the default. Changing modes stops playback and keeps your selected device. Shared uses the Windows mixer format shown in Signal Path. **Audio → Equalizer** provides ten bands, preamp, linked peak protection and named presets. Use A/B to hear the untreated signal, or double-click a slider to centre it. The response graph includes preamp gain. Imported Skin Forge colours and typography apply to the EQ without a skin format change.
 
@@ -14,6 +14,18 @@ Under **Audio → Output mode**, choose **WASAPI Shared** to listen alongside ot
 Right-click a now-playing title to copy its title or formatted track information, toggle a track favourite, or select a local file in Explorer. Right-click the artist to copy the name or browse matching albums in your library. Right-click the album to copy its name, open its library entry, or open its local folder.
 
 Compact mode offers the title menu. Available actions depend on the displayed metadata and source. Copy uses display labels and omits address-like fields. Track favourites are saved on this PC independently of Album Roulette favourites. The menus use the active skin and keep playback running.
+
+### Metadata Forge and The Archive
+
+Right-click the playing artist or album and choose **Artist Information** or **Album Information**. Each window keeps its selection when playback moves on. Folder hints appear separately from tags and measured audio quality. Use **Fetch Metadata** to review public names, search MusicBrainz or English Wikipedia and select a match. Artist photos use Wikimedia Commons and sometimes Wikidata. Front covers use Cover Art Archive. Image preview on selection starts off.
+
+Import or explicitly save text and JPEGs for offline use in The Archive. Check attribution and image permissions before saving. Existing copies require replacement confirmation. The original music files and folders stay untouched.
+
+### Living Lyrics
+
+Open **Windows → Lyrics** while a track plays. Use album colours or the current skin and adjust background blur. The reading bar follows timestamps when available. **Estimated** uses the track length instead. Click the line being sung to correct its timing.
+
+In ordinary mode the WebView looks up lyrics automatically while open, sending the artist, title, album and duration when available to LRCLIB. With ChickenShield protection enabled, the native window asks before each lookup.
 
 ### Ambient Spectrum
 
@@ -43,9 +55,9 @@ Listening history is off by default. Enable it under Discovery to use play-count
 
 ### ChickenShield
 
-**0.57 test branch** — Status → ChickenShield / Network → Enable CLUCKIFY Proxy Lock routes native HTTPS through `127.0.0.1:3687`. Set up the listener, app lock and VPN policy in CLUCKIFY first. The setting replaces the selected adapter and is shared across MANTRA installs for this Windows account. SMB and the adapter test are disabled under Proxy Lock. Psychedelic Mode uses the offline renderer. If the proxy stops, local files and authorised cache hits still work. Disabling Proxy Lock returns to Windows networking.
+**Optional CLUCKIFY integration** — Status → ChickenShield / Network → Enable CLUCKIFY Proxy Lock routes native HTTPS through `127.0.0.1:3687`. Set up the listener, app lock and VPN policy in CLUCKIFY first. The setting replaces the selected adapter and is shared across MANTRA installs for this Windows account. SMB and the adapter test are disabled under Proxy Lock. Psychedelic Mode uses the offline renderer. If the proxy stops, local files and authorised cache hits still work. Disabling Proxy Lock returns to Windows networking.
 
-With a selected adapter or Proxy Lock, ChickenShield blocks WebView2. Lyrics opens a native window using local or archived artwork. Choose **Fetch LRCLIB…** and review the tags before sending them through the selected route. Consent covers one lookup. Lyrics stay in memory until the track changes or the window closes. The reading bar follows timestamps when available. **Estimated** uses the track length instead. Click the line being sung to correct its timing. Restart MANTRA before enabling protection if you previously opened a WebView2 window. If MANTRA was forcibly closed while a web window was running, Windows may need a restart before MANTRA can confirm the previous session ended. The Last.fm account link opens your external browser after confirmation.
+With a selected adapter or Proxy Lock, ChickenShield blocks WebView2. Lyrics opens a native window using local or archived artwork. Choose **Fetch LRCLIB…** and review the tags before sending them through the selected route. Consent covers one lookup. Lyrics stay in memory until the track changes or the window closes. Restart MANTRA before enabling protection if you previously opened a WebView2 window. If MANTRA was forcibly closed while a web window was running, Windows may need a restart before MANTRA can confirm the previous session ended. The Last.fm account link opens your external browser after confirmation.
 
 The **Status** menu lists network adapters, music servers, metadata and audio output. The public IP test contacts OpenDNS only when you invoke it and reports each address family separately. Selecting an adapter saves your preference. Green means that Windows confirmed the selected interface on every active MANTRA native network socket at the last status check. Yellow means idle, connecting, or waiting for verification. Red indicates a failed check or an unavailable adapter. A cached track or local file can play with no network socket. ChickenShield covers MANTRA’s native streaming, metadata, DNS and share reads. The export encoder runs offline. External browsers and other applications have their own network settings.
 
