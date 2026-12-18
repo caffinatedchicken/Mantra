@@ -6,7 +6,7 @@ Baseline is [0.55](https://github.com/caffinatedchicken/Mantra/releases/tag/v0.5
 
 ### Lyrics preview
 
-The existing Lyrics window displays a sharp cover, track title and artist/album above the lyrics. Album and Skin change only this window. Blur controls the backdrop independently, with zero hiding it. Both choices last until the window closes. A missing cover uses the current skin. Synced lyrics centre the active line. Plain lyrics remain scrollable.
+The existing Lyrics window displays a sharp cover, track title and artist/album above the lyrics. Album and Skin change only this window. Blur controls the backdrop independently, with zero hiding it. Both choices last until the window closes. A missing cover uses the current skin. Both lyric views centre a horizontal reading bar using playback time. LRCLIB timestamps take priority. For plain text with at least two nonempty lines and known duration, Estimated spaces those lines evenly. Click the line being sung to align it with playback and recalculate the surrounding intervals. Protected Lyrics also supports the wheel and arrow keys. This approximation cannot detect solos or changes in vocal pace. Corrections last for this lookup only. Without a usable duration, plain lyrics remain scrollable.
 
 One background worker reads embedded FLAC or folder artwork on local disks, then the matching saved album JPG in The Archive. For Navidrome or Ampache, try The Archive first and then the existing authenticated cover request to that library. No automatic external artwork lookup. The WebView receives only decoded 256 × 256 pixels for the current selection. The existing LRCLIB lookup and ChickenShield web restrictions remain in place.
 

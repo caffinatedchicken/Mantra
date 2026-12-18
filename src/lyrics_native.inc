@@ -13,7 +13,9 @@ struct View {
     Track track;
     bool tagged=false,skin=false,asking=false;
     int blur=24,active=-1,scroll=0;
-    unsigned revision=0;
+    unsigned revision=0,position=0;
+    struct Row {int index,top,bottom;};
+    std::vector<Row> visible;
     Page page;
     wstring status;
     std::shared_ptr<Lookup> work;
@@ -24,13 +26,19 @@ struct View {
         if(work)work->policy.cancelled=true;
         ++revision;
     }
-    void update(){
-        bool ok=tagged && track.valid();
-        EnableWindow(fetchButton,ok && !work && !asking);
+    void captionLine(){
         wstring caption=L"MANTRA · Lyrics · ";
         caption+=route==ROUTE_CLUCKIFY?L"CLUCKIFY":L"ChickenShield";
         if(!page.lines.empty() || (work && !work->policy.cancelled))caption+=L" · "+status;
+        if(page.duration && active>=0)
+            caption+=L" "+std::to_wstring(active+1)+L"/"+std::to_wstring(page.lines.size())+L" · Click a line to adjust";
         SetWindowTextW(h,caption.c_str());
+    }
+    void update(){
+        visible.clear();
+        bool ok=tagged && track.valid();
+        EnableWindow(fetchButton,ok && !work && !asking);
+        captionLine();
         InvalidateRect(h,nullptr,FALSE);
     }
     bool create(HWND hwnd){
@@ -97,8 +105,13 @@ struct View {
             }
             work.reset();update();
         }
+        position=ms;
         int next=page.index(ms);
-        if(next!=active){active=next;InvalidateRect(h,nullptr,FALSE);}
+        if(next!=active){
+            active=next;
+            if(page.duration)captionLine();
+            InvalidateRect(h,nullptr,FALSE);
+        }
     }
     void backdrop(){
         background.clear();
@@ -128,8 +141,16 @@ struct View {
             background.swap(temp);
         }
     }
+    void selectLine(int index){
+        page.align(index,position);
+        tick(position);
+    }
     void move(int delta){
         if(page.timed || page.lines.empty())return;
+        if(page.duration){
+            selectLine(std::clamp(active+delta,0,int(page.lines.size())-1));
+            return;
+        }
         scroll=std::clamp(scroll+delta,0,int(page.lines.size())-1);
         InvalidateRect(h,nullptr,FALSE);
     }
@@ -167,23 +188,35 @@ struct View {
         label(L"Blur",{235,height-44,290,height-12});
         int top=side+96,bottom=height-58;
         int saved=SaveDC(dc);IntersectClipRect(dc,14,top,width-14,bottom);
-        auto line=[&](const wstring &s,int y,bool current,bool above){
+        visible.clear();
+        auto line=[&](int index,int y,bool above){
+            const auto &s=index<0?status:page.lines[index].text;
+            bool current=index>=0 && index==active;
             SelectObject(dc,current?bold:normal);
-            SetTextColor(dc,current && album?accent:ink);
             UINT flags=DT_CENTER|DT_WORDBREAK|DT_NOPREFIX|DT_EDITCONTROL;
-            RECT r{20,0,width-20,0};
+            RECT r{24,0,width-24,0};
             int size=std::max(22,DrawTextW(dc,s.c_str(),-1,&r,flags|DT_CALCRECT));
-            if(above)y-=size+10;
-            r={20,y,width-20,y+size};
+            if(above)y-=size+12;
+            else if(current)y-=std::min(size,bottom-top)/2;
+            if(current){
+                auto brush=CreateSolidBrush(album?accent:ink);
+                auto oldBrush=SelectObject(dc,brush);
+                auto oldPen=SelectObject(dc,GetStockObject(NULL_PEN));
+                RoundRect(dc,14,y-5,width-14,y+size+5,12,12);
+                SelectObject(dc,oldPen);SelectObject(dc,oldBrush);DeleteObject(brush);
+            }
+            if(page.duration)visible.push_back({index,std::max(top,y-6),std::min(bottom,y+size+6)});
+            SetTextColor(dc,current?bg:ink);
+            r={24,y,width-24,y+size};
             DrawTextW(dc,s.c_str(),-1,&r,flags);
-            return above?y:y+size+10;
+            return Row{index,y,y+size+12};
         };
-        if(page.lines.empty())line(status,(top+bottom)/2-24,false,false);
+        if(page.lines.empty())line(-1,(top+bottom)/2-24,false);
         else{
-            int start=page.timed?std::max(0,active):scroll;
-            int y=page.timed?(top+bottom)/2-18:top;
-            for(int i=start-1,iY=y;page.timed && i>=0 && iY>top;--i)iY=line(page.lines[i].text,iY,false,true);
-            for(int i=start;i<int(page.lines.size()) && y<bottom;++i)y=line(page.lines[i].text,y,i==active,false);
+            int start=page.follows()?std::max(0,active):scroll;
+            auto middle=line(start,page.follows()?(top+bottom)/2:top,false);
+            for(int i=start-1,y=middle.top;page.follows() && i>=0 && y>top;--i)y=line(i,y,true).top;
+            for(int i=start+1,y=middle.bottom;i<int(page.lines.size()) && y<bottom;++i)y=line(i,y,false).bottom;
         }
         RestoreDC(dc,saved);SelectObject(dc,old);DeleteObject(normal);DeleteObject(bold);
     }
@@ -205,7 +238,14 @@ struct View {
             return 0;
         case WM_HSCROLL:
             blur=int(SendMessageW(slider,TBM_GETPOS,0,0));backdrop();InvalidateRect(h,nullptr,FALSE);return 0;
-        case WM_MOUSEWHEEL:move(-3*GET_WHEEL_DELTA_WPARAM(w)/WHEEL_DELTA);return 0;
+        case WM_LBUTTONDOWN:{
+            int y=short(HIWORD(l));
+            for(auto row:visible)if(row.top<=y && y<row.bottom){
+                SetFocus(h);selectLine(row.index);break;
+            }
+            return 0;
+        }
+        case WM_MOUSEWHEEL:move(-(page.duration?1:3)*GET_WHEEL_DELTA_WPARAM(w)/WHEEL_DELTA);return 0;
         case WM_KEYDOWN:
             if(w==VK_UP || w==VK_DOWN)move(w==VK_UP?-1:1);
             if(w==VK_PRIOR || w==VK_NEXT)move(w==VK_PRIOR?-6:6);

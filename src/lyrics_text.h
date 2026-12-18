@@ -16,8 +16,31 @@ struct Line { unsigned at;wstring text; };
 struct Page {
     std::vector<Line> lines;
     bool timed=false;
+    unsigned duration=0; // Nonzero only for locally estimated lines.
+    bool follows()const{return timed || duration;}
+    // Anchor a plain-text line to the music, interpolating on either side
+    // so rewinding still works. Never rewrite a provider timestamp.
+    void align(size_t anchor,unsigned ms){
+        if(!duration || anchor>=lines.size())return;
+        ms=std::min(ms,duration-1);
+        for(size_t i=0;i<lines.size();++i){
+            if(!i)lines[i].at=0;
+            else if(i<anchor)lines[i].at=unsigned(1ULL*ms*i/anchor);
+            else{
+                auto count=lines.size()-anchor;
+                lines[i].at=ms+unsigned((1ULL*(duration-ms)*(i-anchor)+count-1)/count);
+            }
+        }
+    }
+    void estimate(unsigned seconds){
+        if(timed || !seconds || seconds>4294967)return;
+        lines.erase(std::remove_if(lines.begin(),lines.end(),[](const Line &l){return l.text.empty();}),lines.end());
+        if(lines.size()<2)return;
+        duration=seconds*1000;
+        align(0,0);
+    }
     int index(unsigned ms)const{
-        if(!timed)return -1;
+        if(!follows())return -1;
         return int(std::upper_bound(lines.begin(),lines.end(),ms,
             [](unsigned t,const Line &line){return t<line.at;})-lines.begin())-1;
     }

@@ -332,7 +332,9 @@ def check_protected_lyrics(advance):
             requests.append((self.headers["Host"],target.path,parse_qs(target.query)))
             if any(k in self.headers for k in ("Cookie","Authorization","Proxy-Authorization")):
                 return self.send_error(403)
-            if len(requests)>1:resume.wait(8)
+            if len(requests)==2:
+                return self.json({"plainLyrics":"\n".join(f"Row {i}" for i in range(45))})
+            if len(requests)>2:resume.wait(8)
             self.json({"syncedLyrics":"[00:00.00]First\n[00:05.67]Second"})
 
     with winreg.CreateKeyEx(winreg.HKEY_CURRENT_USER,r"Software\MANTRA\ChickenShield",0,winreg.KEY_READ|winreg.KEY_WRITE) as key:
@@ -371,17 +373,39 @@ def check_protected_lyrics(advance):
                     assert len(tunnels)==len(requests)==1
                 finally:
                     winreg.SetValueEx(key,"Adapter",0,winreg.REG_SZ,"CLUCKIFY-v1")
+                # Plain text advances on the player clock. Adjust it while
+                # paused without a second request or a change to playback.
+                confirm(6)
+                until(lambda:"Estimated " in text_of(view))
+                def row():
+                    return int(text_of(view).split("Estimated ")[1].split("/")[0])
+                first=row()
+                until(lambda:row()>first)
+                send(main,273,commands()["PLAY"],0)
+                try:
+                    time.sleep(.35)
+                    current=row()
+                    send(view,0x100,0x28,0) # VK_DOWN
+                    assert row()==current+1
+                    time.sleep(1.1)
+                    assert row()==current+1
+                    send(view,0x100,0x26,0) # VK_UP
+                    assert row()==current and len(tunnels)==len(requests)==2
+                finally:
+                    send(main,273,commands()["PLAY"],0)
+                print("PASS protected estimated reading bar, playback clock, pause and correction")
                 # Hold the reply while the playlist advances. Its result must
                 # never be displayed on the next song or trigger another GET.
                 confirm(6)
-                until(lambda:len(requests)==2 and "Looking up" in text_of(view))
+                until(lambda:len(requests)==3 and "Looking up" in text_of(view))
                 try:
                     album=advance()
                     until(lambda:"Looking up" not in text_of(view))
                 finally:
                     resume.set()
                 until(lambda:enabled(get_item(view,5601)))
-                assert "Synced" not in text_of(view) and len(tunnels)==len(requests)==2
+                assert "Synced" not in text_of(view) and "Estimated" not in text_of(view)
+                assert len(tunnels)==len(requests)==3
                 post(view,16,0,0)
                 until(lambda:not is_window(view))
                 print("PASS protected Lyrics, consent, hostname CONNECT, tag privacy, route and track changes")

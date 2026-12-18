@@ -58,7 +58,9 @@ struct Lookup {
         if(instrumental.is<bool>() && instrumental.get<bool>())return L"Instrumental";
         page=decode(doc,true);
         if(page.lines.empty())page=decode(doc,false);
+        page.estimate(track.seconds);
         if(page.lines.empty())return L"No usable lyrics on LRCLIB.";
+        if(page.duration)return L"Estimated";
         return page.timed?L"Synced":L"Plain text · Scroll to read";
     }
 };

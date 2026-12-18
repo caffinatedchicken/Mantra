@@ -19,5 +19,18 @@ int main(){
     assert(parse(std::wstring(5000,'\n'),false).lines.empty());
     auto plain=parse(L"One\r\n\nTwo",false);
     assert(plain.lines.size()==3 && plain.lines[2].text==L"Two" && plain.index(200)==-1);
-    puts("PASS lyrics field privacy, timestamp bounds, multiple stamps, backseek and plain text");
+    page.estimate(90);page.align(2,200);
+    assert(page.timed && !page.duration && page.index(200)==-1 && page.index(62300)==3);
+    plain.estimate(0);assert(!plain.follows() && plain.lines.size()==3);
+    auto approx=parse(L"First\n  \nSecond\nThird\nFourth",false);
+    approx.estimate(40);
+    assert(approx.lines.size()==4 && approx.index(0)==0 && approx.index(15000)==1);
+    approx.align(2,15000);
+    assert(approx.index(15000)==2 && approx.index(27499)==2 && approx.index(27500)==3);
+    assert(approx.index(7500)==1 && approx.index(0)==0);
+    approx.align(0,20000);
+    assert(approx.index(20000)==0 && approx.index(25000)==1);
+    approx.align(3,0);assert(approx.index(0)==3);
+    auto single=parse(L"One",false);single.estimate(42);assert(!single.follows());
+    puts("PASS lyrics privacy, timestamps, estimates, manual alignment, plain text and seeks");
 }

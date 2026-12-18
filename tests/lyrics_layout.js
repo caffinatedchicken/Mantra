@@ -20,6 +20,9 @@ const check=`
     const art=document.querySelector('#cover');
     function verify(ok,reason){if(!ok)throw Error(reason);}
     verify(line.textContent.endsWith('8'),'wrong line');
+    const activeStyle=getComputedStyle(line);
+    verify(activeStyle.backgroundColor!=='rgba(0, 0, 0, 0)' &&
+           activeStyle.backgroundColor!==activeStyle.color,'missing reading bar');
     verify(art.offsetWidth>0 && art.offsetWidth===art.offsetHeight,'missing cover');
     verify(document.querySelector('h1').textContent==='Title','missing title');
     verify(document.body.scrollWidth===innerWidth && main.clientHeight>70,'layout overflow');
