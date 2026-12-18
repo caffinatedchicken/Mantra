@@ -96,7 +96,19 @@ static void add_now_item(HMENU menu,enum NowAction id){
     item.fType=MFT_OWNERDRAW;item.wID=id;item.dwTypeData=(LPWSTR)action_labels[id];
     InsertMenuItemW(menu,GetMenuItemCount(menu),TRUE,&item);
 }
+// Route a standard menu command through the same pinned selection as a click.
+// Only accept enabled information commands in the currently open popup.
+static HMENU active_now_menu;
+static UINT now_command;
+static BOOL now_menu_command(WPARAM wp,LPARAM lp){
+    if(!active_now_menu || lp || (wp!=ARTIST_INFO && wp!=ALBUM_INFO))return FALSE;
+    if(GetMenuState(active_now_menu,(UINT)wp,MF_BYCOMMAND)&(MF_DISABLED|MF_GRAYED))return FALSE;
+    if(!EndMenu())return FALSE;
+    now_command=(UINT)wp;
+    return TRUE;
+}
 static void now_menu(HWND owner,POINT screen){
+    if(active_now_menu)return;
     POINT pt=screen;ScreenToClient(owner,&pt);
     RECT client;GetClientRect(owner,&client);
     enum NowField field=NOW_NONE;
@@ -145,7 +157,10 @@ static void now_menu(HWND owner,POINT screen){
         if(copyable_label(value))add_now_item(menu,ALBUM_INFO);
     }
     if(!GetMenuItemCount(menu))goto done;
+    active_now_menu=menu;now_command=0;
     UINT action=TrackPopupMenuEx(menu,TPM_RETURNCMD|TPM_NONOTIFY|TPM_RIGHTBUTTON,screen.x,screen.y,owner,NULL);
+    active_now_menu=NULL;
+    if(!action)action=now_command;
     if(!action)goto done;
     BOOL ok=TRUE;
     switch(action){

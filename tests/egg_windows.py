@@ -107,8 +107,10 @@ def check_information():
         assert command(menu,count(menu)-1)==action_id
         if advance:
             send(main,273,ids["NEXT"],0)
-        for key in (0x23,0x0d): # End, Enter
-            assert post(popup,0x100,key,1)
+        # Dispatch the selected command to the owner without relying on keyboard
+        # focus on the hosted desktop. The same popup snapshot must still be live.
+        assert send(face,273,action_id,0)
+        until(lambda:not is_window(popup))
         return until(lambda:find("#32770","MANTRA · "+title+" Information"))
     def field(h,i):
         return text_of(get_item(h,i))
@@ -119,14 +121,15 @@ def check_information():
     artist=open_info(40,11,"Artist")
     until(lambda:"edition" in field(artist,5404))
     assert field(artist,5401)=="Fixture artist" and "Tune 1" in field(artist,5402)
-    assert send(get_item(artist,5403),0x18b,0,0)==2 # local plus cached Ampache
+    editions=send(get_item(artist,5403),0x18b,0,0)
+    assert editions==2,editions # local plus cached Ampache
     album=open_info(64,12,"Album",advance=True)
     until(lambda:"48 kHz" in field(album,5408))
     assert field(album,5401)=="Record 1" and "Various" in field(album,5402)
     assert "Unknown" in field(album,5406) and "Unknown" in field(album,5407)
     assert send(get_item(album,5403),0x18b,0,0)==1
     # Apply a saved custom Skin Forge palette while both windows are open.
-    with winreg.CreateKey(winreg.HKEY_CURRENT_USER,r"Software\MANTRA\Appearance") as key:
+    with winreg.CreateKeyEx(winreg.HKEY_CURRENT_USER,r"Software\MANTRA\Appearance",0,winreg.KEY_READ|winreg.KEY_WRITE) as key:
         winreg.SetValueEx(key,"FavoriteFace",0,winreg.REG_BINARY,struct.pack("<4I",1,103,170,270))
         send(main,273,908,0) # SKIN_RESTORE
         assert winreg.QueryValueEx(key,"Current")[0]==struct.pack("<3I",103,170,270)

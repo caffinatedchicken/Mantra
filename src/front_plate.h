@@ -38,6 +38,7 @@ static RECT now_row(RECT r,enum NowField field){
     return (RECT){65,76,w-65,103};
 }
 static void now_menu(HWND,POINT);
+static BOOL now_menu_command(WPARAM,LPARAM);
 static BOOL draw_now_item(HWND,UINT,LPARAM);
 static void paint_face(HDC dc,RECT r){
     const Face *f=&faces[face_id];int w=r.right,h=r.bottom;
@@ -109,6 +110,7 @@ static void tick_record(void){
 }
 
 static LRESULT CALLBACK face_window(HWND h,UINT msg,WPARAM wp,LPARAM lp,UINT_PTR id,DWORD_PTR data){
+    if(msg==WM_COMMAND && now_menu_command(wp,lp))return TRUE;
     if(msg==WM_CONTEXTMENU){
         POINT pt={GET_X_LPARAM(lp),GET_Y_LPARAM(lp)};
         if(lp!=-1)now_menu(h,pt);
