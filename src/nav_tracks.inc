@@ -60,8 +60,9 @@ extern "C" void clear_stream_lights(){playback_link=LINK_IDLE;}
 static bool open_audio_request(Query &q,Request &r){
     playback_link=LINK_OPENING;
     if(!open_request(q,r)){
+        q.gatewayFailed=r.proxy;
         playback_link=!_wcsnicmp(q.url.c_str(),L"http://",7)?LINK_HTTP_BLOCKED:
-            r.tls_error?LINK_TLS_ERROR:r.proxy?LINK_PROXY_FAILED:LINK_FAILED;
+            r.tls_error?LINK_TLS_ERROR:(r.proxy && !r.status)?LINK_PROXY_FAILED:LINK_FAILED;
         return false;
     }
     q.requestedAudio=true;
@@ -113,6 +114,8 @@ extern "C" void *nav_stream(const wchar_t *path,HANDLE stop){
     if(!load_login(s->query)){playback_link=LINK_FAILED;return nullptr;}
     bool cached=prepare_cache(s->query,stop,s->cached,s->request,mp3_path(path));
     if(!cached)buffered=-1;
+    // A failed gateway request must not be retried as a fresh stream.
+    if(!cached && s->query.gatewayFailed)return nullptr;
     if(WaitForSingleObject(stop,0)==WAIT_OBJECT_0 || (!cached && !s->request && !s->restart()) || nav_read(s.get(),signature,4)!=4 ||
        !audio_prefix(signature,mp3_path(path)) || !nav_seek(s.get(),0,0))return nullptr;
     if(s->query.vaulted && s->query.requestedAudio)vault_used(music_account(s->query.key,s->query.ampache,s->query.user,s->query.url));

@@ -12,7 +12,7 @@ import time
 import sys
 
 sys.path.insert(0,str(Path(__file__).parent / "chickenshield"))
-from status_ui import commands, until, send, post, find, bind, is_window
+from status_ui import commands, until, send, post, find, bind, is_window, child
 
 if os.environ.get("GITHUB_ACTIONS")!="true" or os.environ.get("RUNNER_ENVIRONMENT")!="github-hosted":
     raise RuntimeError("Requires a disposable GitHub-hosted desktop")
@@ -66,10 +66,13 @@ def seed_playback():
     playlist=[]
     for song in ("one","two","three"):
         digest=hashlib.sha256((source+"/"+song).encode()).hexdigest()
-        (cache/f"{digest}-{digest}.flac").write_bytes(audio)
+        cached_track=cache/f"{digest}-{digest}.flac"
+        cached_track.write_bytes(audio)
+        if song=="one":first=cached_track
         playlist.append(f"nav://{source}/{song.encode().hex()}\\{song}.flac")
     with winreg.CreateKey(winreg.HKEY_CURRENT_USER,r"Software\MANTRA\Phase1") as key:
         winreg.SetValueEx(key,"Playlist",0,winreg.REG_MULTI_SZ,playlist)
+    return first
 
 def seed_information():
     # A compilation and a second album exercise separate artist credits and
@@ -403,11 +406,33 @@ def check_playback():
     assert queue, "Playlist control missing"
     count=send(queue,0x18b,0,0)
     assert count==3, ("Unexpected playlist size",count)
-    post(main,273,commands()["PLAYLIST"] | (2<<16),0)
-    for index in (1,2):
-        until(lambda:send(queue,0x188,0,0)==index) # LB_GETCURSEL after automatic advance
-        assert not find("#32770","Egg Vault authentication")
-    post(main,273,commands()["STOP"],0)
+    def play_first():
+        assert send(queue,0x186,0,0)==0  # LB_SETCURSEL
+        post(main,273,commands()["PLAYLIST"] | (2<<16),0)
+    def play_cached():
+        play_first()
+        for index in (1,2):
+            until(lambda:send(queue,0x188,0,0)==index)
+            assert not find("#32770","Egg Vault authentication")
+        send(main,273,commands()["STOP"],0)
+    play_cached()
+    # No listener on this disposable runner. Replay the same authorised
+    # tracks, then remove only our first synthetic cache file and retry.
+    with winreg.CreateKeyEx(winreg.HKEY_CURRENT_USER,r"Software\MANTRA\ChickenShield",0,winreg.KEY_READ|winreg.KEY_WRITE) as key:
+        try:old=winreg.QueryValueEx(key,"Adapter")
+        except FileNotFoundError:old=None
+        winreg.SetValueEx(key,"Adapter",0,winreg.REG_SZ,"CLUCKIFY-v1")
+        try:
+            play_cached()
+            first_cached.unlink()
+            play_first()
+            until(lambda:child(main,None,"Static","Could not stream through CLUCKIFY (127.0.0.1:3687). Direct access is disabled."))
+            assert not find("#32770","Egg Vault authentication")
+            send(main,273,commands()["STOP"],0)
+            print("PASS authorised cache playback and visible fail-closed proxy error on cache miss")
+        finally:
+            if old:winreg.SetValueEx(key,"Adapter",0,old[1],old[0])
+            else:winreg.DeleteValue(key,"Adapter")
     post(main,273,commands()["EGG_MENU"],0)
     return until(lambda:find("#32770","MANTRA Egg Vault"))
 
@@ -457,7 +482,7 @@ credapi=c.WinDLL("advapi32",use_last_error=True)
 target="MANTRA/Last.fm/Discovery"
 ptr=c.c_void_p()
 assert not credapi.CredReadW(target,1,0,c.byref(ptr)) and c.get_last_error()==1168
-seed_playback()
+first_cached=seed_playback()
 server_secret=secrets.token_hex(16)
 master=secrets.token_hex(18)
 legacy=secrets.token_hex(16)

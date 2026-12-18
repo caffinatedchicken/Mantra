@@ -92,6 +92,7 @@ def toggle(enable):
                 verify_blocked_web(window, app.pid)
             post(window, 273, cmd, 0)
             dialog = until(lambda: find("#32770", "ChickenShield"))
+            until(lambda: child(dialog, None, "Button", None))
             post(dialog, 273, 6, 0)  # IDYES
             until(lambda: not is_window(dialog))
             post(window, 16, 0, 0)

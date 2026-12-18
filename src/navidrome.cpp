@@ -37,7 +37,7 @@ static std::map<std::pair<wstring,string>,NavQuality> probed;
 static std::map<std::pair<wstring,string>,string> track_albums;
 #include "vault_accounts.h"
 struct Query{
-    bool vaulted=false,requestedAudio=false;
+    bool vaulted=false,requestedAudio=false,gatewayFailed=false;
     wstring url,user,password,status,key;
     string album_id,song_id,cover_id;
     bool mix_metadata=false;
