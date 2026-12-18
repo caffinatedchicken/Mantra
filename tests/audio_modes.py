@@ -102,7 +102,7 @@ def check_quick_menus(window):
     from status_ui import count, command, is_window
     face = child(window, 0, "Static", "MANTRA")
     to_screen = bind("ClientToScreen", w.BOOL, w.HWND, c.POINTER(w.POINT))
-    for y, expected in [(87, [1, 2, 3, 5]), (40, [6, 7]), (64, [8, 10])]:
+    for y, expected in [(87, [1, 2, 3, 5]), (40, [6, 7, 11]), (64, [8, 10, 12])]:
         pt = w.POINT(140, y)
         assert to_screen(face, c.byref(pt))
         assert post(face, 0x7b, face, (pt.x & 0xffff) | ((pt.y & 0xffff) << 16))

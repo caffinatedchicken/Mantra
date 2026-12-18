@@ -56,7 +56,7 @@ def seed_playback():
     for folder in (catalogs,cache):
         folder.mkdir(parents=True,exist_ok=True)
     (catalogs/(source+".catalog")).write_text(
-        'MANTRA-AMP-1\n"https://fixture.invalid" "tester" 1\n"album" "Session" ""\n',
+        'MANTRA-AMP-1\n"https://fixture.invalid" "tester" 1\n"album" "Fixture artist — Session" ""\n',
         encoding="utf-8",newline="\n")
     tone=exe.parent/"session.flac"
     subprocess.run([imageio_ffmpeg.get_ffmpeg_exe(),"-nostdin","-loglevel","error",
@@ -70,6 +70,78 @@ def seed_playback():
         playlist.append(f"nav://{source}/{song.encode().hex()}\\{song}.flac")
     with winreg.CreateKey(winreg.HKEY_CURRENT_USER,r"Software\MANTRA\Phase1") as key:
         winreg.SetValueEx(key,"Playlist",0,winreg.REG_MULTI_SZ,playlist)
+
+def seed_information():
+    # A compilation and a second album exercise separate artist credits and
+    # track changes. No provider, server or vault login is needed.
+    root=exe.parent/"Metadata fixture"
+    root.mkdir(exist_ok=True)
+    playlist=[]
+    for i in (1,2):
+        folder=root/str(i)
+        folder.mkdir(exist_ok=True)
+        track=folder/"song.flac"
+        subprocess.run([imageio_ffmpeg.get_ffmpeg_exe(),"-nostdin","-loglevel","error","-y",
+            "-f","lavfi","-i","sine=frequency=440:sample_rate=48000:duration=45","-ac","2",
+            "-metadata",f"title=Tune {i}","-metadata",f"album=Record {i}",
+            "-metadata","artist=Fixture artist","-metadata","album_artist="+("Various" if i==1 else "Fixture artist"),
+            "-metadata","track=1",str(track)],check=True)
+        playlist.append(str(track))
+    with winreg.CreateKey(winreg.HKEY_CURRENT_USER,r"Software\MANTRA\Phase1\Albums") as roots:
+        winreg.SetValueEx(roots,str(root),0,winreg.REG_SZ,str(root))
+    with winreg.CreateKey(winreg.HKEY_CURRENT_USER,r"Software\MANTRA\Phase1") as key:
+        winreg.SetValueEx(key,"Playlist",0,winreg.REG_MULTI_SZ,playlist)
+
+def check_information():
+    from status_ui import child, count, command
+    import struct
+    ids=commands()
+    face=child(main,0,"Static","MANTRA")
+    assert face
+    def open_info(y,action_id,title,advance=False):
+        pt=w.POINT(140,y)
+        assert bind("ClientToScreen",w.BOOL,w.HWND,c.POINTER(w.POINT))(face,c.byref(pt))
+        assert post(face,0x7b,face,(pt.x & 0xffff) | ((pt.y & 0xffff)<<16))
+        popup=until(lambda:find("#32768",None))
+        menu=until(lambda:send(popup,0x1e1,0,0))
+        assert command(menu,count(menu)-1)==action_id
+        if advance:
+            send(main,273,ids["NEXT"],0)
+        for key in (0x23,0x0d): # End, Enter
+            assert post(popup,0x100,key,1)
+        return until(lambda:find("#32770","MANTRA · "+title+" Information"))
+    def field(h,i):
+        return text_of(get_item(h,i))
+    assert post(main,273,ids["PLAYLIST"] | (2<<16),0)
+    # A running seek control confirms decoded audio before opening the menu.
+    seek=until(lambda:child(main,0,"msctls_trackbar32","Playback position"))
+    until(lambda:send(seek,0x400,0,0)>0)
+    artist=open_info(40,11,"Artist")
+    until(lambda:"edition" in field(artist,5404))
+    assert field(artist,5401)=="Fixture artist" and "Tune 1" in field(artist,5402)
+    assert send(get_item(artist,5403),0x18b,0,0)==2 # local plus cached Ampache
+    album=open_info(64,12,"Album",advance=True)
+    until(lambda:"48 kHz" in field(album,5408))
+    assert field(album,5401)=="Record 1" and "Various" in field(album,5402)
+    assert "Unknown" in field(album,5406) and "Unknown" in field(album,5407)
+    assert send(get_item(album,5403),0x18b,0,0)==1
+    # Apply a saved custom Skin Forge palette while both windows are open.
+    with winreg.CreateKey(winreg.HKEY_CURRENT_USER,r"Software\MANTRA\Appearance") as key:
+        winreg.SetValueEx(key,"FavoriteFace",0,winreg.REG_BINARY,struct.pack("<4I",1,103,170,270))
+        send(main,273,908,0) # SKIN_RESTORE
+        assert winreg.QueryValueEx(key,"Current")[0]==struct.pack("<3I",103,170,270)
+    prop=bind("GetPropW",w.HANDLE,w.HWND,w.LPCWSTR)
+    assert all(prop(h,"MantraThemedDialog") for h in (artist,album))
+    before=send(seek,0x400,0,0)
+    until(lambda:send(seek,0x400,0,0)>before)
+    assert "Tune 1" in field(artist,5402) and field(album,5401)=="Record 1"
+    assert not find("#32770","Egg Vault authentication")
+    for h in (artist,album):
+        post(h,16,0,0)
+        until(lambda:not is_window(h))
+    send(main,273,ids["STOP"],0)
+    post(main,273,ids["EGG_MENU"],0)
+    return until(lambda:find("#32770","MANTRA Egg Vault"))
 
 def check_playback():
     assert send(get_item(panel,5212),0x14e,1,0)==1 # first server after Last.fm
@@ -148,6 +220,7 @@ cred=Credential(kind=1,target=target,size=64,blob=c.addressof(blob),persist=2)
 assert credapi.CredWriteW(c.byref(cred),0)
 try:
     for restart in (False,True):
+        if restart:seed_information()
         proc=subprocess.Popen([exe],stdout=subprocess.PIPE,stderr=subprocess.PIPE)
         try:
             main=until(lambda:find(None,title))
@@ -213,6 +286,11 @@ try:
                 status("Locked")
                 assert not has_format(13)
                 assert not enabled(get_item(panel,5211))
+                post(panel,16,0,0)
+                until(lambda:not is_window(panel))
+                panel=check_information()
+                status("Locked")
+                print("PASS local artist and album windows, locked vault, custom palette and pinned playback")
             post(panel,16,0,0)
             until(lambda:not is_window(panel))
             post(main,16,0,0)

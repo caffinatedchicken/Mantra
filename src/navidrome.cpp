@@ -405,6 +405,7 @@ extern "C" void nav_describe_track(const wchar_t *path,wchar_t *artist,wchar_t *
 }
 
 #include "rabbit.inc"
+#include "metadata_info.inc"
 extern "C" void forge_playlist(HWND owner,int count,const wchar_t* (*path)(int)){
     if(!count){MessageBoxW(owner,L"Add tracks to the playlist first.",L"Album Forge",MB_OK);return;}
     std::vector<MixTrack> tracks;

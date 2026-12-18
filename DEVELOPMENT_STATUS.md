@@ -1,6 +1,10 @@
-# MANTRA 0.56 · Metadata Forge Foundation (proposal only)
+# MANTRA 0.56 · Metadata Forge Foundation (stage 1)
 
-Baseline is [0.55](https://github.com/caffinatedchicken/Mantra/releases/tag/v0.55), commit `25da73a`. No implementation or release yet. Start with **stage 1 only** when development is requested.
+Baseline is [0.55](https://github.com/caffinatedchicken/Mantra/releases/tag/v0.55), commit `25da73a`. Stage 1 adds two local information windows. No version bump or release. Stages 2 and 3 remain proposals.
+
+`src/metadata_info.inc` reads a completed Rabbit Hole index or builds a private, cancellable local index with the loaded catalogues. Album details use matching FLAC tags in the selected folder or existing server metadata and completed track lists. No cover or quality request is issued. Missing data remains unknown. Close and reopen Artist Information to refresh a private index after changing library roots.
+
+**Next session** — Review the packaged stage 1 checks and any user feedback first. Begin stage 2 only on request.
 
 ## Local data and windows
 
@@ -27,7 +31,7 @@ Reuse the session cache pattern from Rabbit Hole. Coalesce identical requests by
 
 ## Implementation order and acceptance
 
-1. **Next session** — Wire both menu actions to local-only windows. Extend `tests/audio_modes.py` menu checks and test simultaneous windows, track changes during selection, missing tags, custom skins, uninterrupted playback and zero additional requests with a locked vault.
+1. **Stage 1** — Wire both menu actions to local-only windows. Extend `tests/audio_modes.py` menu checks and test simultaneous windows, track changes during selection, missing tags, custom skins, uninterrupted playback and zero additional requests with a locked vault.
 2. Add the common result model, session cache and optional MusicBrainz adapter. Test ambiguous matches, cancellation, stale results, 429/503, timeouts and offline recovery with fixtures.
 3. Add Discogs and then Fanart.tv independently after the security and terms review. Test wrong destinations, locked credentials, VPN loss and malformed or oversized responses using synthetic data.
 

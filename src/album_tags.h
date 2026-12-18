@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
+#pragma once
 #include "../third_party/dr_flac.h"
 #include <string.h>
 typedef struct { char artist[512], album[512], genre[512], medium[512],title[512],track_artist[512]; char date[512],subgenre[512],track_total[512],track_number[512],disc_total[512]; int album_artist; } AlbumTags;
