@@ -61,6 +61,20 @@ struct OfflineSandbox {
     bool launch(std::wstring &cmd,PROCESS_INFORMATION &pi,HANDLE job=nullptr,HANDLE *frames=nullptr){
         if(!sid || (visual && (!job || !frames)) || (!visual && (job || frames)))return false;
         const DWORD count=visual?3:2;
+        // Windows derives the AppContainer profile from LOCALAPPDATA.
+        // Supply only OS folder locations, never the player's full environment.
+        std::wstring environment;
+        if(visual){
+            WCHAR path[32768];
+            for(auto key:{L"APPDATA",L"LOCALAPPDATA",L"SystemRoot"}){
+                DWORD n=GetEnvironmentVariableW(key,path,32768);
+                if(!n || n>=32768 || !shield_plain_local(path))
+                    return failed(L"Missing local Windows folder",ERROR_ENVVAR_NOT_FOUND);
+                environment+=key;environment+=L"=";environment+=path;
+                environment.push_back(0);
+            }
+            environment.push_back(0);
+        }
         SIZE_T bytes=0;
         InitializeProcThreadAttributeList(nullptr,count,0,&bytes);
         if(!bytes)return false;
@@ -70,9 +84,6 @@ struct OfflineSandbox {
         SECURITY_CAPABILITIES caps{};caps.AppContainerSid=sid;
         DWORD no_children=PROCESS_CREATION_CHILD_PROCESS_RESTRICTED;
         STARTUPINFOEXW si{};si.StartupInfo.cb=sizeof(si);si.lpAttributeList=attrs;
-        // The visual worker inherits just the unnamed frame and wake event.
-        // Do not copy environment variables from the user's session.
-        WCHAR emptyEnvironment[2]={};
         const auto exe=dir/(visual?L"MANTRA-Visual.exe":L"ffmpeg.exe");
         bool ok=(!visual || UpdateProcThreadAttribute(attrs,0,PROC_THREAD_ATTRIBUTE_HANDLE_LIST,frames,
                                                        2*sizeof(HANDLE),nullptr,nullptr)) &&
@@ -80,7 +91,7 @@ struct OfflineSandbox {
                 UpdateProcThreadAttribute(attrs,0,PROC_THREAD_ATTRIBUTE_CHILD_PROCESS_POLICY,&no_children,sizeof(no_children),nullptr,nullptr) &&
                 CreateProcessW(exe.c_str(),cmd.data(),nullptr,nullptr,visual,
                                DETACHED_PROCESS|CREATE_SUSPENDED|EXTENDED_STARTUPINFO_PRESENT|
-                               (visual?CREATE_UNICODE_ENVIRONMENT:0),visual?emptyEnvironment:nullptr,dir.c_str(),&si.StartupInfo,&pi);
+                               (visual?CREATE_UNICODE_ENVIRONMENT:0),visual?environment.data():nullptr,dir.c_str(),&si.StartupInfo,&pi);
         DWORD launchError=ok?ERROR_SUCCESS:GetLastError();
         DeleteProcThreadAttributeList(attrs);
         if(!ok)return failed(L"Could not start the isolated worker",launchError);
