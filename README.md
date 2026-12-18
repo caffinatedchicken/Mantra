@@ -167,3 +167,9 @@ Choose **Playlist → Export Playlist** to export the current queue, or **Export
 Original quality copies the source audio packets and rewrites compilation tags. MP3 options are 320, 192 and 128 kbps. FLAC 16-bit / 44.1 kHz and custom MP3 or FLAC settings are also available. Converting MP3 to FLAC or increasing its rate cannot restore lost detail. FFmpeg handles metadata, artwork and conversion. Extract the entire portable ZIP. It includes a dedicated ffmpeg.exe with FLAC, MP3 and JPEG/PNG cover support. The ffmpeg-source folder contains the corresponding sources, build recipe and licenses.
 
 The estimated audio size excludes artwork and uses an approximate compression ratio for FLAC. Unknown track sizes are marked. The background window shows each track’s status. Retry failed tracks to keep completed tracks in the job, or cancel to discard the staged folder. Each remote input is fetched individually through its saved HTTPS connection. Temporary downloads observe the configured per-track cache size limit.
+
+---
+
+**WE ARE THE BAWK.** 🐔
+
+*Resistance is fowl-tile.*

@@ -83,6 +83,21 @@ Show biographies and artist portraits in Artist Information, and album notes and
 
 Before any future release, run all mandatory Windows, ChickenShield, Egg Vault, discovery and audio checks per `AGENTS.md`. Live availability remains advisory.
 
+## Planned for 0.57 · ChickenShield Gateway and The Bawk Collective
+
+Design only. MANTRA stays usable on its own. Users who enable Proxy Lock can choose the CLUCKIFY preset (`127.0.0.1:3687`). Send the destination hostname through the proxy. Keep adapter-bound DNS separate. If the proxy disappears, stop network requests, explain why and keep local and cached playback available.
+
+### Permission changes on update
+
+1. Embed a versioned network manifest in `MANTRA.exe` as a Windows resource. Declare each feature's destinations or server types, protocols, ports, DNS needs and helper processes. For a user-configured library, declare “a Navidrome server you choose”. Keep actual private addresses, paths, credentials and tokens out of the manifest.
+2. CLUCKIFY should read the resource without running the program. Compare the whole executable's SHA-256 with the locally approved fingerprint. A change requires review. The initial fingerprint alone cannot establish publisher identity. Add publisher verification with signed releases later.
+3. Show changes against the last locally approved permissions. Keep new or expanded access disabled until the user approves it. For example, declining Discogs must leave approved music playback working. A signature never grants permissions. Honour prior denials and retire removed permissions.
+4. Compare observed destinations with the approved profile. Distinguish blocked attempts, successful connections and gaps in observation. A quiet cache hit proves nothing about routing. Check WebView2 processes separately. Move LRCLIB requests into the native client and restrict web content before claiming proxy coverage.
+
+**Acceptance checks** — Exercise a changed binary with identical permissions, a new optional destination, a rejected request, a modified manifest, loss of the proxy and uncached playback. Verify that no personal server details enter the distributed resource.
+
+**Offline Easter egg** — Seven clicks on the chicken in About reveal “THE BAWK COLLECTIVE” on a dark background. Use bundled resources only. No network request, telemetry or vault access.
+
 # MANTRA 0.55
 
 Egg Vault keeps the derived key and authenticated ciphertext for the session by default. An optional AutoLock flag inside the encrypted v1 payload distinguishes an explicit 10-minute timer from the old default. Older readers still see a valid Minutes value. Exit, manual lock and Windows lock or disconnect clear the session.
