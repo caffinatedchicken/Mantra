@@ -276,6 +276,34 @@ static INT_PTR CALLBACK dialog(HWND h,UINT msg,WPARAM w,LPARAM l){
 }
 }
 
+// Called off the UI thread. Only the resulting thumbnail crosses into Lyrics.
+// Never open a metadata provider or unlock a vault to fill in missing artwork.
+HBITMAP lyrics_cover(const wchar_t *path,const wchar_t *album){
+    NavRef ref;
+    bool remote=nav_ref(path,ref);
+    if(!remote){
+        LocalStorageAccess access;
+        if(!shield_plain_local(path) || !access.allows(path))return nullptr;
+        EditionTags sample;
+        if(auto f=drflac_open_file_with_metadata_w(path,edition_tags,&sample,nullptr))drflac_close(f);
+        if(auto art=local_album_cover(path,sample.offset,sample.bytes))return art;
+    }
+    {
+        metadata_archive::Entry copy;
+        copy.directory=metadata_archive::directory(path,false,metadata_info::label(album));
+        if(!copy.directory.empty()){
+            LocalStorageAccess access;
+            auto file=copy.file(true);
+            std::vector<BYTE> bytes;
+            if(metadata_archive::allowed(access,file) && metadata_archive::read_file(file,true,bytes) &&
+               metadata_archive::decode(copy,true,bytes)){
+                auto image=copy.image;copy.image=nullptr;return image;
+            }
+        }
+    }
+    return remote?nav_track_cover(path):nullptr;
+}
+
 extern "C" bool metadata_open(HWND owner,bool artist,const wchar_t *path,const wchar_t *credit,
                               const wchar_t *album,const wchar_t *title){
     using namespace metadata_info;

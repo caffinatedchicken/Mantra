@@ -4,6 +4,14 @@ Baseline is [0.55](https://github.com/caffinatedchicken/Mantra/releases/tag/v0.5
 
 `src/metadata_info.inc` reads a completed Rabbit Hole index or builds a private, cancellable local index with the loaded catalogues. Album details use matching FLAC tags in the selected folder or existing server metadata and completed track lists. No cover or quality request is issued. Missing data remains unknown. Close and reopen Artist Information to refresh a private index after changing library roots.
 
+### Lyrics preview
+
+The existing Lyrics window displays a sharp cover, track title and artist/album above the lyrics. Album and Skin change only this window. Blur controls the backdrop independently, with zero hiding it. Both choices last until the window closes. A missing cover uses the current skin. Synced lyrics centre the active line. Plain lyrics remain scrollable.
+
+One background worker reads embedded FLAC or folder artwork on local disks, then the matching saved album JPG in The Archive. For Navidrome or Ampache, try The Archive first and then the existing authenticated cover request to that library. No automatic external artwork lookup. The WebView receives only decoded 256 × 256 pixels for the current selection. The existing LRCLIB lookup and ChickenShield web restrictions remain in place.
+
+Run `node tests/lyrics.js` and, with Google Chrome installed, `node tests/lyrics_layout.js`. Check rapid track changes, backward seeks and skin changes during playback on Windows, including an archived album and a track without art.
+
 ### Folder hints
 
 Album Information reads the immediate album folder, for example `Artist - Album (1973) [Japan First Press] [Vinyl 24-96]`. Recognized annotations appear separately from tags and measured track audio. Conflicting hints for the same field are dropped. For local files with no album tag, right-click the track title. Missing album and artist names inferred from the folder are marked `(folder)`.

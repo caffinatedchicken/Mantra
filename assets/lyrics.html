@@ -3,15 +3,129 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src https://lrclib.net">
 <title>Lyrics</title>
 <style>
-:root{color-scheme:dark;font:17px/1.55 'Segoe UI',sans-serif;background:#1b1918;color:#f4e1ca}
-body{margin:0}header{position:sticky;top:0;padding:14px 20px;background:var(--panel,#211e1b);border-bottom:1px solid #675548}
-h1{font-size:19px;margin:0;overflow-wrap:anywhere}small{color:inherit}main{padding:16px 20px 40vh;white-space:pre-wrap;overflow-wrap:anywhere}
-p{margin:.55em 0;color:inherit;opacity:.78}.active{color:inherit;opacity:1;text-decoration:underline;font-weight:600}button{margin-left:12px}
+:root{color-scheme:dark;font:17px/1.5 'Segoe UI',sans-serif;--bg:#1b1918;--panel:#211e1b;--ink:#f4e1ca;--highlight:var(--ink);--blur:24px}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;height:100vh;overflow:hidden;background:var(--bg);color:var(--ink);text-align:center;display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr) auto;isolation:isolate}
+#backdrop{position:fixed;z-index:-1;inset:-12vmax;width:calc(100% + 24vmax);height:calc(100% + 24vmax);object-fit:cover;filter:blur(var(--blur));opacity:.13;pointer-events:none}
+header{padding:clamp(10px,3.8vh,44px) 5vw 6px}
+#cover{display:block;width:min(34vh,54vw,256px);height:auto;margin:0 auto clamp(9px,2.4vh,24px);border-radius:5%;box-shadow:0 12px 30px #0005,0 1px 5px #0004;outline:1px solid #ffffff21;outline-offset:-1px}
+h1,#credit{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin:0}
+h1{font-size:clamp(20px,4.2vh,34px);line-height:1.28;letter-spacing:-.02em}
+#credit{font-size:clamp(13px,2.55vh,18px);opacity:.86;margin-top:3px}
+main{min-height:0;overflow:auto;overscroll-behavior:contain;white-space:pre-wrap;overflow-wrap:anywhere;scrollbar-width:thin;padding:15px 6%;font-size:clamp(17px,3.6vh,29px);line-height:1.45}
+main.synced{padding-block:0;mask-image:linear-gradient(transparent,#000 13%,#000 87%,transparent)}
+main.synced::before,main.synced::after{content:'';display:block;height:calc(50% - .8em)}
+p{max-width:52ch;margin:.62em auto;opacity:.72}
+.active{color:var(--highlight);opacity:1;font-weight:700}
+body.skin .active{ text-decoration:underline;text-underline-offset:.2em }
+footer,.modes,label{display:flex;align-items:center}
+footer{justify-content:center;flex-wrap:wrap;gap:6px clamp(8px,3vw,20px);padding:10px 12px;font-size:13px;border-top:1px solid #8883}
+.modes{padding:3px;border-radius:20px;background:var(--panel);box-shadow:inset 0 0 0 1px #8884}
+button{color:inherit;background:transparent;font:inherit;cursor:pointer;border:none;border-radius:18px;padding:3px 12px}
+button[aria-pressed=true],#retry{background:var(--highlight);color:var(--bg);font-weight:600}
+#retry{margin-top:7px;font-size:14px}
+label{gap:7px}
+input{width:clamp(56px,17vw,120px);margin:0;accent-color:var(--highlight);cursor:pointer}
+small{font-size:11px;opacity:.8;letter-spacing:.08em}
+@media (prefers-reduced-motion:no-preference){
+    main.synced{scroll-behavior:smooth}
+    p{transition:color .18s,opacity .18s}
+    #cover{animation:appear .24s ease-out}
+    @keyframes appear{from{opacity:0;transform:translateY(4px)}}
+}
+@media (max-height:430px){
+    header{text-align:left;padding:10px 4vw}
+    #cover{width:min(17vh,22vw);float:left;margin:0 12px 0 0}
+    h1{font-size:17px}
+    footer{padding:5px}
+}
+@media (max-width:325px){small{display:none}button{padding-inline:8px}}
 </style>
-<header><h1>Lyrics</h1><small>Lyrics from LRCLIB</small><button hidden>Retry</button></header>
-<main>Play a track to look up lyrics.</main>
+<body class="skin">
+<canvas id="backdrop" width="256" height="256" hidden aria-hidden="true"></canvas>
+<header>
+    <canvas id="cover" width="256" height="256" hidden role="img" aria-label="Album cover"></canvas>
+    <h1>Lyrics</h1>
+    <div id="credit"></div>
+    <button hidden id="retry">Retry</button>
+</header>
+<main tabindex="0" aria-label="Lyrics">Play a track to look up lyrics.</main>
+<footer>
+    <div class="modes" role="group" aria-label="Colours" hidden>
+        <button id="album" aria-pressed="true" title="Album colours">Album</button>
+        <button id="skin" aria-pressed="false" title="Skin colours">Skin</button>
+    </div>
+    <label hidden>Blur<input type="range" min="0" max="48" step="1" value="24" title="Background blur · 0 turns the backdrop off"></label>
+    <small>LRCLIB</small>
+</footer>
 <script>
-const heading=document.querySelector('h1'),body=document.querySelector('main'),retry=document.querySelector('button');
+const el=selector=>document.querySelector(selector);
+const heading=el('h1'),body=el('main'),retry=el('#retry'),credit=el('#credit');
+const cover=el('#cover'),backdrop=el('#backdrop'),blurLevel=el('input');
+const style=document.documentElement.style;
+let albumMode=true,albumPalette,skinPalette=['#1b1918','#211e1b','#f4e1ca','#f4e1ca'];
+// Sample the thumbnail once. Group similar hues so that black borders, white
+// lettering and isolated saturated pixels don't decide the album colour.
+function palette(rgb){
+    const bins=Array.from({length:24},()=>[0,0,0,0]);
+    for(let y=4;y<256;y+=8)for(let x=4;x<256;x+=8){
+        const i=(y*256+x)*4,r=rgb[i],g=rgb[i+1],b=rgb[i+2];
+        const high=Math.max(r,g,b),range=high-Math.min(r,g,b);
+        if(range<24||high<52)continue;
+        const hue=high===r?(g-b)/range:high===g?2+(b-r)/range:4+(r-g)/range;
+        const bin=bins[(Math.round(hue*4)+24)%24];
+        bin[0]+=range;bin[1]+=r*range;bin[2]+=g*range;bin[3]+=b*range;
+    }
+    const best=bins.reduce((a,b)=>a[0]>=b[0]?a:b);
+    const peak=Math.max(...best.slice(1));
+    const tint=best[0]<800?[.4,.4,.4]:best.slice(1).map(v=>v/peak);
+    // Keep the entire background dark and both text colours light even for
+    // extreme source images. A monochrome cover gets neutral silver tones.
+    const tone=(base,span)=>'rgb('+tint.map(c=>Math.round(base+span*c)).join(',')+')';
+    return [tone(9,24),tone(19,31),tone(231,20),tone(160,95)];
+}
+function colours(){
+    const useAlbum=albumMode&&!!albumPalette;
+    const values=useAlbum?albumPalette:skinPalette;
+    ['--bg','--panel','--ink','--highlight'].forEach((key,i)=>style.setProperty(key,values[i]));
+    document.body.classList.toggle('skin',!useAlbum);
+    el('#album').setAttribute('aria-pressed',String(albumMode));
+    el('#skin').setAttribute('aria-pressed',String(!albumMode));
+}
+function background(){
+    const value=Number(blurLevel.value);
+    backdrop.hidden=!albumPalette||!value;
+    blurLevel.setAttribute('aria-valuetext',value?value+' px':'Backdrop off');
+    style.setProperty('--blur',value+'px');
+}
+el('#album').onclick=()=>{albumMode=true;colours();};
+el('#skin').onclick=()=>{albumMode=false;colours();};
+blurLevel.oninput=background;
+function centreLine(){
+    if(current>=0)body.children[current]?.scrollIntoView({block:'center',behavior:'instant'});
+}
+window.addEventListener('resize',centreLine);
+function artwork(encoded){
+    albumPalette=null;
+    const pixelBytes=256*256*4;
+    if(encoded && encoded.length===Math.ceil(pixelBytes/3)*4){
+        const pixels=atob(encoded),ctx=cover.getContext('2d');
+        if(pixels.length===pixelBytes){
+            const image=ctx.createImageData(256,256),bytes=image.data;
+            for(let i=0;i<bytes.length;i+=4){
+                bytes[i]=pixels.charCodeAt(i+2);bytes[i+1]=pixels.charCodeAt(i+1);
+                bytes[i+2]=pixels.charCodeAt(i);bytes[i+3]=255;
+            }
+            ctx.putImageData(image,0,0);
+            backdrop.getContext('2d').putImageData(image,0,0);
+            albumPalette=palette(bytes);
+        }
+    }
+    cover.hidden=el('.modes').hidden=el('label').hidden=!albumPalette;
+    colours();background();
+    centreLine();
+}
 let request,track,lines=[],current=-1,position=0;
 function timedLines(text){
     const result=[];
@@ -34,8 +148,10 @@ async function lookup(){
     request?.abort();
     const controller=new AbortController();request=controller;
     const [artist,album,title,duration]=track;
-    retry.hidden=true;lines=[];current=-1;heading.textContent=[artist,title].filter(Boolean).join(' — ')||'Lyrics';
-    window.scrollTo(0,0);
+    retry.hidden=true;lines=[];current=-1;
+    heading.textContent=heading.title=title||'Lyrics';
+    credit.textContent=credit.title=[artist,album].filter(Boolean).join('  ·  ');
+    body.classList.remove('synced');body.scrollTop=0;
     if(!artist||!title){body.textContent=title?'Artist and title tags are needed for lookup.':'Play a track to look up lyrics.';return;}
     body.textContent='Looking up lyrics…';
     const params=new URLSearchParams({artist_name:artist,track_name:title});
@@ -50,6 +166,7 @@ async function lookup(){
         const record=await response.json();if(request!==controller)return;
         lines=timedLines(record.syncedLyrics);
         if(lines.length){
+            body.classList.add('synced');
             body.replaceChildren(...lines.map(({words})=>{const p=document.createElement('p');p.textContent=words||'♪';return p;}));
             highlight();
         }else body.textContent=record.plainLyrics||(record.instrumental?'Instrumental':'No lyrics available.');
@@ -60,12 +177,14 @@ async function lookup(){
 retry.onclick=lookup;
 chrome.webview.addEventListener('message',({data})=>{
     if(data.startsWith('theme\n')){
-        const [,background,panel,ink,family,weight,italic,decoration]=data.split('\n'),style=document.documentElement.style;
-        style.backgroundColor=background;style.color=ink;style.setProperty('--panel',panel);
+        const [,background,panel,ink,family,weight,italic,decoration]=data.split('\n');
+        skinPalette=[background,panel,ink,ink];colours();
         style.fontFamily=family;style.fontWeight=Number(weight)?weight:'';style.fontStyle=italic;style.textDecoration=decoration;return;
     }
-    if(data.startsWith('track\n')){track=data.split('\n').slice(1);lookup();}
+    if(data.startsWith('track\n')){
+        position=0;current=-1;artwork(null);track=data.split('\n').slice(1);lookup();
+    }else if(data.startsWith('art\n'))artwork(data.slice(4));
     else{position=Number(data)||0;highlight();}
 });
 chrome.webview.postMessage('ready');
-</script></html>
+</script></body></html>

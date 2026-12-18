@@ -25,3 +25,7 @@ done
 "$out/roulette_remote" "$out/music"
 c++ -std=c++17 tests/listening.cpp -ldl -o "$out/listening"
 "$out/listening" "$out/history.db"
+if command -v node >/dev/null; then
+    node tests/lyrics.js
+    if command -v google-chrome >/dev/null; then node tests/lyrics_layout.js; fi
+fi

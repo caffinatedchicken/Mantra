@@ -68,7 +68,7 @@ static HWND nav_search_box;
 extern int cache_percent(void);
 extern void cache_settings(HWND);
 extern void open_lyrics(HWND);
-extern void lyrics_position(const wchar_t*,const wchar_t*,const wchar_t*,unsigned,unsigned);
+extern void lyrics_position(const wchar_t*,const wchar_t*,const wchar_t*,const wchar_t*,unsigned,unsigned);
 extern void open_visual(HWND);
 extern void nav_load(HWND);
 extern bool nav_expand(HTREEITEM);
@@ -386,7 +386,8 @@ static void refresh_position(void) {
         !InterlockedCompareExchange(&job.paused,0,0) ? L"Pause" : L"Play";
     wchar_t old[12];GetWindowTextW(pause_button,old,12);
     if(wcscmp(old,label))SetWindowTextW(pause_button,label);
-    lyrics_position(active?display_artist:L"",active?display_album:L"",active?display_title:L"",
+    lyrics_position(active && !lookup_thread && !display_pending?playing_path:L"",
+                    active?display_artist:L"",active?display_album:L"",active?display_title:L"",
                     active?(unsigned)(total/rate):0,active?(unsigned)(frame*1000/rate):0);
     if(!active)return;
     listening_tick(playing_path,display_artist,job.generation,rate,frame,total,GetTickCount64());
