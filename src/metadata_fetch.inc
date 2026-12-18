@@ -47,26 +47,41 @@ static void search(Job &job,const string &terms){
 }
 static void cover(Job &job,const string &release){
     CoverRoute route(release);
-    job.message=L"No front cover available for this release.";
+    job.message=L"Invalid release ID.";
     for(int hop=0;hop<3 && !route.path.empty() && !job.policy.cancelled;++hop){
         Request req;
+        const wstring service=hop?L"Internet Archive":L"Cover Art Archive";
         if(!req.open(wide(route.host).c_str(),443,wide(route.path).c_str(),nullptr,&job.policy)){
-            job.message=L"Cover request unavailable or blocked.";return;
+            job.message=service+L" unavailable or blocked.";return;
         }
         if(req.status==302 || req.status==307){
-            if(route.next(req.status,utf8(req.cover_location())))continue;
-            job.message=L"Cover destination rejected.";return;
+            auto destination=req.cover_location();
+            if(route.next(req.status,utf8(destination)))continue;
+            job.message=service+(destination.empty()?L" returned no usable destination.":L" returned an unapproved destination.");return;
+        }
+        if(req.status!=200){
+            job.message=service+L" returned HTTP "+std::to_wstring(req.status);
+            if(req.status==404)job.message+=hop?L". Thumbnail missing. Try another edition.":L". No front cover for this edition. Try another release.";
+            else if(req.status==429 || req.status>=500)job.message+=L". Try again later.";
+            return;
         }
         constexpr size_t limit=2*1024*1024;
-        if(req.status!=200 || req.length>(long long)limit)return;
+        job.message=L"Cover exceeds the 2 MiB limit.";
+        if(req.length>(long long)limit)return;
         BYTE chunk[16384];DWORD got=0;
         do{
-            if(job.policy.cancelled || !req.read(chunk,sizeof(chunk),&got) || job.bytes.size()+got>limit)return;
+            if(job.policy.cancelled || !req.read(chunk,sizeof(chunk),&got)){
+                job.message=L"Cover download interrupted.";return;
+            }
+            if(job.bytes.size()+got>limit)return;
             job.bytes.insert(job.bytes.end(),chunk,chunk+got);
         }while(got);
-        if(req.length>=0 && job.bytes.size()!=(size_t)req.length)return;
+        if(req.length>=0 && job.bytes.size()!=(size_t)req.length){
+            job.message=L"Incomplete cover download.";return;
+        }
         if(metadata_archive::decode(job.thumbnail,true,job.bytes))
             job.message=L"Cover Art Archive · Save only if you have permission to keep a local copy.";
+        else job.message=L"The downloaded cover could not be read as a JPEG.";
         return;
     }
 }

@@ -61,7 +61,10 @@ static void finish(HWND h,Session &s){
         s.rows=std::move(job->rows);
         for(auto &row:s.rows)SendDlgItemMessageW(h,List,LB_ADDSTRING,0,(LPARAM)wide(row.label).c_str());
     }
-    notice(h,job->message.empty()?L"Select a result to check it before saving.":job->message);
+    if(!job->message.empty())notice(h,job->message);
+    else if(!job->artist && job->provider==Provider::MusicBrainz)
+        notice(h,L"Select your edition, then choose Fetch front cover. Artwork downloads separately.");
+    else notice(h,L"Select a result to preview the text before saving.");
     controls(h,s);
 }
 static void start(HWND h,Session &s,int cmd){
@@ -103,7 +106,8 @@ static void start(HWND h,Session &s,int cmd){
     if(s.current!=s.entry)return;
     if(!job->saving && !job->policy.capture()){notice(h,L"Network policy unavailable.");return;}
     s.work=job;controls(h,s);
-    notice(h,job->saving?L"Saving offline…":L"Looking up metadata… Close to cancel.");
+    notice(h,job->saving?L"Saving offline…":job->provider==Provider::Cover?
+        L"Fetching cover… Close to cancel.":L"Looking up metadata… Close to cancel.");
     try{
         std::thread([job,terms=std::move(terms),file=std::move(file),replace]{
             HRESULT com=CoInitializeEx(nullptr,COINIT_MULTITHREADED);
@@ -142,7 +146,9 @@ static INT_PTR CALLBACK dialog(HWND h,UINT msg,WPARAM w,LPARAM l){
             return TRUE;
         }
         if(msg==WM_DRAWITEM && w==Picture){
-            draw_art(*(DRAWITEMSTRUCT*)l,s->image?s->image->thumbnail.image:nullptr,L"");return TRUE;
+            auto row=s->match();
+            auto hint=row && !row->release.empty()?L"Fetch front cover":L"";
+            draw_art(*(DRAWITEMSTRUCT*)l,s->image?s->image->thumbnail.image:nullptr,hint);return TRUE;
         }
         if(msg==WM_CLOSE || (msg==WM_COMMAND && LOWORD(w)==IDCANCEL)){
             if(!s->work || !s->work->saving)EndDialog(h,IDCANCEL);

@@ -167,6 +167,76 @@ def check_archive(artist,album):
     assert snapshot()==before and not list(root.rglob("*.tmp"))
     print("PASS offline archive text, JPEG, protected import, rejected replacement and unchanged library")
 
+def check_front_cover(album):
+    # Exercise the actual Windows HTTPS client, image decoder and Save JPG.
+    from brainz_package import local_service, Service, urlsplit, parse_qs
+    release="01234567-4321-4321-abcd-123456789abc"
+    missing="98765432-4321-4321-abcd-123456789abc"
+    file=f"mbid-{release}/mbid-{release}-23456_thumb500.jpg"
+    mb,caa,archive,node="musicbrainz.org","coverartarchive.org","archive.org","dn710007.ca.archive.org"
+    jpg=(exe.parent/"fixture.jpg").read_bytes()
+    seen=[]
+    class Artwork(Service):
+        def do_GET(self):
+            host=self.headers["Host"].split(":")[0]
+            target=urlsplit(self.path)
+            seen.append(host)
+            if host==mb and target.path=="/ws/2/release/":
+                assert parse_qs(target.query)["query"]==['release:"Fixture record" AND artist:"Fixture artist"']
+                return self.json({"releases":[{"id":missing,"title":"Missing"},{"id":release,"title":"Full"}]})
+            if host==caa and target.path==f"/release/{missing}/front-500":
+                return self.send_error(404)
+            if host==caa and target.path==f"/release/{release}/front-500":
+                self.send_response(307)
+                self.send_header("Location",f"https://{archive}/download/{file}")
+            elif host==archive and target.path=="/download/"+file:
+                self.send_response(302)
+                self.send_header("Location",f"https://{node}/0/items/{file}")
+            elif host==node and target.path=="/0/items/"+file:
+                self.send_response(200)
+                self.send_header("Content-Type","image/jpeg")
+                self.send_header("Content-Length",str(len(jpg)))
+                self.end_headers()
+                self.wfile.write(jpg)
+                return
+            else:
+                return self.send_error(400)
+            self.send_header("Content-Length","0")
+            self.end_headers()
+    with local_service((mb,caa,archive,node),Artwork):
+        action(album,5430)
+        box=until(lambda:find("#32770","MANTRA · Fetch Metadata"))
+        def message():
+            return text_of(get_item(box,5442))
+        until(lambda:"optional" in message())
+        assert not text_of(get_item(box,5433)) # no folder names in external requests
+        value=c.create_unicode_buffer("Fixture record")
+        assert send(get_item(box,5433),12,0,c.addressof(value))
+        action(box,5434)
+        rows=get_item(box,5436)
+        until(lambda:send(rows,0x18b,0,0)==2)
+        assert not enabled(get_item(box,5440)) and seen==[mb]
+        for i in (0,1):
+            assert send(rows,0x186,i,0)==i
+            send(box,273,5436|(1<<16),rows)
+            assert not enabled(get_item(box,5441))
+            assert enabled(get_item(box,5440))
+            send(box,273,5440,0)
+            until(lambda:enabled(get_item(box,5440)))
+            if not i:
+                assert "404" in message() and not enabled(get_item(box,5441)),message()
+        assert seen==[mb,caa,caa,archive,node],(seen,message())
+        assert enabled(get_item(box,5441)),message()
+        action(box,5441)
+        confirm_box=until(lambda:find("#32770","Save cover"))
+        action(confirm_box,6)
+        until(lambda:"Saved in The Archive" in message())
+        post(box,16,0,0)
+        until(lambda:not is_window(box))
+        until(lambda:text_of(get_item(album,5425))=="Saved offline")
+        assert [p.read_bytes() for p in (vault.parent/"MetadataForge").glob("Albums/*/cover.jpg")]==[jpg,jpg]
+        print("PASS front cover lookup, missing edition, HTTPS handoffs, JPEG preview and archived bytes")
+
 def check_information():
     from status_ui import child, count, command
     import struct
@@ -222,6 +292,7 @@ def check_information():
     until(lambda:field(album,5401)=="Untagged album (folder)")
     assert not field(album,5409) and "Fixture artist" in field(album,5402)
     until(lambda:field(album,5425)=="Local copies only")
+    check_front_cover(album)
     post(artist,16,0,0)
     until(lambda:not is_window(artist))
     artist=open_info(40,11,"Artist")

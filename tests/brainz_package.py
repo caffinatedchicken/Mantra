@@ -1,5 +1,6 @@
 """Run packaged discovery through a local TLS service on the disposable Windows runner."""
 import collections
+from contextlib import contextmanager
 import hashlib
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
@@ -59,7 +60,10 @@ class Service(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
-def main(package, version):
+@contextmanager
+def local_service(hosts,handler):
+    if os.environ.get("GITHUB_ACTIONS")!="true" or os.environ.get("RUNNER_ENVIRONMENT")!="github-hosted":
+        raise RuntimeError("Requires a disposable GitHub-hosted desktop")
     hosts_path = Path(os.environ["SystemRoot"], "System32/drivers/etc/hosts")
     original = hosts_path.read_bytes()
     with tempfile.TemporaryDirectory() as work:
@@ -70,23 +74,27 @@ def main(package, version):
         thumb = hashlib.sha1(ssl.PEM_cert_to_DER_cert(cert.read_text())).hexdigest()
         ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
         ctx.load_cert_chain(cert,key)
-        with ThreadingHTTPServer(("127.0.0.1",443),Service) as server:
+        with ThreadingHTTPServer(("127.0.0.1",443),handler) as server:
             server.socket = ctx.wrap_socket(server.socket,server_side=True)
             threading.Thread(target=server.serve_forever,daemon=True).start()
             subprocess.run(["certutil","-f","-addstore","Root",cert],check=True)
             try:
                 hosts_path.write_bytes(original + ("\r\n127.0.0.1 "+" ".join(hosts)+"\r\n").encode())
                 subprocess.run(["ipconfig","/flushdns"],check=True)
-                subprocess.run(["pwsh","-NoProfile","-File","tools/test-package-launch.ps1",package,version,
-                                "-TestMix","-Fixture"],check=True,timeout=180)
-                assert not unexpected, unexpected
-                assert counts == {'artist:"Unavailable"':4,'artist:"Slow artist"':2,'artist:"Portishead"':2,
-                                  'similar':3,'ranking':1}, counts
+                yield
             finally:
                 hosts_path.write_bytes(original)
                 subprocess.run(["ipconfig","/flushdns"],check=True)
                 subprocess.run(["certutil","-delstore","Root",thumb],check=True)
                 server.shutdown()
+
+def main(package, version):
+    with local_service(hosts,Service):
+        subprocess.run(["pwsh","-NoProfile","-File","tools/test-package-launch.ps1",package,version,
+                        "-TestMix","-Fixture"],check=True,timeout=180)
+        assert not unexpected, unexpected
+        assert counts == {'artist:"Unavailable"':4,'artist:"Slow artist"':2,'artist:"Portishead"':2,
+                          'similar':3,'ranking':1}, counts
 
 if __name__ == "__main__":
     main(*sys.argv[1:])

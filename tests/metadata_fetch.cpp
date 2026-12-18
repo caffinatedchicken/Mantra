@@ -87,5 +87,10 @@ int main(){
     replies={{caa,307,"",L"https://unapproved.invalid/file.jpg"}};
     Job unsafe;cover(unsafe,id);assert(!unsafe.thumbnail.image && replies.empty());
     replies={{caa,200,string(2*1024*1024+1,'x')}};
-    Job big;cover(big,id);assert(!big.thumbnail.image && big.bytes.empty());
+    Job big;cover(big,id);assert(!big.thumbnail.image && big.bytes.empty() && big.message.find(L"2 MiB")!=wstring::npos);
+    replies={{caa,404,""},{caa,502,""},{caa,200,"invalid"}};
+    Job missing;cover(missing,id);assert(missing.message.find(L"404")!=wstring::npos);
+    Job unavailable;cover(unavailable,id);assert(unavailable.message.find(L"502")!=wstring::npos);
+    Job unreadable;cover(unreadable,id);assert(unreadable.message.find(L"JPEG")!=wstring::npos);
+    assert(replies.empty());
 }
