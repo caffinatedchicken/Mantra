@@ -77,8 +77,8 @@ static ModuleState shown_network_state;
 static const wchar_t *network_label(ModuleState state){
     GUID adapter;
     if(shield_route(&adapter)==ROUTE_CLUCKIFY)
-        return state==STATUS_FAILED?L"CLUCKIFY connection failed — direct access disabled":
-            L"Proxy Lock — 127.0.0.1:3687 (verify VPN in CLUCKIFY)";
+        return state==STATUS_FAILED?L"CLUCKIFY Proxy Lock: ON — connection failed, direct access disabled":
+            L"CLUCKIFY Proxy Lock: ON (127.0.0.1:3687)";
     switch(state){
         case STATUS_DISABLED:return L"Disabled — no adapter selected";
         case STATUS_FAILED:return L"Adapter unavailable — protected connections blocked";
@@ -111,7 +111,8 @@ static void network_status(HMENU menu){
     ShieldRoute route=shield_route(&preferred);
     free(adapter_ids);adapter_ids=NULL;adapter_count=0;
     if(route==ROUTE_CLUCKIFY){
-        AppendMenuW(menu,MF_STRING|MF_CHECKED,STATUS_PROXY_OFF,L"CLUCKIFY Proxy Lock (127.0.0.1:3687) — disable…");
+        menu_note(menu,L"Verify VPN in CLUCKIFY.");
+        AppendMenuW(menu,MF_STRING,STATUS_PROXY_OFF,L"Disable CLUCKIFY Proxy Lock…");
         menu_note(menu,L"SMB, adapter tests, Lyrics and Psychedelic Mode are unavailable.");
         return;
     }

@@ -12,7 +12,7 @@ import threading
 import winreg
 
 from status_ui import (until, find, post, send, child, control_id, submenu, labels,
-                       command, is_window, verify_blocked_web)
+                       command, state, is_window, verify_blocked_web)
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from brainz_package import local_service
 
@@ -82,10 +82,18 @@ def toggle(enable):
             popup = until(lambda: find("#32768", None))
             menu = submenu(until(lambda: send(popup, 0x1e1, 0, 0)), 0)
             rows = labels(menu)
-            assert ("Disabled" if enable else "Proxy Lock") in rows[0], rows
-            if not enable:
+            if enable:
+                assert "Disabled" in rows[0], rows
+                action = "Enable CLUCKIFY Proxy Lock (127.0.0.1:3687)…"
+            else:
+                assert rows[0] == "CLUCKIFY Proxy Lock: ON (127.0.0.1:3687)", rows
+                assert state(menu, 0, 0x400) & 3  # Read-only status
+                assert "Verify VPN in CLUCKIFY." in rows
                 assert not any("OpenDNS" in row or "Adapter for" in row for row in rows)
-            cmd = command(menu, next(i for i, row in enumerate(rows) if "CLUCKIFY Proxy Lock" in row))
+                action = "Disable CLUCKIFY Proxy Lock…"
+            pos = rows.index(action)
+            assert not state(menu, pos, 0x400) & 0x0b, rows  # Enabled, unchecked
+            cmd = command(menu, pos)
             post(window, 0x1f, 0, 0)
             until(lambda: not find("#32768", None))
             if not enable:
