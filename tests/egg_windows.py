@@ -176,6 +176,7 @@ def check_front_cover(album,artist):
     mb,caa,archive,node="musicbrainz.org","coverartarchive.org","archive.org","dn710007.ca.archive.org"
     wiki,commons,upload="en.wikipedia.org","commons.wikimedia.org","upload.wikimedia.org"
     thumb="/wikipedia/commons/thumb/a/a1/Test_Band.jpg/500px-Test_Band.jpg"
+    tags="?utm_source=commons.wikimedia.org&utm_campaign=imageinfo"
     data,images="www.wikidata.org","thumb.wikimedia.org"
     band="12345678-4321-4321-abcd-123456789abc"
     photo="Test Band - Live 2024 11.jpg"
@@ -206,9 +207,9 @@ def check_front_cover(album,artist):
                 assert titles in (["File:Test_Band.jpg"],["File:"+photo])
                 meta={"Artist":{"value":"<b>Fixture photographer</b>"},"LicenseShortName":{"value":"CC BY 4.0"},
                       "LicenseUrl":{"value":"https://creativecommons.org/licenses/by/4.0/"}}
-                info={"mime":"image/jpeg","thumburl":"https://"+upload+thumb,"extmetadata":meta}
+                info={"mime":"image/jpeg","thumburl":"https://"+upload+thumb+tags,"extmetadata":meta}
                 if titles==["File:"+photo]:
-                    info["thumburl"]="https://"+images+live
+                    info["thumburl"]="https://"+images+live+tags+"&utm_content=thumbnail"
                     meta["LicenseShortName"]["value"]="CC BY-SA 4.0"
                     meta["LicenseUrl"]["value"]="https://creativecommons.org/licenses/by-sa/4.0"
                 return self.json({"query":{"pages":[{"imageinfo":[info]}]}})
@@ -223,7 +224,7 @@ def check_front_cover(album,artist):
             elif host==archive and target.path=="/download/"+file:
                 self.send_response(302)
                 self.send_header("Location",f"https://{node}/0/items/{file}")
-            elif (host==node and target.path=="/0/items/"+file) or (host==upload and target.path==thumb) or (host==images and target.path==live):
+            elif (host==node and target.path=="/0/items/"+file) or (host==upload and self.path==thumb) or (host==images and self.path==live):
                 self.send_response(200)
                 self.send_header("Content-Type","image/jpeg")
                 self.send_header("Content-Length",str(len(jpg)))
@@ -304,7 +305,7 @@ def check_front_cover(album,artist):
         assert enabled(get_item(box,5441)),message()
         assert seen[-5:]==[mb,mb,data,commons,images],seen
         assert "CC BY-SA 4.0" in text_of(get_item(box,5437))
-        print("PASS manual MusicBrainz artist photo via Wikidata and thumb.wikimedia.org")
+        print("PASS manual MusicBrainz artist photo via Wikidata and thumb.wikimedia.org without tracking parameters")
         action(box,5441)
         confirm_box=until(lambda:find("#32770","Save photo"))
         action(confirm_box,6)

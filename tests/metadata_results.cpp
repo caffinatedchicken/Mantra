@@ -49,6 +49,18 @@ int main(){
     assert(old.host && wstring(old.host)==L"upload.wikimedia.org");
     auto current=photo_route("https://thumb.wikimedia.org"+old.path,"Björk Band.JPG");
     assert(current.host && wstring(current.host)==L"thumb.wikimedia.org" && current.path==old.path);
+    const string tags="?utm_source=commons.wikimedia.org&utm_campaign=imageinfo";
+    for(auto suffix:{tags,tags+"&utm_content=thumbnail"}){
+        auto tagged=photo_route("https://thumb.wikimedia.org"+old.path+suffix,"Björk Band.JPG");
+        assert(tagged.host && wstring(tagged.host)==L"thumb.wikimedia.org" && tagged.path==old.path);
+        assert(!photo_route(url+suffix,"Other.JPG").host);
+        assert(!photo_route("https://other.invalid"+old.path+suffix,"Björk Band.JPG").host);
+        assert(!photo_route(url+suffix+"&next=other","Björk Band.JPG").host);
+        assert(!photo_route(url+suffix+"#x","Björk Band.JPG").host);
+    }
+    assert(!photo_route(url+"?utm_source=other.invalid&utm_campaign=imageinfo","Björk Band.JPG").host);
+    assert(!photo_route(url+tags+"&utm_campaign=imageinfo","Björk Band.JPG").host);
+    assert(!photo_route(url+tags+"&utm_content=thumbnail%2fother","Björk Band.JPG").host);
     for(string origin:{"http://thumb.wikimedia.org","https://thumb.wikimedia.org.bad.invalid",
                        "https://thumb.wikimedia.org@bad.invalid","https://thumb.wikimedia.org:443",
                        "https://other.wikimedia.org","https://bad.invalid"})

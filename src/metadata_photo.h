@@ -43,9 +43,18 @@ struct PhotoRoute {
     const wchar_t *host=nullptr;
     string path;
 };
-inline PhotoRoute photo_route(const string &url,string file){
+inline PhotoRoute photo_route(string url,string file){
     const string prefix="/wikipedia/commons/thumb/";
     if(!photo_name(file) || url.size()>2048)return {};
+    // Commons imageinfo may append attribution parameters (T439175).
+    // Remove only the documented suffixes. Never send a query to the CDN.
+    auto query=url.find('?');
+    if(query!=string::npos){
+        const string tags="?utm_source=commons.wikimedia.org&utm_campaign=imageinfo";
+        auto suffix=url.substr(query);
+        if(suffix!=tags && suffix!=tags+"&utm_content=thumbnail")return {};
+        url.resize(query);
+    }
     auto slash=url.find('/',8);
     if(slash==string::npos || url.compare(slash,prefix.size(),prefix))return {};
     auto origin=url.substr(0,slash);

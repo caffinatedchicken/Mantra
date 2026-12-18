@@ -85,7 +85,7 @@ static void finish(HWND h,Session &s){
         hint(h,s,job->message);
     }else{
         s.rows=std::move(job->rows);
-        hint(h,s,s.rows.empty()?L"No results":L"Select a result");
+        hint(h,s,s.rows.empty()?job->message:L"Select a result");
         for(auto &row:s.rows)SendDlgItemMessageW(h,List,LB_ADDSTRING,0,(LPARAM)wide(row.label).c_str());
     }
     if(!job->message.empty())notice(h,job->message);

@@ -73,6 +73,13 @@ int main(){
     replies={{mb,502,""},{mb,200,R"({"releases":[{"id":"12345678-0000-4000-8000-0123456789ab","title":"Recovered"}]})"}};
     Job recovered;search(recovered,"gateway");
     assert(replies.empty() && recovered.rows.size()==1 && recovered.message.empty());
+    // A failed artist search must preserve the actual error for the preview.
+    replies={{mb,503,""},{mb,503,""},{mb,503,""}};
+    Job busy;busy.artist=true;search(busy,"busy band");
+    assert(replies.empty() && busy.rows.empty() && busy.message.find(L"HTTP 503")!=wstring::npos);
+    replies={{mb,200,R"({"artists":[]})"}};
+    Job none;none.artist=true;search(none,"busy band");
+    assert(replies.empty() && none.rows.empty() && none.message.find(L"No matches")!=wstring::npos);
     Job cancelled;cancelled.policy.cancelled=true;search(cancelled,"skip");
     assert(cancelled.rows.empty());
     Job wiki;wiki.provider=Provider::Wikipedia;
