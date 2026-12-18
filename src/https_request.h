@@ -1,14 +1,34 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 #pragma once
 #include <stdint.h>
+#include <atomic>
+#include <string>
 #include "shield_web.h"
 
 extern "C" {
 __declspec(dllimport) int ShieldHTTPRequest(const GUID*,const WCHAR*,const WCHAR*,unsigned short,
     const void*,uint32_t,uintptr_t*,uint32_t*,long long*,WCHAR*,int);
+__declspec(dllimport) int ShieldCoverLocation(uintptr_t,WCHAR*,uint32_t);
 __declspec(dllimport) int ShieldHTTPRead(uintptr_t,void*,uint32_t,uint32_t*);
 __declspec(dllimport) void ShieldHTTPClose(uintptr_t);
 }
+
+// Keep a manual lookup bound to its initial mode across retries and artwork hops.
+struct MetadataPolicy{
+    GUID adapter{};
+    bool direct=false;
+    std::atomic<bool> cancelled{false};
+    bool capture(){
+        HANDLE lease=nullptr;
+        if(shield_request_mode(&adapter,&lease)!=ERROR_SUCCESS)return false;
+        direct=lease!=nullptr;
+        if(lease)CloseHandle(lease);
+        return true;
+    }
+    bool permits(const GUID &now,bool ordinary)const{
+        return !cancelled && direct==ordinary && (direct || IsEqualGUID(adapter,now));
+    }
+};
 
 struct Request{
     struct ModeLease {
@@ -26,19 +46,24 @@ struct Request{
     Request(const Request&)=delete;
     Request& operator=(const Request&)=delete;
 
-    bool open(const wchar_t *host,INTERNET_PORT port,const wchar_t *path,std::string *body=nullptr){
+    bool open(const wchar_t *host,INTERNET_PORT port,const wchar_t *path,std::string *body=nullptr,const MetadataPolicy *policy=nullptr){
         GUID guid{};
         if(shield_request_mode(&guid,&lease.handle)!=ERROR_SUCCESS)return false;
+        if(policy && !policy->permits(guid,lease.handle!=nullptr))return false;
         if(!lease.handle){
             return ShieldHTTPRequest(&guid,host,path,port,body?body->data():nullptr,body?(uint32_t)body->size():0,
                                      &protected_handle,&status,&length,retry_after,128)!=0;
         }
-        session.h=WinHttpOpen(L"MANTRA (https://github.com/caffinatedchicken/Mantra)",WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY,nullptr,nullptr,0);
+        const wchar_t *agent=policy || !wcscmp(host,L"musicbrainz.org")?
+            L"MANTRA-Metadata/1.0 (https://github.com/caffinatedchicken/Mantra)":L"MANTRA (https://github.com/caffinatedchicken/Mantra)";
+        session.h=WinHttpOpen(agent,WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY,nullptr,nullptr,0);
         if(!session.h || !WinHttpSetTimeouts(session.h,5000,8000,8000,10000))return false;
         conn.h=WinHttpConnect(session.h,host,port,0);if(!conn.h)return false;
         req.h=WinHttpOpenRequest(conn.h,body?L"POST":L"GET",path,nullptr,nullptr,nullptr,WINHTTP_FLAG_SECURE);
         DWORD redirects=WINHTTP_OPTION_REDIRECT_POLICY_NEVER;
         if(!req.h || !WinHttpSetOption(req.h,WINHTTP_OPTION_REDIRECT_POLICY,&redirects,sizeof(redirects)))return false;
+        DWORD disabled=WINHTTP_DISABLE_COOKIES|WINHTTP_DISABLE_AUTHENTICATION;
+        if(policy && !WinHttpSetOption(req.h,WINHTTP_OPTION_DISABLE_FEATURE,&disabled,sizeof(disabled)))return false;
         if(!WinHttpSendRequest(req.h,body?L"Content-Type: application/x-www-form-urlencoded\r\n":nullptr,
             body?(DWORD)-1:0,body?body->data():nullptr,body?(DWORD)body->size():0,body?(DWORD)body->size():0,0) ||
             !WinHttpReceiveResponse(req.h,nullptr)){tls_error=GetLastError()==ERROR_WINHTTP_SECURE_FAILURE;return false;}
@@ -53,6 +78,19 @@ struct Request{
         return true;
     }
 
+    std::wstring cover_location()const{
+        WCHAR location[513]={};
+        if(protected_handle){
+            if(!ShieldCoverLocation(protected_handle,location,513))return {};
+        }else{
+            DWORD n=sizeof(location),index=0;
+            if(!WinHttpQueryHeaders(req.h,WINHTTP_QUERY_LOCATION,nullptr,location,&n,&index))return {};
+            DWORD size=0;
+            if(WinHttpQueryHeaders(req.h,WINHTTP_QUERY_LOCATION,nullptr,nullptr,&size,&index) ||
+               GetLastError()!=ERROR_WINHTTP_HEADER_NOT_FOUND)return {};
+        }
+        return location;
+    }
     bool read(void *buffer,DWORD n,DWORD *got){
         if(!protected_handle)return WinHttpReadData(req.h,buffer,n,got)!=0;
         uint32_t count=0;bool ok=ShieldHTTPRead(protected_handle,buffer,n,&count)!=0;*got=count;return ok;

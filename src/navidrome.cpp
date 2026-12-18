@@ -416,6 +416,7 @@ extern "C" void nav_describe_track(const wchar_t *path,wchar_t *artist,wchar_t *
     }
 }
 
+#include "metadata_cover.h"
 #include "rabbit.inc"
 #include "metadata_info.inc"
 extern "C" void forge_playlist(HWND owner,int count,const wchar_t* (*path)(int)){

@@ -3,6 +3,7 @@
 #include "edition_tags.h"
 #include "now_fields.h"
 #include "metadata_archive.inc"
+#include "metadata_lookup.inc"
 
 HBITMAP local_album_cover(const wchar_t *,uint64_t,unsigned);
 
@@ -14,6 +15,7 @@ static wstring known(const wstring &s){return s.empty()?L"Unknown":s;}
 
 struct Album {
     wstring artist,year,genre,quality,source,folder,folder_album;
+    bool inferred_artist=false;
     std::vector<wstring> tracks;
     HBITMAP art=nullptr;
     std::atomic<bool> ready{false},cancelled{false};
@@ -77,7 +79,7 @@ static void local_album(Album &out,const fs::path &path){
     out.quality=rabbit_quality(bits,rate,false);
     const auto &tags=sample.tags;
     out.artist=label(wide(tags.artist));
-    if(!*tags.artist && !inferred.artist.empty())out.artist=inferred.artist+L" (folder)";
+    if(!*tags.artist && !inferred.artist.empty()){out.inferred_artist=true;out.artist=inferred.artist+L" (folder)";}
     out.year=label(wide(tags.date)).substr(0,4);
     if(out.year.size()!=4 || out.year.find_first_not_of(L"0123456789")!=wstring::npos)out.year.clear();
     out.genre=label(wide(tags.genre));
@@ -176,6 +178,7 @@ static void finish(View &v){
     }
 }
 static void archive_controls(HWND h,bool enabled,bool removable){
+    EnableWindow(GetDlgItem(h,forge_lookup::Fetch),enabled);
     EnableWindow(GetDlgItem(h,metadata_archive::ImportText),enabled);
     EnableWindow(GetDlgItem(h,metadata_archive::ImportImage),enabled);
     EnableWindow(GetDlgItem(h,metadata_archive::Remove),enabled && removable);
@@ -222,22 +225,9 @@ static void archive_command(View &v,int action){
     if(v.archive==e)read_archive(v,e->artist,e->directory,action,file);
 }
 static void draw_cover(DRAWITEMSTRUCT &d,const View &v){
-    auto dc=d.hDC;RECT r=d.rcItem;
-    SetDCBrushColor(dc,theme_surface());FillRect(dc,&r,(HBRUSH)GetStockObject(DC_BRUSH));
     auto art=v.album && v.album->ready?v.album->art:nullptr;
     if(!art && v.archive && v.archive->ready)art=v.archive->image;
-    if(!art){
-        SetTextColor(dc,theme_ink());SetBkMode(dc,TRANSPARENT);
-        DrawTextW(dc,&v==&artist_view?L"No portrait":L"No cover",-1,&r,DT_SINGLELINE|DT_CENTER|DT_VCENTER);
-        return;
-    }
-    int w=r.right-r.left,h=r.bottom-r.top,n=std::min(w,h);
-    HDC mem=CreateCompatibleDC(dc);
-    if(!mem)return;
-    auto old=SelectObject(mem,art);
-    SetStretchBltMode(dc,HALFTONE);SetBrushOrgEx(dc,0,0,nullptr);
-    StretchBlt(dc,(w-n)/2,(h-n)/2,n,n,mem,0,0,256,256,SRCCOPY);
-    SelectObject(mem,old);DeleteDC(mem);
+    forge_lookup::draw_art(d,art,&v==&artist_view?L"No portrait":L"No cover");
 }
 static INT_PTR CALLBACK dialog(HWND h,UINT msg,WPARAM w,LPARAM l){
     if(msg==WM_INITDIALOG){
@@ -258,6 +248,17 @@ static INT_PTR CALLBACK dialog(HWND h,UINT msg,WPARAM w,LPARAM l){
             archive_controls(h,!e->directory.empty(),e->has_text || e->has_image);
             InvalidateRect(GetDlgItem(h,5405),nullptr,TRUE);
         }
+        return TRUE;
+    }
+    if(msg==WM_COMMAND && LOWORD(w)==forge_lookup::Fetch){
+        auto e=v->archive;
+        if(!e || !e->ready || e->directory.empty())return TRUE;
+        try{
+            forge_lookup::Session session{v->archive,e,v->artist,v->album_title};
+            if(v->album && v->album->ready && !v->album->inferred_artist && !v->album->artist.empty())
+                session.artist=v->album->artist;
+            if(forge_lookup::open(h,session) && v->archive==e)read_archive(*v,e->artist,e->directory);
+        }catch(...){put(h,metadata_archive::Status,L"Lookup unavailable");}
         return TRUE;
     }
     if(msg==WM_COMMAND && LOWORD(w)>=metadata_archive::ImportText && LOWORD(w)<=metadata_archive::Remove){

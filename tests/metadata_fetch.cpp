@@ -1,0 +1,84 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#include "../src/metadata_cover.h"
+#include <cassert>
+#include <cstring>
+#include <map>
+#include <mutex>
+#include <atomic>
+using std::wstring;
+using std::string;
+using BYTE=unsigned char;
+using DWORD=unsigned;
+using ULONGLONG=unsigned long long;
+static ULONGLONG now_ms=1000;
+static auto GetTickCount64(){return now_ms;}
+static void Sleep(unsigned amount){now_ms+=amount;}
+static wstring wide(const string &s){return {s.begin(),s.end()};}
+static string utf8(const wstring &w){return {w.begin(),w.end()};}
+static string encoded(const string &s){return s;}
+struct MetadataPolicy {std::atomic<bool> cancelled{false};};
+struct Reply {wstring host;int status;string body;wstring location{};};
+static std::vector<Reply> replies;
+static wstring last_path;
+struct Request {
+    int status=0;
+    long long length=-1;
+    const wchar_t *retry_after=L"";
+    string body;
+    wstring location;
+    bool open(const wchar_t *host,unsigned port,const wchar_t *path,void *form,const MetadataPolicy *policy){
+        assert(policy && !form && !policy->cancelled && port==443);
+        assert(!replies.empty() && replies.front().host==host);
+        auto r=replies.front();replies.erase(replies.begin());
+        last_path=path;status=r.status;body=r.body;length=body.size();location=r.location;
+        return status!=0;
+    }
+    bool read(void *buffer,DWORD n,DWORD *got){
+        *got=std::min(n,(DWORD)body.size());
+        memcpy(buffer,body.data(),*got);body.erase(0,*got);return true;
+    }
+    wstring cover_location(){return location;}
+};
+namespace metadata_archive {
+struct Entry{bool image=false;};
+static bool decode(Entry &e,bool jpg,const std::vector<BYTE> &b){
+    return e.image=jpg && b==std::vector<BYTE>({1,2,3});
+}
+}
+namespace rabbit {
+#include "../src/brainz_retry.h"
+#include "../src/brainz_request.inc"
+}
+namespace forge_lookup {
+#include "../src/metadata_fetch.inc"
+}
+int main(){
+    using namespace forge_lookup;
+    const string id="12345678-0000-4000-8000-0123456789ab";
+    const auto mb=L"musicbrainz.org";
+    replies={{mb,503,""},{mb,429,""},{mb,200,R"({"releases":[{"id":"12345678-0000-4000-8000-0123456789ab","title":"Test Record"}]})"}};
+    Job album;search(album,"sample");
+    assert(replies.empty() && album.rows.size()==1 && album.rows[0].release==id && now_ms>=7000);
+    assert(last_path.find(L"/ws/2/release/")==0);
+    Job hit;search(hit,"sample");
+    assert(hit.rows.size()==1);
+    now_ms+=600001;
+    replies={{mb,0,""}};
+    Job offline;search(offline,"sample");
+    assert(replies.empty() && offline.rows.empty() && !offline.message.empty());
+    Job cancelled;cancelled.policy.cancelled=true;search(cancelled,"skip");
+    assert(cancelled.rows.empty());
+    Job wiki;wiki.provider=Provider::Wikipedia;
+    replies={{L"en.wikipedia.org",200,R"({"query":{"pages":[{"title":"Test","lastrevid":10,"extract":"Introduction."}]}})"}};
+    search(wiki,"sample");
+    assert(wiki.rows.size()==1 && wiki.rows[0].release.empty() && last_path.find(L"explaintext=1")!=wstring::npos);
+    const auto caa=L"coverartarchive.org";
+    auto file=wide("mbid-"+id+"/mbid-"+id+"-12345_thumb500.jpg");
+    replies={{caa,307,"",L"https://archive.org/download/"+file},{L"archive.org",302,"",L"https://ia801234.us.archive.org/32/items/"+file},{L"ia801234.us.archive.org",200,string("\1\2\3",3)}};
+    Job image;cover(image,id);
+    assert(image.thumbnail.image && replies.empty());
+    replies={{caa,307,"",L"https://unapproved.invalid/file.jpg"}};
+    Job unsafe;cover(unsafe,id);assert(!unsafe.thumbnail.image && replies.empty());
+    replies={{caa,200,string(2*1024*1024+1,'x')}};
+    Job big;cover(big,id);assert(!big.thumbnail.image && big.bytes.empty());
+}

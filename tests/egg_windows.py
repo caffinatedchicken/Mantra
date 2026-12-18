@@ -122,6 +122,25 @@ def check_archive(artist,album):
             action(confirm_box,6)
             until(lambda:not is_window(confirm_box))
         until(lambda:enabled(get_item(h,button)))
+    def lookup(h,credit,title=None):
+        until(lambda:enabled(get_item(h,5430)))
+        action(h,5430)
+        box=until(lambda:find("#32770","MANTRA · Fetch Metadata"))
+        until(lambda:get_item(box,5442) and "optional" in text_of(get_item(box,5442)))
+        assert text_of(get_item(box,5432))==credit
+        assert text_of(get_item(box,5433))==(title or "")
+        assert not any(enabled(get_item(box,i)) for i in (5439,5440,5441))
+        value=c.create_unicode_buffer(r"D:\Private\not-public")
+        assert send(get_item(box,5432),12,0,c.addressof(value))
+        action(box,5434)
+        until(lambda:"public names" in text_of(get_item(box,5442)))
+        value=c.create_unicode_buffer(credit)
+        assert send(get_item(box,5432),12,0,c.addressof(value))
+        action(box,5434 if title else 5435)
+        until(lambda:"Could not reach" in text_of(get_item(box,5442)))
+        assert not any(enabled(get_item(box,i)) for i in (5439,5440,5441))
+        post(box,16,0,0)
+        until(lambda:not is_window(box))
     with winreg.CreateKeyEx(winreg.HKEY_CURRENT_USER,r"Software\MANTRA\ChickenShield",0,winreg.KEY_READ|winreg.KEY_WRITE) as key:
         try:old=winreg.QueryValueEx(key,"Adapter")
         except FileNotFoundError:old=None
@@ -136,6 +155,10 @@ def check_archive(artist,album):
             bad.write_bytes(b"not an image")
             import_file(album,bad,True,True)
             assert "valid local JPEG" in text_of(get_item(album,5425))
+            lookup(artist,"Fixture artist")
+            lookup(album,"Various","Record 1")
+            assert text_of(get_item(artist,5421))=="Test biography ÆØÅ"
+            print("PASS opt-in search, private input rejection, failed adapter, pinned album artist and preserved copies")
         finally:
             if old:winreg.SetValueEx(key,"Adapter",0,old[1],old[0])
             else:winreg.DeleteValue(key,"Adapter")

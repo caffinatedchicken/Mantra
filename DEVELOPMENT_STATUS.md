@@ -1,6 +1,6 @@
-# MANTRA 0.56 · Metadata Forge Foundation (stage 1)
+# MANTRA 0.56 · Metadata Forge (manual lookup)
 
-Baseline is [0.55](https://github.com/caffinatedchicken/Mantra/releases/tag/v0.55), commit `25da73a`. Stage 1 adds two local information windows. No version bump or release. Stages 2 and 3 remain proposals.
+Baseline is [0.55](https://github.com/caffinatedchicken/Mantra/releases/tag/v0.55), commit `25da73a`. Stage 1 adds two local information windows. No version bump or release. Manual MusicBrainz, English Wikipedia and release cover lookup are on the same development branch. Background retrieval remains off.
 
 `src/metadata_info.inc` reads a completed Rabbit Hole index or builds a private, cancellable local index with the loaded catalogues. Album details use matching FLAC tags in the selected folder or existing server metadata and completed track lists. No cover or quality request is issued. Missing data remains unknown. Close and reopen Artist Information to refresh a private index after changing library roots.
 
@@ -10,7 +10,17 @@ Album Information reads the immediate album folder, for example `Artist - Album 
 
 For Navidrome or Ampache, use only a path already included in a song or album response. Retain only standardized hints in the in-memory track cache. Never forward folder-derived data to lyrics, discovery or providers, or change the files. See `src/folder_hints.h`, `tests/folder_hints.cpp` and `tests/egg_windows.py`.
 
-**Next session** — Review the manual Archive workflow. Resolve identity matching in stage 2 before building background downloads. Keep provider access off by default.
+## Manual Fetch Metadata
+
+From either information window, choose **Fetch Metadata**. Review or edit the tag-derived public names, then explicitly search one service. Local folder hints never populate the search box. Choose a result to preview it. **Save text** writes the displayed material and its source into The Archive. Existing copies require replacement confirmation. The original music and tags stay untouched.
+
+- MusicBrainz returns up to 25 candidates. Select a specific release by credit, date, format, country and catalogue number. Keep artist, release group and release IDs distinct. The saved source link records the selected ID. Never reuse the first match as proof of identity.
+- English Wikipedia search is independent. Preview introductions in plain text and retain attribution, revision link and CC BY-SA 4.0 notice with the excerpt.
+- **Fetch front cover** is a separate action for a selected MusicBrainz release. Request the 500 px front thumbnail via Cover Art Archive. The HTTP clients never automatically follow redirects. Validate each HTTPS handoff against the exact release and file, from CAA to archive.org and optionally a numbered US or Canadian storage host. Check the original ChickenShield mode at each step. Fail closed on any other route. Only save JPEGs on explicit confirmation of permission. Prefer the original embedded or folder artwork.
+
+Search results are held in memory for up to ten minutes, with a 24-query limit per provider and expiry on next use. The provider workers use the shared MusicBrainz request gate and bounded JSON reader. Closing a lookup discards late results. No account or vault unlock required. See `src/metadata_lookup.inc`, `src/metadata_fetch.inc`, `tests/metadata_results.cpp`, `tests/metadata_fetch.cpp` and `tests/egg_windows.py`.
+
+**Next session** — Verify real-world match quality and cover routes before building background downloads. Add confirmed identity bindings separate from free text before using saved matches automatically. Keep providers and background work opt-in. Discogs and Fanart.tv remain proposals.
 
 ## Local data and windows
 
@@ -33,11 +43,11 @@ Keep providers individually off by default. In stage 2 only an explicit lookup m
 
 Before enabling each adapter, verify current authentication, limits, attribution and cache rights. Egg Vault needs distinct Use Only service and destination bindings for new secrets. Require safe header support on both HTTPS paths. Keep the adapter unavailable if this cannot be met. Never put secrets in URLs, logs, caches or exports. Preserve 0.55 lock and reauthentication rules.
 
-Reuse the session cache pattern from Rabbit Hole. Coalesce identical requests by provider, entity type and ID or normalized query. Bound entries and expiry per provider. Keep artwork separate from the audio cache. Keep provider responses in memory only in the foundation. The Archive stores explicitly imported material independently. Discard late results after close or subject change. Keep local content visible on failure.
+Reuse the session cache pattern from Rabbit Hole. Coalesce identical requests by provider, entity type and ID or normalized query. Bound entries and expiry per provider. Keep artwork separate from the audio cache. Keep provider responses in memory only in the foundation. The Archive stores only explicitly imported or saved material independently. Discard late results after close or subject change. Keep local content visible on failure.
 
 ## The Archive · offline artist and album material
 
-**Available on this branch** — In either information window, import a local UTF-8 TXT (up to 256 KiB) and JPG/JPEG (up to 16 MiB) or clear the saved copies for that subject. No new network calls. See `src/metadata_archive.inc` and `tests/egg_windows.py`. Artist copies use exact credit per server or local collection, so namesakes within a source may share them. Albums use the local folder and title, or server and album ID with a per-track fallback. These are provisional keys, not provider matches. The Archive stores ordinary local files, never secrets. Automatic retrieval and the modes below are planned.
+**Local import** — In either information window, import a local UTF-8 TXT (up to 256 KiB) and JPG/JPEG (up to 16 MiB) or clear the saved copies for that subject. No new network calls. See `src/metadata_archive.inc` and `tests/egg_windows.py`. Artist copies use exact credit per server or local collection, so namesakes within a source may share them. Albums use the local folder and title, or server and album ID with a per-track fallback. These are provisional keys, not provider matches. The Archive stores ordinary local files, never secrets. Automatic retrieval and the modes below are planned.
 
 Keep the entire music collection read-only, including writable drives, seedbox folders and linked files. Never rename, move, retag or write sidecars. Keep offline material separate from the audio cache under `%LOCALAPPDATA%\MANTRA\MetadataForge`. Use opaque keys, local paths only and bounded, validated UTF-8 text and JPEG files. A bad download or failed refresh must leave the last good copy intact.
 
@@ -56,7 +66,7 @@ Show biographies and artist portraits in Artist Information, and album notes and
 ## Implementation order and acceptance
 
 1. **Stage 1** — Wire both menu actions to local-only windows. Extend `tests/audio_modes.py` menu checks and test simultaneous windows, track changes during selection, missing tags, custom skins, uninterrupted playback and zero additional requests with a locked vault.
-2. Add the common result model, session cache and optional MusicBrainz adapter. Test ambiguous matches, cancellation, stale results, 429/503, timeouts and offline recovery with fixtures.
+2. Manual lookup adds the common result model, session cache and optional MusicBrainz adapter. Test ambiguous matches, cancellation, stale results, 429/503, timeouts and offline recovery with fixtures.
 3. Add Discogs and then Fanart.tv independently after the security and terms review. Test wrong destinations, locked credentials, VPN loss and malformed or oversized responses using synthetic data.
 
 Before any future release, run all mandatory Windows, ChickenShield, Egg Vault, discovery and audio checks per `AGENTS.md`. Live availability remains advisory.

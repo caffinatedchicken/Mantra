@@ -1,34 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "brainz_retry.h"
-static bool brainz_json(const wchar_t *host,const wstring &path,picojson::value &doc,wstring &message,BrainzBusy *busy=nullptr){
-    Request r;
-    message=wstring(L"Could not reach ")+host+L". Try again later.";
-    if(!r.open(host,443,path.c_str()))return false;
-    auto status=r.status;
-    if(busy && (status==503 || status==429)){
-        busy->status=status;busy->retry_after=r.retry_after;
-    }
-    if(status!=200){message=wstring(host)+L" returned HTTP "+std::to_wstring(status)+L". Try again later.";return false;}
-    string body;char chunk[8192];DWORD n=0;
-    do{
-        if(!r.read(chunk,sizeof(chunk),&n) || body.size()+n>1024*1024)return false;
-        body.append(chunk,n);
-    }while(n);
-    if(!picojson::parse(doc,body).empty()){message=wstring(host)+L" returned an unreadable response.";return false;}
-    return true;
-}
-static string brainz_field(const picojson::value &row,const string &key){
-    auto &v=row.get(key);return v.is<string>()?v.get<string>():string{};
-}
-static bool musicbrainz_json(const wstring &path,picojson::value &doc,wstring &message){
-    static std::mutex gate;static ULONGLONG next=0;
-    std::lock_guard<std::mutex> lock(gate);
-    return retry_musicbrainz([&](BrainzBusy &busy){
-        auto now=GetTickCount64();if(now<next)Sleep((DWORD)(next-now));
-        next=GetTickCount64()+1100;
-        return brainz_json(L"musicbrainz.org",path,doc,message,&busy);
-    },[](unsigned ms){Sleep(ms);});
-}
+#include "brainz_request.inc"
 static string resolve_artist(const wstring &artist,wstring &message){
     static std::mutex guard;static std::map<wstring,string> ids;
     std::lock_guard<std::mutex> lock(guard);

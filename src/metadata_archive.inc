@@ -77,7 +77,7 @@ static bool decode(Entry &e,bool jpg,const std::vector<BYTE> &bytes){
     }
     return true;
 }
-static bool store(const LocalStorageAccess &access,const fs::path &dst,const std::vector<BYTE> &bytes){
+static bool store(const LocalStorageAccess &access,const fs::path &dst,const std::vector<BYTE> &bytes,bool replace=true){
     std::error_code ec;
     fs::create_directories(dst.parent_path(),ec);
     if(ec || !allowed(access,dst))return false;
@@ -89,7 +89,7 @@ static bool store(const LocalStorageAccess &access,const fs::path &dst,const std
     DWORD written=0;
     bool ok=WriteFile(h,bytes.data(),(DWORD)bytes.size(),&written,nullptr) && written==bytes.size() && FlushFileBuffers(h);
     CloseHandle(h);
-    if(ok && allowed(access,dst) && MoveFileExW(tmp.c_str(),dst.c_str(),MOVEFILE_REPLACE_EXISTING|MOVEFILE_WRITE_THROUGH))return true;
+    if(ok && allowed(access,dst) && MoveFileExW(tmp.c_str(),dst.c_str(),(replace?MOVEFILE_REPLACE_EXISTING:0)|MOVEFILE_WRITE_THROUGH))return true;
     if(allowed(access,tmp))DeleteFileW(tmp.c_str());
     return false;
 }
