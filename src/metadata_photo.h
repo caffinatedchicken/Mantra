@@ -37,17 +37,29 @@ inline bool photo_name(const string &s){
     return ext==".jpg" || ext==".jpeg";
 }
 // Only a Commons JPEG thumbnail for the selected file. No redirects, queries,
-// credentials, encoded path separators or alternate upload hosts.
-inline string photo_path(const string &url,string file){
-    const string host="https://upload.wikimedia.org",base=host+"/wikipedia/commons/thumb/";
-    if(!photo_name(file) || url.compare(0,base.size(),base) || url.size()>2048)return {};
-    string rest=url.substr(base.size());
+// credentials or encoded path separators. Wikimedia migrated thumbnails to
+// thumb.wikimedia.org (T427465). Keep the validated host and path together.
+struct PhotoRoute {
+    const wchar_t *host=nullptr;
+    string path;
+};
+inline PhotoRoute photo_route(const string &url,string file){
+    const string prefix="/wikipedia/commons/thumb/";
+    if(!photo_name(file) || url.size()>2048)return {};
+    auto slash=url.find('/',8);
+    if(slash==string::npos || url.compare(slash,prefix.size(),prefix))return {};
+    auto origin=url.substr(0,slash);
+    const wchar_t *host;
+    if(origin=="https://thumb.wikimedia.org")host=L"thumb.wikimedia.org";
+    else if(origin=="https://upload.wikimedia.org")host=L"upload.wikimedia.org";
+    else return {};
+    string rest=url.substr(slash+prefix.size());
     const string hex="0123456789abcdefABCDEF";
     if(rest.size()<6 || rest[1]!='/' || rest[0]!=rest[2] || rest[4]!='/' ||
        hex.find(rest[0])==string::npos || hex.find(rest[3])==string::npos)return {};
-    auto slash=rest.find('/',5);
-    if(slash==string::npos)return {};
-    auto leaf=rest.substr(slash+1),name=rest.substr(5,slash-5);
+    auto separator=rest.find('/',5);
+    if(separator==string::npos)return {};
+    auto leaf=rest.substr(separator+1),name=rest.substr(5,separator-5);
     auto px=leaf.find("px-");
     if(px==string::npos || !digits(leaf.substr(0,px),4) || leaf.substr(px+3)!=name)return {};
     string decoded;
@@ -62,7 +74,8 @@ inline string photo_path(const string &url,string file){
         }else decoded+=char(c);
     }
     std::replace(file.begin(),file.end(),' ','_');
-    return file==decoded?url.substr(host.size()):string{};
+    if(file!=decoded)return {};
+    return {host,url.substr(slash)};
 }
 inline string photo_author(const Json &meta){
     auto html=plain(field(meta,"Artist"),"value",4096);
@@ -80,11 +93,13 @@ inline string photo_license(const Json &meta){
     auto label=plain(field(meta,"LicenseShortName"),"value");
     if(label=="CC0")return "CC0 https://creativecommons.org/publicdomain/zero/1.0/";
     if(label=="Public domain")return label;
+    auto supplied=plain(field(meta,"LicenseUrl"),"value");
+    if(!supplied.empty() && supplied.back()!='/')supplied+='/';
     for(auto v:{"2.0","2.5","3.0","4.0"}){
         for(string kind:{"by","by-sa"}){
             auto url="https://creativecommons.org/licenses/"+kind+"/"+v+"/";
             if(label==string(kind=="by"?"CC BY ":"CC BY-SA ")+v &&
-               plain(field(meta,"LicenseUrl"),"value")==url)return label+" "+url;
+               supplied==url)return label+" "+url;
         }
     }
     return {};

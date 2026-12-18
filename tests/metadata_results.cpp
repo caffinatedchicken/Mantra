@@ -45,11 +45,19 @@ int main(){
     assert(path.next(302,last) && !path.next(302,last));
     const string base="https://upload.wikimedia.org/wikipedia/commons/thumb/1/1b/";
     const string url=base+"Bj%C3%B6rk_Band.JPG/500px-Bj%C3%B6rk_Band.JPG";
-    assert(!photo_path(url,"Björk Band.JPG").empty());
-    assert(photo_path(url,"Other.JPG").empty());
-    assert(photo_path(url+"?a=b","Björk Band.JPG").empty());
-    assert(photo_path("https://fake.invalid/"+url,"Björk Band.JPG").empty());
-    assert(photo_path(base+"A%2fB.jpg/500px-A%2fB.jpg","A/B.jpg").empty());
+    auto old=photo_route(url,"Björk Band.JPG");
+    assert(old.host && wstring(old.host)==L"upload.wikimedia.org");
+    auto current=photo_route("https://thumb.wikimedia.org"+old.path,"Björk Band.JPG");
+    assert(current.host && wstring(current.host)==L"thumb.wikimedia.org" && current.path==old.path);
+    for(string origin:{"http://thumb.wikimedia.org","https://thumb.wikimedia.org.bad.invalid",
+                       "https://thumb.wikimedia.org@bad.invalid","https://thumb.wikimedia.org:443",
+                       "https://other.wikimedia.org","https://bad.invalid"})
+        assert(!photo_route(origin+old.path,"Björk Band.JPG").host);
+    assert(!photo_route("https://thumb.wikimedia.org"+old.path+"#x","Björk Band.JPG").host);
+    assert(!photo_route(url,"Other.JPG").host);
+    assert(!photo_route(url+"?a=b","Björk Band.JPG").host);
+    assert(!photo_route("https://fake.invalid/"+url,"Björk Band.JPG").host);
+    assert(!photo_route(base+"A%2fB.jpg/500px-A%2fB.jpg","A/B.jpg").host);
     assert(!photo_name("File.jpg|File2.jpg") && !photo_name("..\\foo.jpg") && !photo_name("Photo.svg"));
     assert(bounded_json(R"({"relations":[{"type":"wikidata","url":{"resource":"https://www.wikidata.org/wiki/Q1?other"}}]})",doc));
     assert(wikidata_id(doc).empty());

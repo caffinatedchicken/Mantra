@@ -176,6 +176,11 @@ def check_front_cover(album,artist):
     mb,caa,archive,node="musicbrainz.org","coverartarchive.org","archive.org","dn710007.ca.archive.org"
     wiki,commons,upload="en.wikipedia.org","commons.wikimedia.org","upload.wikimedia.org"
     thumb="/wikipedia/commons/thumb/a/a1/Test_Band.jpg/500px-Test_Band.jpg"
+    data,images="www.wikidata.org","thumb.wikimedia.org"
+    band="12345678-4321-4321-abcd-123456789abc"
+    photo="Test Band - Live 2024 11.jpg"
+    slug=photo.replace(" ","_")
+    live=f"/wikipedia/commons/thumb/2/2f/{slug}/500px-{slug}"
     jpg=(exe.parent/"fixture.jpg").read_bytes()
     seen=[]
     class Artwork(Service):
@@ -187,11 +192,25 @@ def check_front_cover(album,artist):
                 assert parse_qs(target.query)["pilicense"]==["free"]
                 return self.json({"query":{"pages":[{"title":"Test","lastrevid":10,"extract":"Introduction.",
                                                        "pageimage":"Test_Band.jpg"}]}})
+            if host==mb and target.path=="/ws/2/artist/":
+                return self.json({"artists":[{"name":"Fixture artist","id":band}]})
+            if host==mb and target.path=="/ws/2/artist/"+band:
+                assert parse_qs(target.query)["inc"]==["url-rels"]
+                return self.json({"relations":[{"type":"wikidata","url":{"resource":"https://www.wikidata.org/wiki/Q123"}}]})
+            if host==data and target.path=="/w/api.php":
+                assert parse_qs(target.query)["entity"]==["Q123"]
+                snak={"datatype":"commonsMedia","datavalue":{"value":photo}}
+                return self.json({"claims":{"P18":[{"rank":"normal","mainsnak":snak}]}})
             if host==commons and target.path=="/w/api.php":
-                assert parse_qs(target.query)["titles"]==["File:Test_Band.jpg"]
+                titles=parse_qs(target.query)["titles"]
+                assert titles in (["File:Test_Band.jpg"],["File:"+photo])
                 meta={"Artist":{"value":"<b>Fixture photographer</b>"},"LicenseShortName":{"value":"CC BY 4.0"},
                       "LicenseUrl":{"value":"https://creativecommons.org/licenses/by/4.0/"}}
                 info={"mime":"image/jpeg","thumburl":"https://"+upload+thumb,"extmetadata":meta}
+                if titles==["File:"+photo]:
+                    info["thumburl"]="https://"+images+live
+                    meta["LicenseShortName"]["value"]="CC BY-SA 4.0"
+                    meta["LicenseUrl"]["value"]="https://creativecommons.org/licenses/by-sa/4.0"
                 return self.json({"query":{"pages":[{"imageinfo":[info]}]}})
             if host==mb and target.path=="/ws/2/release/":
                 assert parse_qs(target.query)["query"]==['release:"Fixture record" AND artist:"Fixture artist"']
@@ -204,7 +223,7 @@ def check_front_cover(album,artist):
             elif host==archive and target.path=="/download/"+file:
                 self.send_response(302)
                 self.send_header("Location",f"https://{node}/0/items/{file}")
-            elif (host==node and target.path=="/0/items/"+file) or (host==upload and target.path==thumb):
+            elif (host==node and target.path=="/0/items/"+file) or (host==upload and target.path==thumb) or (host==images and target.path==live):
                 self.send_response(200)
                 self.send_header("Content-Type","image/jpeg")
                 self.send_header("Content-Length",str(len(jpg)))
@@ -215,7 +234,7 @@ def check_front_cover(album,artist):
                 return self.send_error(400)
             self.send_header("Content-Length","0")
             self.end_headers()
-    with local_service((mb,caa,archive,node,wiki,commons,upload),Artwork):
+    with local_service((mb,caa,archive,node,wiki,commons,upload,data,images),Artwork):
         action(album,5430)
         box=until(lambda:find("#32770","MANTRA · Fetch Metadata"))
         def message():
@@ -272,6 +291,20 @@ def check_front_cover(album,artist):
         assert seen[-3:]==[wiki,commons,upload]
         assert "Fixture photographer" in text_of(get_item(box,5437))
         assert not list((vault.parent/"MetadataForge").rglob("artist.jpg"))
+        # Select a MusicBrainz artist manually after the Wikipedia preview.
+        send(toggle,0xf1,0,0)
+        send(box,273,5434,0)
+        until(lambda:enabled(get_item(box,5434)))
+        assert seen[-1]==mb and not enabled(get_item(box,5441))
+        assert send(rows,0x186,0,0)==0
+        send(box,273,5436|(1<<16),rows)
+        assert enabled(get_item(box,5440)) and not enabled(get_item(box,5441))
+        send(box,273,5440,0)
+        until(lambda:enabled(get_item(box,5440)))
+        assert enabled(get_item(box,5441)),message()
+        assert seen[-5:]==[mb,mb,data,commons,images],seen
+        assert "CC BY-SA 4.0" in text_of(get_item(box,5437))
+        print("PASS manual MusicBrainz artist photo via Wikidata and thumb.wikimedia.org")
         action(box,5441)
         confirm_box=until(lambda:find("#32770","Save photo"))
         action(confirm_box,6)
@@ -341,7 +374,7 @@ def check_information():
     until(lambda:not is_window(artist))
     artist=open_info(40,11,"Artist")
     until(lambda:"Fixture photographer" in field(artist,5421))
-    assert field(artist,5421).startswith("Test biography ÆØÅ") and "CC BY 4.0" in field(artist,5421)
+    assert field(artist,5421).startswith("Test biography ÆØÅ") and "CC BY-SA 4.0" in field(artist,5421)
     action(artist,5424)
     clear=until(lambda:find("#32770","Clear offline copies"))
     action(clear,6)

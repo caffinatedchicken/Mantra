@@ -110,19 +110,22 @@ static void portrait(Job &job,const string &match){
     wstring path=L"/w/api.php?action=query&format=json&formatversion=2&prop=imageinfo&iiprop=url%7Cextmetadata%7Cmime"
         L"&iiurlwidth=500&iiextmetadatafilter=Artist%7CLicenseShortName%7CLicenseUrl&titles="+wide(encoded("File:"+file));
     if(job.policy.cancelled || !rabbit::brainz_json(L"commons.wikimedia.org",path,doc,job.message,nullptr,&job.policy))return;
-    job.message=L"No matching Commons JPEG thumbnail.";
+    job.message=L"Commons did not return this file.";
     auto &pages=array(field(doc,"query"),"pages");
     if(pages.size()!=1)return;
     auto &images=array(pages.front(),"imageinfo");
-    if(images.size()!=1 || plain(images.front(),"mime")!="image/jpeg")return;
-    auto url=photo_path(plain(images.front(),"thumburl",2048),file);
-    if(url.empty())return;
+    if(images.size()!=1)return;
+    if(plain(images.front(),"mime")!="image/jpeg"){job.message=L"Commons file is not a JPEG.";return;}
+    auto url=plain(images.front(),"thumburl",2048);
+    if(url.empty()){job.message=L"Commons did not provide a thumbnail.";return;}
+    auto route=photo_route(url,file);
+    if(!route.host){job.message=L"Unapproved Commons thumbnail address or filename.";return;}
     auto &meta=field(images.front(),"extmetadata");
     auto author=photo_author(meta),license=photo_license(meta);
     if(license.empty() || author.empty()){job.message=L"Missing credit or unsupported photo license.";return;}
     job.credit="Photo (thumbnail) - "+author+" - "+license+" - https://commons.wikimedia.org/wiki/File:"+encoded(file);
     Request req;
-    if(job.policy.cancelled || !req.open(L"upload.wikimedia.org",443,wide(url).c_str(),nullptr,&job.policy)){
+    if(job.policy.cancelled || !req.open(route.host,443,wide(route.path).c_str(),nullptr,&job.policy)){
         job.message=L"Wikimedia image unavailable or blocked.";return;
     }
     if(req.status!=200){job.message=L"Wikimedia image returned HTTP "+std::to_wstring(req.status);return;}
