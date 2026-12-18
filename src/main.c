@@ -1107,14 +1107,15 @@ static LRESULT CALLBACK wnd(HWND h,UINT msg,WPARAM wp,LPARAM lp){
 }
 int WINAPI wWinMain(HINSTANCE instance,HINSTANCE previous,LPWSTR cmd,int show){
     egg_init();
+    extern int verify_tunnel_https(const wchar_t *,BOOL);
+    if(!wcscmp(cmd,L"--verify-gateway"))return verify_tunnel_https(L"mantra-nas.invalid",TRUE);
     if(!wcsncmp(cmd,L"--verify-https ",15)){
-        extern int verify_tunnel_https(const wchar_t *);
         int argc=0,result=64;
         wchar_t **argv=CommandLineToArgvW(GetCommandLineW(),&argc);
         if(argv && argc==3){
             const wchar_t *host=argv[2];
             if(!wcscmp(host,L"mantra-nas.invalid") || !wcscmp(host,L"fd37:97c3::78") || !wcscmp(host,L"192.0.2.79"))
-                result=verify_tunnel_https(host);
+                result=verify_tunnel_https(host,FALSE);
         }
         LocalFree(argv);return result;
     }

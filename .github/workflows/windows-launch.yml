@@ -117,6 +117,8 @@ jobs:
           python tools/package-windows.py candidate
           if ($LASTEXITCODE) { throw 'Package failed' }
           Expand-Archive -LiteralPath (Get-ChildItem candidate/*.zip).FullName -DestinationPath extracted
+          python tests/chickenshield/gateway.py extracted/MANTRA.exe
+          if ($LASTEXITCODE) { throw 'Packaged Proxy Lock test failed' }
           python tests/chickenshield/status_ui.py extracted/MANTRA.exe
           if ($LASTEXITCODE) { throw 'Packaged web policy test failed' }
   share-player:

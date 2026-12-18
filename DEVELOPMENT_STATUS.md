@@ -83,9 +83,17 @@ Show biographies and artist portraits in Artist Information, and album notes and
 
 Before any future release, run all mandatory Windows, ChickenShield, Egg Vault, discovery and audio checks per `AGENTS.md`. Live availability remains advisory.
 
-## Planned for 0.57 · ChickenShield Gateway and The Bawk Collective
+## 0.57 preview · ChickenShield Gateway
 
-Design only. MANTRA stays usable on its own. Users who enable Proxy Lock can choose the CLUCKIFY preset (`127.0.0.1:3687`). Send the destination hostname through the proxy. Keep adapter-bound DNS separate. If the proxy disappears, stop network requests, explain why and keep local and cached playback available.
+Based on the 0.56 test branch. Use **Status → ChickenShield / Network → Enable CLUCKIFY Proxy Lock** after setting up the local listener and app rules in CLUCKIFY. This opt-in choice replaces the adapter preference for this Windows user. It never edits the system proxy. Disabling it explicitly selects Windows networking. Choose the VPN adapter again if needed. Avoid running older builds alongside the preview.
+
+Native HTTPS uses a fixed proxy at `127.0.0.1:3687` with hostname CONNECT. Only adapter mode may enter ChickenShield’s own DNS, SMB or OpenDNS test. The proxy setting is a distinct registry value type so older players reject it as an invalid GUID. Stop active transfers before switching. After using SMB, the adapter test or a WebView, close all players and reopen before enabling Proxy Lock. WebView2 Lyrics and Psychedelic Mode stay unavailable while locked. Local files and authorised cached tracks remain available. No change to Egg Vault, remote files or external service opt-ins.
+
+**Test scope** — The packaged Windows fixture exercises the menu, restart, blocked WebView entry points, TLS GET and POST through a local CONNECT listener and a direct-connection trap after proxy loss. CLUCKIFY must enforce app identity and VPN requirements separately. MANTRA cannot verify the listener’s identity or its upstream route. A configured proxy never earns a green VPN indicator.
+
+**Manual check** — With the new executable approved in CLUCKIFY, stream an uncached track without relying on the Windows proxy. Check the observed destination and check for blocked adapter DNS attempts. Stop the listener with the app lock still enforced. A different uncached track should fail while local and cached playback continue. Restore the listener and retry.
+
+### Planned next · The Bawk Collective
 
 ### Permission changes on update
 

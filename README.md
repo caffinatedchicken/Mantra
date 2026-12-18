@@ -43,6 +43,8 @@ Listening history is off by default. Enable it under Discovery to use play-count
 
 ### ChickenShield
 
+**0.57 test branch** — Status → ChickenShield / Network → Enable CLUCKIFY Proxy Lock routes native HTTPS through `127.0.0.1:3687`. Set up the listener, app lock and VPN policy in CLUCKIFY first. The setting replaces the selected adapter and is shared across MANTRA installs for this Windows account. SMB, the adapter test and both WebView2 windows are disabled under Proxy Lock. If the proxy stops, local files and authorised cache hits still work. Disabling Proxy Lock returns to Windows networking.
+
 When an adapter is selected in Status, Lyrics and Psychedelic Mode show a protection notice before WebView2 starts. If either window has already been used, restart MANTRA before selecting an adapter. If MANTRA was forcibly closed while a web window was running, Windows may need a restart before MANTRA can confirm the previous session ended. The Last.fm account link opens your external browser after confirmation.
 
 The **Status** menu lists network adapters, music servers, metadata and audio output. The public IP test contacts OpenDNS only when you invoke it and reports each address family separately. Selecting an adapter saves your preference. Green means that Windows confirmed the selected interface on every active MANTRA native network socket at the last status check. Yellow means idle, connecting, or waiting for verification. Red indicates a failed check or an unavailable adapter. A cached track or local file can play with no network socket. ChickenShield covers MANTRA’s native streaming, metadata, DNS and share reads. The export encoder runs offline. External browsers and other applications have their own network settings.

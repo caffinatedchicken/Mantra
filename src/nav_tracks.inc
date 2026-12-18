@@ -61,7 +61,7 @@ static bool open_audio_request(Query &q,Request &r){
     playback_link=LINK_OPENING;
     if(!open_request(q,r)){
         playback_link=!_wcsnicmp(q.url.c_str(),L"http://",7)?LINK_HTTP_BLOCKED:
-            r.tls_error?LINK_TLS_ERROR:LINK_FAILED;
+            r.tls_error?LINK_TLS_ERROR:r.proxy?LINK_PROXY_FAILED:LINK_FAILED;
         return false;
     }
     q.requestedAudio=true;
@@ -88,7 +88,7 @@ struct Stream{
     size_t receive(unsigned char *dst,size_t size){
         DWORD got=0;
         if(WaitForSingleObject(stop,0)==WAIT_OBJECT_0)return 0;
-        if(!request->read(dst,(DWORD)size,&got)){playback_link=LINK_FAILED;return 0;}
+        if(!request->read(dst,(DWORD)size,&got)){playback_link=request->proxy?LINK_PROXY_FAILED:LINK_FAILED;return 0;}
         if(size && !got)playback_link=LINK_DONE;
         return got;
     }

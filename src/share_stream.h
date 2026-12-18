@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 #pragma once
 #include "shield_source.h"
+#include "shield_web.h"
 #include <stdint.h>
 #ifdef __cplusplus
 extern "C" {
@@ -16,11 +17,22 @@ __declspec(dllimport) void ShieldClose(uintptr_t);
 }
 #endif
 
-static LONG share_adapter(GUID *adapter){
-    DWORD size=sizeof(*adapter);
-    LONG rc=RegGetValueW(HKEY_CURRENT_USER,L"Software\\MANTRA\\ChickenShield",L"Adapter",
-                         RRF_RT_REG_BINARY,NULL,adapter,&size);
-    return !rc && size!=sizeof(*adapter)?ERROR_INVALID_DATA:rc;
+// One atomic preference. Old players require a binary GUID and will fail
+// closed on the string tag. A second flag could leave the two modes in conflict.
+static const WCHAR shield_key[]=L"Software\\MANTRA\\ChickenShield";
+static const WCHAR gateway_tag[]=L"CLUCKIFY-v1";
+static ShieldRoute shield_route(GUID *adapter){
+    union { GUID guid; WCHAR tag[sizeof(gateway_tag)/sizeof(WCHAR)]; } data;
+    DWORD size=sizeof(data),type=0;
+    LONG rc=RegGetValueW(HKEY_CURRENT_USER,shield_key,L"Adapter",
+                         RRF_RT_REG_BINARY|RRF_RT_REG_SZ|RRF_NOEXPAND,&type,&data,&size);
+    if(rc==ERROR_FILE_NOT_FOUND || rc==ERROR_PATH_NOT_FOUND)return ROUTE_SYSTEM;
+    if(rc!=ERROR_SUCCESS)return ROUTE_BLOCKED;
+    if(type==REG_BINARY && size==sizeof(GUID)){
+        *adapter=data.guid;return ROUTE_ADAPTER;
+    }
+    if(type==REG_SZ && size==sizeof(gateway_tag) && !memcmp(data.tag,gateway_tag,size))return ROUTE_CLUCKIFY;
+    return ROUTE_BLOCKED;
 }
 
 // Check each existing component from the volume root down. Looking up the
@@ -55,8 +67,7 @@ static BOOL protected_share(const WCHAR *path){
     GUID adapter;
     enum ShieldSource source=shield_source(path);
     if(!path || !*path || source==SHIELD_SERVER)return FALSE;
-    LONG rc=share_adapter(&adapter);
-    if(rc==ERROR_FILE_NOT_FOUND || rc==ERROR_PATH_NOT_FOUND)return FALSE;
+    if(shield_route(&adapter)==ROUTE_SYSTEM)return FALSE;
     return source==SHIELD_NETWORK_DRIVE || source==SHIELD_UNC || !shield_plain_local(path);
 }
 
@@ -64,6 +75,6 @@ static DWORD open_share(const WCHAR *path,HWND owner,int directory,int prompt,ui
     GUID adapter;
     enum ShieldSource source=shield_source(path);
     if(source!=SHIELD_NETWORK_DRIVE && source!=SHIELD_UNC)return ERROR_BAD_NET_NAME;
-    DWORD error=share_adapter(&adapter);
+    DWORD error=shield_begin_adapter_io(&adapter);
     return error?error:ShieldOpen(path,&adapter,owner,directory,prompt,out);
 }

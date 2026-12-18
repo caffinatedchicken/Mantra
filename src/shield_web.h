@@ -4,8 +4,11 @@
 #ifdef __cplusplus
 extern "C" {
 #endif
-// A request either receives a protected adapter, or owns a lease on the
-// unprotected mode until its native session (including response body) closes.
+typedef enum { ROUTE_BLOCKED, ROUTE_SYSTEM, ROUTE_ADAPTER, ROUTE_CLUCKIFY } ShieldRoute;
+// Filesystem access gets a lease only in ordinary mode. Neither protected
+// mode may follow arbitrary paths. Only adapter mode may open a share.
+LONG shield_begin_adapter_io(GUID *adapter);
+ShieldRoute shield_https_mode(GUID *adapter,HANDLE *lease);
 LONG shield_request_mode(GUID *adapter,HANDLE *unprotected_lease);
 void shield_trace_web(const char *event,LONG result);
 BOOL shield_mark_runtime(WCHAR ticket[40]);

@@ -78,7 +78,7 @@ static void cover(Job &job,const string &release){
         Request req;
         const wstring service=hop?L"Internet Archive":L"Cover Art Archive";
         if(!req.open(wide(route.host).c_str(),443,wide(route.path).c_str(),nullptr,&job.policy)){
-            job.message=service+L" unavailable or blocked.";return;
+            job.message=req.proxy?req.failure():service+L" unavailable or blocked.";return;
         }
         if(req.status==302 || req.status==307){
             auto destination=req.cover_location();
@@ -126,7 +126,7 @@ static void portrait(Job &job,const string &match){
     job.credit="Photo (thumbnail) - "+author+" - "+license+" - https://commons.wikimedia.org/wiki/File:"+encoded(file);
     Request req;
     if(job.policy.cancelled || !req.open(route.host,443,wide(route.path).c_str(),nullptr,&job.policy)){
-        job.message=L"Wikimedia image unavailable or blocked.";return;
+        job.message=req.proxy?req.failure():L"Wikimedia image unavailable or blocked.";return;
     }
     if(req.status!=200){job.message=L"Wikimedia image returned HTTP "+std::to_wstring(req.status);return;}
     receive_image(job,req);

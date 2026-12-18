@@ -16,17 +16,16 @@ __declspec(dllimport) void ShieldHTTPClose(uintptr_t);
 // Keep a manual lookup bound to its initial mode across retries and artwork hops.
 struct MetadataPolicy{
     GUID adapter{};
-    bool direct=false;
+    ShieldRoute route=ROUTE_BLOCKED;
     std::atomic<bool> cancelled{false};
     bool capture(){
         HANDLE lease=nullptr;
-        if(shield_request_mode(&adapter,&lease)!=ERROR_SUCCESS)return false;
-        direct=lease!=nullptr;
+        route=shield_https_mode(&adapter,&lease);
         if(lease)CloseHandle(lease);
-        return true;
+        return route!=ROUTE_BLOCKED;
     }
-    bool permits(const GUID &now,bool ordinary)const{
-        return !cancelled && direct==ordinary && (direct || IsEqualGUID(adapter,now));
+    bool permits(const GUID &now,ShieldRoute current)const{
+        return !cancelled && route==current && (route!=ROUTE_ADAPTER || IsEqualGUID(adapter,now));
     }
 };
 
@@ -36,7 +35,12 @@ struct Request{
         ~ModeLease(){if(handle)CloseHandle(handle);}
     } lease; // Destroyed after the WinHTTP handles.
     Internet session,conn,req;
-    bool tls_error=false;
+    bool tls_error=false,proxy=false;
+    const wchar_t *failure()const{
+        if(tls_error)return L"TLS verification failed. Check the server certificate.";
+        if(proxy)return L"Could not connect through CLUCKIFY (127.0.0.1:3687). Direct access is disabled.";
+        return L"Connection failed. Check the HTTPS address, certificate and selected adapter.";
+    }
     uintptr_t protected_handle=0;
     uint32_t status=0;
     long long length=-1;
@@ -48,22 +52,26 @@ struct Request{
 
     bool open(const wchar_t *host,INTERNET_PORT port,const wchar_t *path,std::string *body=nullptr,const MetadataPolicy *policy=nullptr){
         GUID guid{};
-        if(shield_request_mode(&guid,&lease.handle)!=ERROR_SUCCESS)return false;
-        if(policy && !policy->permits(guid,lease.handle!=nullptr))return false;
-        if(!lease.handle){
+        ShieldRoute route=shield_https_mode(&guid,&lease.handle);
+        if(route==ROUTE_BLOCKED || (policy && !policy->permits(guid,route)))return false;
+        if(route==ROUTE_ADAPTER){
             return ShieldHTTPRequest(&guid,host,path,port,body?body->data():nullptr,body?(uint32_t)body->size():0,
                                      &protected_handle,&status,&length,retry_after,128)!=0;
         }
         const wchar_t *agent=policy || !wcscmp(host,L"musicbrainz.org")?
             L"MANTRA-Metadata/1.0 (https://github.com/caffinatedchicken/Mantra)":L"MANTRA (https://github.com/caffinatedchicken/Mantra)";
-        session.h=WinHttpOpen(agent,WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY,nullptr,nullptr,0);
+        // The proxy receives the original hostname in CONNECT. Never enter
+        // adapter DNS, auto-proxy discovery or a direct retry in this mode.
+        proxy=route==ROUTE_CLUCKIFY;
+        session.h=proxy?WinHttpOpen(agent,WINHTTP_ACCESS_TYPE_NAMED_PROXY,L"127.0.0.1:3687",WINHTTP_NO_PROXY_BYPASS,0)
+                       :WinHttpOpen(agent,WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY,nullptr,nullptr,0);
         if(!session.h || !WinHttpSetTimeouts(session.h,5000,8000,8000,10000))return false;
         conn.h=WinHttpConnect(session.h,host,port,0);if(!conn.h)return false;
         req.h=WinHttpOpenRequest(conn.h,body?L"POST":L"GET",path,nullptr,nullptr,nullptr,WINHTTP_FLAG_SECURE);
         DWORD redirects=WINHTTP_OPTION_REDIRECT_POLICY_NEVER;
         if(!req.h || !WinHttpSetOption(req.h,WINHTTP_OPTION_REDIRECT_POLICY,&redirects,sizeof(redirects)))return false;
         DWORD disabled=WINHTTP_DISABLE_COOKIES|WINHTTP_DISABLE_AUTHENTICATION;
-        if(policy && !WinHttpSetOption(req.h,WINHTTP_OPTION_DISABLE_FEATURE,&disabled,sizeof(disabled)))return false;
+        if((policy || proxy) && !WinHttpSetOption(req.h,WINHTTP_OPTION_DISABLE_FEATURE,&disabled,sizeof(disabled)))return false;
         if(!WinHttpSendRequest(req.h,body?L"Content-Type: application/x-www-form-urlencoded\r\n":nullptr,
             body?(DWORD)-1:0,body?body->data():nullptr,body?(DWORD)body->size():0,body?(DWORD)body->size():0,0) ||
             !WinHttpReceiveResponse(req.h,nullptr)){tls_error=GetLastError()==ERROR_WINHTTP_SECURE_FAILURE;return false;}
