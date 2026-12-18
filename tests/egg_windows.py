@@ -167,13 +167,15 @@ def check_archive(artist,album):
     assert snapshot()==before and not list(root.rglob("*.tmp"))
     print("PASS offline archive text, JPEG, protected import, rejected replacement and unchanged library")
 
-def check_front_cover(album):
+def check_front_cover(album,artist):
     # Exercise the actual Windows HTTPS client, image decoder and Save JPG.
     from brainz_package import local_service, Service, urlsplit, parse_qs
     release="01234567-4321-4321-abcd-123456789abc"
     missing="98765432-4321-4321-abcd-123456789abc"
     file=f"mbid-{release}/mbid-{release}-23456_thumb500.jpg"
     mb,caa,archive,node="musicbrainz.org","coverartarchive.org","archive.org","dn710007.ca.archive.org"
+    wiki,commons,upload="en.wikipedia.org","commons.wikimedia.org","upload.wikimedia.org"
+    thumb="/wikipedia/commons/thumb/a/a1/Test_Band.jpg/500px-Test_Band.jpg"
     jpg=(exe.parent/"fixture.jpg").read_bytes()
     seen=[]
     class Artwork(Service):
@@ -181,6 +183,16 @@ def check_front_cover(album):
             host=self.headers["Host"].split(":")[0]
             target=urlsplit(self.path)
             seen.append(host)
+            if host==wiki and target.path=="/w/api.php":
+                assert parse_qs(target.query)["pilicense"]==["free"]
+                return self.json({"query":{"pages":[{"title":"Test","lastrevid":10,"extract":"Introduction.",
+                                                       "pageimage":"Test_Band.jpg"}]}})
+            if host==commons and target.path=="/w/api.php":
+                assert parse_qs(target.query)["titles"]==["File:Test_Band.jpg"]
+                meta={"Artist":{"value":"<b>Fixture photographer</b>"},"LicenseShortName":{"value":"CC BY 4.0"},
+                      "LicenseUrl":{"value":"https://creativecommons.org/licenses/by/4.0/"}}
+                info={"mime":"image/jpeg","thumburl":"https://"+upload+thumb,"extmetadata":meta}
+                return self.json({"query":{"pages":[{"imageinfo":[info]}]}})
             if host==mb and target.path=="/ws/2/release/":
                 assert parse_qs(target.query)["query"]==['release:"Fixture record" AND artist:"Fixture artist"']
                 return self.json({"releases":[{"id":missing,"title":"Missing"},{"id":release,"title":"Full"}]})
@@ -192,7 +204,7 @@ def check_front_cover(album):
             elif host==archive and target.path=="/download/"+file:
                 self.send_response(302)
                 self.send_header("Location",f"https://{node}/0/items/{file}")
-            elif host==node and target.path=="/0/items/"+file:
+            elif (host==node and target.path=="/0/items/"+file) or (host==upload and target.path==thumb):
                 self.send_response(200)
                 self.send_header("Content-Type","image/jpeg")
                 self.send_header("Content-Length",str(len(jpg)))
@@ -203,7 +215,7 @@ def check_front_cover(album):
                 return self.send_error(400)
             self.send_header("Content-Length","0")
             self.end_headers()
-    with local_service((mb,caa,archive,node),Artwork):
+    with local_service((mb,caa,archive,node,wiki,commons,upload),Artwork):
         action(album,5430)
         box=until(lambda:find("#32770","MANTRA · Fetch Metadata"))
         def message():
@@ -216,12 +228,17 @@ def check_front_cover(album):
         rows=get_item(box,5436)
         until(lambda:send(rows,0x18b,0,0)==2)
         assert not enabled(get_item(box,5440)) and seen==[mb]
+        toggle=get_item(box,5443)
+        assert not send(toggle,0xf0,0,0)
         for i in (0,1):
+            if i:
+                send(toggle,0xf1,1,0) # next selection should fetch automatically
             assert send(rows,0x186,i,0)==i
             send(box,273,5436|(1<<16),rows)
-            assert not enabled(get_item(box,5441))
-            assert enabled(get_item(box,5440))
-            send(box,273,5440,0)
+            if not i:
+                assert not enabled(get_item(box,5441)) and seen==[mb]
+                assert enabled(get_item(box,5440))
+                send(box,273,5440,0)
             until(lambda:enabled(get_item(box,5440)))
             if not i:
                 assert "404" in message() and not enabled(get_item(box,5441)),message()
@@ -236,6 +253,33 @@ def check_front_cover(album):
         until(lambda:text_of(get_item(album,5425))=="Saved offline")
         assert [p.read_bytes() for p in (vault.parent/"MetadataForge").glob("Albums/*/cover.jpg")]==[jpg,jpg]
         print("PASS front cover lookup, missing edition, HTTPS handoffs, JPEG preview and archived bytes")
+
+        action(artist,5430)
+        box=until(lambda:find("#32770","MANTRA · Fetch Metadata"))
+        until(lambda:"optional" in message())
+        toggle=get_item(box,5443)
+        assert not send(toggle,0xf0,0,0)
+        action(box,5435)
+        rows=get_item(box,5436)
+        until(lambda:send(rows,0x18b,0,0)==1)
+        assert send(rows,0x186,0,0)==0
+        send(box,273,5436|(1<<16),rows)
+        assert seen[-1]==wiki and enabled(get_item(box,5440))
+        send(toggle,0xf1,1,0)
+        send(box,273,5443,toggle)
+        until(lambda:enabled(get_item(box,5440)))
+        assert enabled(get_item(box,5441)),message()
+        assert seen[-3:]==[wiki,commons,upload]
+        assert "Fixture photographer" in text_of(get_item(box,5437))
+        assert not list((vault.parent/"MetadataForge").rglob("artist.jpg"))
+        action(box,5441)
+        confirm_box=until(lambda:find("#32770","Save photo"))
+        action(confirm_box,6)
+        until(lambda:"Saved in The Archive" in message())
+        post(box,16,0,0)
+        until(lambda:not is_window(box))
+        until(lambda:"Fixture photographer" in text_of(get_item(artist,5421)))
+        print("PASS opt-in selected preview, Commons artist photo, saved attribution and separate biography")
 
 def check_information():
     from status_ui import child, count, command
@@ -292,15 +336,17 @@ def check_information():
     until(lambda:field(album,5401)=="Untagged album (folder)")
     assert not field(album,5409) and "Fixture artist" in field(album,5402)
     until(lambda:field(album,5425)=="Local copies only")
-    check_front_cover(album)
+    check_front_cover(album,artist)
     post(artist,16,0,0)
     until(lambda:not is_window(artist))
     artist=open_info(40,11,"Artist")
-    until(lambda:field(artist,5421)=="Test biography ÆØÅ")
+    until(lambda:"Fixture photographer" in field(artist,5421))
+    assert field(artist,5421).startswith("Test biography ÆØÅ") and "CC BY 4.0" in field(artist,5421)
     action(artist,5424)
     clear=until(lambda:find("#32770","Clear offline copies"))
     action(clear,6)
     until(lambda:field(artist,5425)=="Local copies only")
+    assert not list((vault.parent/"MetadataForge").rglob("artist.jpg"))
     assert not field(artist,5421) and not list((vault.parent/"MetadataForge").rglob("biography.txt"))
     assert not find("#32770","Egg Vault authentication")
     for h in (artist,album):

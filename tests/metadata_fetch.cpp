@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-#include "../src/metadata_cover.h"
+#include "../src/metadata_photo.h"
 #include <cassert>
 #include <cstring>
 #include <map>
@@ -42,7 +42,7 @@ struct Request {
 namespace metadata_archive {
 struct Entry{bool image=false;};
 static bool decode(Entry &e,bool jpg,const std::vector<BYTE> &b){
-    return e.image=jpg && b==std::vector<BYTE>({1,2,3});
+    return e.image=jpg && (b==std::vector<BYTE>({1,2,3}) || !forge_lookup::photo_credit(b).empty());
 }
 }
 namespace rabbit {
@@ -93,4 +93,17 @@ int main(){
     Job unavailable;cover(unavailable,id);assert(unavailable.message.find(L"502")!=wstring::npos);
     Job unreadable;cover(unreadable,id);assert(unreadable.message.find(L"JPEG")!=wstring::npos);
     assert(replies.empty());
+    const auto commons=L"commons.wikimedia.org",upload=L"upload.wikimedia.org";
+    const string photo=R"({"query":{"pages":[{"imageinfo":[{"mime":"image/jpeg","thumburl":"https://upload.wikimedia.org/wikipedia/commons/thumb/a/a0/Band.jpg/500px-Band.jpg","extmetadata":{"Artist":{"value":"<a>Photo Author</a>"},"LicenseShortName":{"value":"CC0"}}}]}]}})";
+    replies={{mb,200,R"({"relations":[{"type":"wikidata","url":{"resource":"https://www.wikidata.org/wiki/Q123"}}]})"},
+             {L"www.wikidata.org",200,R"({"claims":{"P18":[{"rank":"deprecated","mainsnak":{"datatype":"commonsMedia","datavalue":{"value":"Old.jpg"}}},{"rank":"normal","mainsnak":{"datatype":"commonsMedia","datavalue":{"value":"Band.jpg"}}}]}})"},
+             {commons,200,photo},{upload,200,"\xff\xd8\xff\xe0"}};
+    Job artist;artist.artist=true;portrait(artist,id);
+    assert(replies.empty() && artist.thumbnail.image && photo_credit(artist.bytes).find("Photo Author")!=string::npos);
+    replies={{commons,200,photo},{upload,302,"",L"https://unapproved.invalid/file.jpg"}};
+    Job redirect;redirect.artist=true;portrait(redirect,"Band.jpg");
+    assert(replies.empty() && !redirect.thumbnail.image);
+    replies={{commons,200,photo}};
+    Job other;other.artist=true;portrait(other,"Different.jpg");
+    assert(replies.empty() && !other.thumbnail.image);
 }

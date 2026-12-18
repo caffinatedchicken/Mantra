@@ -243,7 +243,7 @@ static INT_PTR CALLBACK dialog(HWND h,UINT msg,WPARAM w,LPARAM l){
         auto e=v->archive;
         if(e && e->ready){
             KillTimer(h,2);
-            put(h,Notes,e->text);
+            put(h,Notes,e->image_credit.empty()?e->text:e->text+(e->text.empty()?L"":L"\r\n\r\n")+e->image_credit);
             put(h,Status,e->message);
             archive_controls(h,!e->directory.empty(),e->has_text || e->has_image);
             InvalidateRect(GetDlgItem(h,5405),nullptr,TRUE);

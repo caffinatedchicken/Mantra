@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+#include "metadata_photo.h"
 // Private copies of explicitly chosen files. No provider or playback calls.
 namespace metadata_archive {
 enum { Notes=5421, ImportText, ImportImage, Remove, Status };
 struct Entry {
     fs::path directory;
     bool artist=false,has_text=false,has_image=false;
-    wstring text,message;
+    wstring text,message,image_credit;
     HBITMAP image=nullptr;
     std::atomic<bool> ready{false};
     ~Entry(){if(image)DeleteObject(image);}
@@ -62,6 +63,7 @@ static bool decode(Entry &e,bool jpg,const std::vector<BYTE> &bytes){
     if(jpg){
         if(bytes.size()<4 || bytes[0]!=0xff || bytes[1]!=0xd8 || bytes[2]!=0xff)return false;
         e.image=cover_bytes(bytes.data(),(unsigned)bytes.size());
+        if(e.artist && e.image)e.image_credit=wide(forge_lookup::photo_credit(bytes));
         return e.image!=nullptr;
     }
     auto text=wide(string(bytes.begin(),bytes.end()));

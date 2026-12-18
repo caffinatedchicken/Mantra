@@ -14,7 +14,7 @@ using std::wstring;
 using Json=picojson::value;
 enum class Provider { MusicBrainz, Wikipedia, Cover };
 struct Result {
-    string label,text,release;
+    string label,text,release,artist_id,photo;
 };
 using Results=std::vector<Result>;
 
@@ -137,7 +137,7 @@ inline Results musicbrainz(const Json &doc,bool artist){
         auto text=label;
         append(text,details,"\r\n");
         text+="\r\n\r\nMusicBrainz  https://musicbrainz.org/"+string(artist?"artist/":"release/")+id;
-        rows.push_back({label,text,artist?string{}:id});
+        rows.push_back({label,text,artist?string{}:id,artist?id:string{},{}});
         if(rows.size()==25)break;
     }
     return rows;
@@ -152,7 +152,7 @@ inline Results wikipedia(const Json &doc){
         for(auto c:extract){if(c=='\n')text+='\r';if(c!='\r')text+=c;}
         text+="\r\n\r\nIntroduction excerpt, plain text · English Wikipedia contributors\r\nhttps://en.wikipedia.org/w/index.php?oldid="+rev+
               "\r\nCC BY-SA 4.0 · https://creativecommons.org/licenses/by-sa/4.0/";
-        rows.push_back({title,text,{}});
+        rows.push_back({title,text,{},{},plain(page,"pageimage")});
         if(rows.size()==5)break;
     }
     return rows;

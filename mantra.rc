@@ -396,10 +396,11 @@ BEGIN
     EDITTEXT 5433,61,45,322,16,0x50810080
     PUSHBUTTON "Search MusicBrainz",5434,12,67,113,18
     PUSHBUTTON "Search Wikipedia (EN)",5435,131,67,119,18
-    LTEXT "Select a match to preview",-1,12,93,371,12
+    CONTROL "Preview art on selection",5443,"Button",0x50010003,257,67,126,18
+    LTEXT "Covers use Cover Art Archive and Internet Archive.",5444,12,93,371,12
     LISTBOX 5436,12,106,371,62,0x50b10101
     EDITTEXT 5437,12,174,268,82,0x50200844
-    CONTROL "",5438,"Static",0x5000000d,286,174,97,82
+    CONTROL "",5438,"Static",0x5000010d,286,174,97,82
     PUSHBUTTON "Save text",5439,12,263,78,18
     PUSHBUTTON "Fetch front cover",5440,102,263,104,18
     PUSHBUTTON "Save JPG",5441,212,263,72,18

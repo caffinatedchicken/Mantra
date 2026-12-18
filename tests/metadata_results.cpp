@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-#include "../src/metadata_cover.h"
+#include "../src/metadata_photo.h"
 #include <cassert>
 using namespace forge_lookup;
 int main(){
@@ -18,7 +18,7 @@ int main(){
     assert(!bounded_json("{",doc));
     assert(bounded_json(R"({"artists":[{"id":"12345678-0000-4000-8000-0123456789ab","name":"Same","country":"GB","life-span":{"begin":"1988"}},{"id":"87654321-0000-4000-8000-0123456789ab","name":"Same","disambiguation":"Other group"},{"id":"not-an-id","name":"skip"},null]})",doc));
     auto bands=musicbrainz(doc,true);
-    assert(bands.size()==2 && bands[0].release.empty() && bands[0].label.find("1988")!=string::npos);
+    assert(bands.size()==2 && bands[0].release.empty() && bands[0].artist_id==a && bands[0].label.find("1988")!=string::npos);
     assert(bands[1].text.find("Other group")!=string::npos);
     assert(bounded_json(R"({"releases":[{"id":"12345678-0000-4000-8000-0123456789ab","release-group":{"id":"87654321-0000-4000-8000-0123456789ab"},"title":"Title","media":[{"format":"Vinyl"}],"artist-credit":[{"name":"Band"}],"label-info":[{"catalog-number":"TEST001"}]},{"id":"87654321-0000-4000-8000-0123456789ab","title":"Title","media":[{"format":"CD"}]}]})",doc));
     auto albums=musicbrainz(doc,false);
@@ -43,4 +43,21 @@ int main(){
     assert(!path.next(302,"https://ia12345.us.archive.org/../items/"+file));
     assert(!path.next(302,last+"?redirect=x"));
     assert(path.next(302,last) && !path.next(302,last));
+    const string base="https://upload.wikimedia.org/wikipedia/commons/thumb/1/1b/";
+    const string url=base+"Bj%C3%B6rk_Band.JPG/500px-Bj%C3%B6rk_Band.JPG";
+    assert(!photo_path(url,"Björk Band.JPG").empty());
+    assert(photo_path(url,"Other.JPG").empty());
+    assert(photo_path(url+"?a=b","Björk Band.JPG").empty());
+    assert(photo_path("https://fake.invalid/"+url,"Björk Band.JPG").empty());
+    assert(photo_path(base+"A%2fB.jpg/500px-A%2fB.jpg","A/B.jpg").empty());
+    assert(!photo_name("File.jpg|File2.jpg") && !photo_name("..\\foo.jpg") && !photo_name("Photo.svg"));
+    assert(bounded_json(R"({"relations":[{"type":"wikidata","url":{"resource":"https://www.wikidata.org/wiki/Q1?other"}}]})",doc));
+    assert(wikidata_id(doc).empty());
+    assert(bounded_json(R"({"LicenseShortName":{"value":"CC BY 4.0"},"LicenseUrl":{"value":"https://fake.invalid"}})",doc));
+    assert(photo_license(doc).empty());
+    std::vector<unsigned char> data={255,216,255,224,1,2};
+    assert(photo_credit(data).empty() && credit_photo(data,"Band - CC0"));
+    assert(photo_credit(data)=="Band - CC0");
+    data[4]=255;
+    assert(photo_credit(data).empty());
 }
