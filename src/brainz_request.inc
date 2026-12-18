@@ -4,7 +4,7 @@ static bool brainz_json(const wchar_t *host,const wstring &path,picojson::value 
     message=wstring(L"Could not reach ")+host+L". Try again later.";
     if(!r.open(host,443,path.c_str(),nullptr,policy))return false;
     auto status=r.status;
-    if(busy && (status==503 || status==429)){
+    if(busy && retryable_musicbrainz_status(status)){
         busy->status=status;busy->retry_after=r.retry_after;
     }
     if(status!=200){message=wstring(host)+L" returned HTTP "+std::to_wstring(status)+L". Try again later.";return false;}

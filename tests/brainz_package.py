@@ -35,6 +35,9 @@ class Service(BaseHTTPRequestHandler):
                 self.end_headers()
                 time.sleep(25)
                 return
+            if query == 'artist:"Portishead"' and counts[query] == 1:
+                self.send_error(502)
+                return
             name = {"artist:\"Unavailable\"":"Unavailable", 'artist:"Slow artist"':"Slow artist",
                     'artist:"Portishead"':"Portishead"}.get(query)
             if name:
@@ -77,7 +80,7 @@ def main(package, version):
                 subprocess.run(["pwsh","-NoProfile","-File","tools/test-package-launch.ps1",package,version,
                                 "-TestMix","-Fixture"],check=True,timeout=180)
                 assert not unexpected, unexpected
-                assert counts == {'artist:"Unavailable"':4,'artist:"Slow artist"':2,'artist:"Portishead"':1,
+                assert counts == {'artist:"Unavailable"':4,'artist:"Slow artist"':2,'artist:"Portishead"':2,
                                   'similar':3,'ranking':1}, counts
             finally:
                 hosts_path.write_bytes(original)

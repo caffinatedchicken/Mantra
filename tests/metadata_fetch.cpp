@@ -66,6 +66,13 @@ int main(){
     replies={{mb,0,""}};
     Job offline;search(offline,"sample");
     assert(replies.empty() && offline.rows.empty() && !offline.message.empty());
+    // A gateway error must not poison the cache or cause a provider switch.
+    replies={{mb,502,""},{mb,502,""},{mb,502,""}};
+    Job failed;search(failed,"gateway");
+    assert(replies.empty() && failed.rows.empty() && failed.message.find(L"HTTP 502")!=wstring::npos);
+    replies={{mb,502,""},{mb,200,R"({"releases":[{"id":"12345678-0000-4000-8000-0123456789ab","title":"Recovered"}]})"}};
+    Job recovered;search(recovered,"gateway");
+    assert(replies.empty() && recovered.rows.size()==1 && recovered.message.empty());
     Job cancelled;cancelled.policy.cancelled=true;search(cancelled,"skip");
     assert(cancelled.rows.empty());
     Job wiki;wiki.provider=Provider::Wikipedia;

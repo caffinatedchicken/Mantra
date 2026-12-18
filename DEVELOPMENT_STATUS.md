@@ -20,6 +20,8 @@ From either information window, choose **Fetch Metadata**. Review or edit the ta
 
 Search results are held in memory for up to ten minutes, with a 24-query limit per provider and expiry on next use. The provider workers use the shared MusicBrainz request gate and bounded JSON reader. Closing a lookup discards late results. No account or vault unlock required. See `src/metadata_lookup.inc`, `src/metadata_fetch.inc`, `tests/metadata_results.cpp`, `tests/metadata_fetch.cpp` and `tests/egg_windows.py`.
 
+**MusicBrainz HTTP 502** — Metadata Forge and Rabbit Hole share the same bounded retry policy. After HTTP 429, 502 or 503, allow at most two retries with 2 s and 4 s backoff. Honor longer numeric Retry-After delays up to 10 s. Stop on larger or unrecognized values. Never switch providers or network modes to recover a manual search. Failed searches do not populate the session cache.
+
 **Next session** — Verify real-world match quality and cover routes before building background downloads. Add confirmed identity bindings separate from free text before using saved matches automatically. Keep providers and background work opt-in. Discogs and Fanart.tv remain proposals.
 
 ## Local data and windows
@@ -35,7 +37,7 @@ Each adapter takes a minimal public query or confirmed ID and returns candidates
 
 | Adapter | Proposed role and reuse |
 | --- | --- |
-| MusicBrainz | Resolve artists, release groups and individual releases separately. Reuse the shared request gate, bounded JSON parser and 429/503 retry handling. |
+| MusicBrainz | Resolve artists, release groups and individual releases separately. Reuse the shared request gate, bounded JSON parser and 429/502/503 retry handling. |
 | Discogs | Supplement a selected edition with credits, label, catalogue number, country and format. Keep master and release IDs distinct. |
 | Fanart.tv | Offer optional artist and album artwork for a confirmed compatible ID. Never silently enable another provider to obtain an ID. |
 
@@ -66,7 +68,7 @@ Show biographies and artist portraits in Artist Information, and album notes and
 ## Implementation order and acceptance
 
 1. **Stage 1** — Wire both menu actions to local-only windows. Extend `tests/audio_modes.py` menu checks and test simultaneous windows, track changes during selection, missing tags, custom skins, uninterrupted playback and zero additional requests with a locked vault.
-2. Manual lookup adds the common result model, session cache and optional MusicBrainz adapter. Test ambiguous matches, cancellation, stale results, 429/503, timeouts and offline recovery with fixtures.
+2. Manual lookup adds the common result model, session cache and optional MusicBrainz adapter. Test ambiguous matches, cancellation, stale results, 429/502/503, timeouts and offline recovery with fixtures.
 3. Add Discogs and then Fanart.tv independently after the security and terms review. Test wrong destinations, locked credentials, VPN loss and malformed or oversized responses using synthetic data.
 
 Before any future release, run all mandatory Windows, ChickenShield, Egg Vault, discovery and audio checks per `AGENTS.md`. Live availability remains advisory.

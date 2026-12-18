@@ -11,6 +11,9 @@ void check(std::vector<BrainzBusy> replies,std::vector<unsigned> delays,bool exp
     assert(ok==expected && observed==delays && attempt==replies.size());
 }
 int main(){
+    check({{502,{}},{200,{}}},{2000},true);
+    check({{502,L"3"},{502,{}},{502,{}}},{3000,4000},false);
+    check({{502,L"60"}},{},false);
     check({{503,{}},{200,{}}},{2000},true);
     check({{429,L"5"},{503,{}},{503,{}}},{5000,4000},false);
     check({{503,L"120"}},{},false);
