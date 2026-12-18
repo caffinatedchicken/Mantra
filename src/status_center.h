@@ -3,8 +3,7 @@
 #include <ws2tcpip.h>
 #include <iphlpapi.h>
 
-enum { STATUS_ADAPTER_FIRST=2000, STATUS_ADAPTER_LIMIT=9000, STATUS_CLEAR=9001, STATUS_PROBE };
-static const wchar_t shield_key[]=L"Software\\MANTRA\\ChickenShield";
+enum { STATUS_ADAPTER_FIRST=2000, STATUS_ADAPTER_LIMIT=9000, STATUS_CLEAR=9001, STATUS_PROBE, STATUS_PROXY_ON, STATUS_PROXY_OFF };
 #include "shield_web_policy.h"
 #include "shield_probe.h"
 #include "shield_source.h"
@@ -30,10 +29,11 @@ static HBITMAP status_led(ModuleState state){
 __declspec(dllimport) int ShieldConnectionStatus(const GUID*);
 static ModuleState shield_state(void){
     GUID adapter;
-    LONG rc=share_adapter(&adapter);
-    if(rc==ERROR_FILE_NOT_FOUND || rc==ERROR_PATH_NOT_FOUND)return STATUS_DISABLED;
+    ShieldRoute route=shield_route(&adapter);
+    if(route==ROUTE_SYSTEM)return STATUS_DISABLED;
+    if(route==ROUTE_CLUCKIFY)return stream_light_state()==LINK_PROXY_FAILED?STATUS_FAILED:STATUS_CHECKING;
     MIB_IF_ROW2 row={0};
-    if(rc!=ERROR_SUCCESS || ConvertInterfaceGuidToLuid(&adapter,&row.InterfaceLuid)!=NO_ERROR ||
+    if(route!=ROUTE_ADAPTER || ConvertInterfaceGuidToLuid(&adapter,&row.InterfaceLuid)!=NO_ERROR ||
        GetIfEntry2(&row)!=NO_ERROR || row.OperStatus!=IfOperStatusUp)return STATUS_FAILED;
     if(probe_thread)return STATUS_CHECKING;
     HANDLE lock=web_policy_lock();
@@ -57,7 +57,7 @@ static ModuleState server_state(void){
     switch(stream_light_state()){
         case LINK_OPENING:return STATUS_CHECKING;
         case LINK_HTTPS:return STATUS_VERIFIED;
-        case LINK_FAILED:case LINK_HTTP_BLOCKED:case LINK_TLS_ERROR:return STATUS_FAILED;
+        case LINK_PROXY_FAILED:case LINK_FAILED:case LINK_HTTP_BLOCKED:case LINK_TLS_ERROR:return STATUS_FAILED;
         default:return STATUS_DISABLED;
     }
 }
@@ -75,6 +75,10 @@ static void menu_note(HMENU menu,const wchar_t *label){
 static BOOL status_menu_visible;
 static ModuleState shown_network_state;
 static const wchar_t *network_label(ModuleState state){
+    GUID adapter;
+    if(shield_route(&adapter)==ROUTE_CLUCKIFY)
+        return state==STATUS_FAILED?L"CLUCKIFY Proxy Lock: ON — connection failed, direct access disabled":
+            L"CLUCKIFY Proxy Lock: ON (127.0.0.1:3687)";
     switch(state){
         case STATUS_DISABLED:return L"Disabled — no adapter selected";
         case STATUS_FAILED:return L"Adapter unavailable — protected connections blocked";
@@ -103,18 +107,26 @@ static void network_status(HMENU menu){
         case SHIELD_SERVER:menu_note(menu,L"Music server");break;
         default:break;
     }
+    GUID preferred={0};
+    ShieldRoute route=shield_route(&preferred);
+    free(adapter_ids);adapter_ids=NULL;adapter_count=0;
+    if(route==ROUTE_CLUCKIFY){
+        menu_note(menu,L"Verify VPN in CLUCKIFY.");
+        AppendMenuW(menu,MF_STRING,STATUS_PROXY_OFF,L"Disable CLUCKIFY Proxy Lock…");
+        menu_note(menu,L"Psychedelic Mode uses the offline sandbox.");
+        menu_note(menu,L"SMB and adapter tests are unavailable. Lyrics uses CLUCKIFY on request.");
+        return;
+    }
     HMENU choices=CreatePopupMenu();
     AppendMenuW(menu,MF_POPUP,(UINT_PTR)choices,L"Adapter for protected network requests");
-    GUID preferred={0};DWORD bytes=sizeof(preferred);
-    LSTATUS result=RegGetValueW(HKEY_CURRENT_USER,shield_key,L"Adapter",RRF_RT_REG_BINARY,NULL,&preferred,&bytes);
-    BOOL saved=result==ERROR_SUCCESS && bytes==sizeof(preferred),found=FALSE;
+    AppendMenuW(menu,MF_STRING,STATUS_PROXY_ON,L"Enable CLUCKIFY Proxy Lock (127.0.0.1:3687)…");
+    BOOL saved=route==ROUTE_ADAPTER,found=FALSE;
     AppendMenuW(menu,MF_STRING|(saved && !probe_thread?0:MF_GRAYED),STATUS_PROBE,probe_thread?L"Testing selected adapter…":L"Test public IP via OpenDNS (UDP)…");
     if(saved){
         menu_note(menu,L"Selected adapter applies to SMB, DNS and native HTTPS requests.");
-        menu_note(menu,L"Lyrics and Psychedelic Mode are unavailable with an adapter selected.");
+        menu_note(menu,L"Psychedelic Mode runs offline. Lyrics uses this adapter on request.");
     }
-    if(result!=ERROR_FILE_NOT_FOUND && !saved)menu_note(choices,L"Could not read adapter preference");
-    free(adapter_ids);adapter_ids=NULL;adapter_count=0;
+    if(route==ROUTE_BLOCKED)menu_note(choices,L"Could not read adapter preference");
     MIB_IF_TABLE2 *table=NULL;
     if(GetIfTable2(&table)!=NO_ERROR){menu_note(choices,L"Windows could not enumerate adapters");}
     else{
@@ -142,6 +154,7 @@ static void music_status(HMENU menu){
     Lamps lamps=stream_lamps(state);
     wchar_t info[128];swprintf(info,128,L"Current stream: %ls %ls",state==LINK_IDLE?L"idle":lamps.link,lamps.tls);
     menu_note(menu,info);
+    if(state==LINK_PROXY_FAILED)menu_note(menu,L"Check CLUCKIFY on 127.0.0.1:3687. Direct access is disabled.");
     AppendMenuW(menu,MF_STRING,NAVIDROME,L"Navidrome settings…");
     AppendMenuW(menu,MF_STRING,AMPACHE,L"Ampache settings…");
 }
@@ -176,13 +189,18 @@ static void populate_status_center(void){
 }
 static BOOL save_adapter_command(HWND owner,UINT cmd){
     LSTATUS result;
-    if(cmd==STATUS_CLEAR){
-        result=RegDeleteKeyValueW(HKEY_CURRENT_USER,shield_key,L"Adapter");
-        if(result==ERROR_FILE_NOT_FOUND)result=ERROR_SUCCESS;
+    if(cmd==STATUS_PROXY_ON || cmd==STATUS_PROXY_OFF){
+        BOOL enable=cmd==STATUS_PROXY_ON;
+        const WCHAR *message=enable?
+            L"Send native HTTPS only through 127.0.0.1:3687? This replaces any selected adapter. Configure VPN and app enforcement in CLUCKIFY first.\n\nPsychedelic Mode will run offline. SMB will be unavailable. Lyrics uses CLUCKIFY on request. Local music and cached tracks remain available.":
+            L"Disable Proxy Lock and return to Windows network settings? Direct connections may be possible. No adapter will be selected.";
+        if(MessageBoxW(owner,message,L"ChickenShield",MB_YESNO|MB_DEFBUTTON2|MB_ICONWARNING)!=IDYES)return TRUE;
+        result=select_shield_route(owner,enable?ROUTE_CLUCKIFY:ROUTE_SYSTEM,NULL,!enable);
+    }else if(cmd==STATUS_CLEAR){
+        result=select_shield_route(owner,ROUTE_SYSTEM,NULL,FALSE);
     }else if(cmd>=STATUS_ADAPTER_FIRST && cmd-STATUS_ADAPTER_FIRST<adapter_count){
-        result=select_shield_adapter(owner,&adapter_ids[cmd-STATUS_ADAPTER_FIRST]);
-        if(result==ERROR_BUSY)return TRUE;
+        result=select_shield_route(owner,ROUTE_ADAPTER,&adapter_ids[cmd-STATUS_ADAPTER_FIRST],FALSE);
     }else return FALSE;
-    if(result!=ERROR_SUCCESS)MessageBoxW(owner,L"Windows could not save the adapter preference.",L"Network settings",MB_ICONERROR);
+    if(result!=ERROR_SUCCESS && result!=ERROR_BUSY)MessageBoxW(owner,L"Windows could not save the network preference.",L"Network settings",MB_ICONERROR);
     return TRUE;
 }

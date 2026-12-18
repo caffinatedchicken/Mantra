@@ -37,7 +37,7 @@ static std::map<std::pair<wstring,string>,NavQuality> probed;
 static std::map<std::pair<wstring,string>,string> track_albums;
 #include "vault_accounts.h"
 struct Query{
-    bool vaulted=false,requestedAudio=false;
+    bool vaulted=false,requestedAudio=false,gatewayFailed=false;
     wstring url,user,password,status,key;
     string album_id,song_id,cover_id;
     bool mix_metadata=false;
@@ -53,10 +53,6 @@ struct Query{
     std::atomic<bool> cancelled{false};
     std::atomic<bool> done{false};
     ~Query(){SecureZeroMemory(password.data(),password.size()*sizeof(wchar_t));}
-};
-struct Internet{
-    HINTERNET h=nullptr;
-    ~Internet(){if(h)WinHttpCloseHandle(h);}
 };
 static string utf8(const wstring &w){
     int n=WideCharToMultiByte(CP_UTF8,0,w.data(),w.size(),nullptr,0,nullptr,nullptr);
@@ -191,10 +187,13 @@ static bool parse(Query &q,const std::vector<BYTE> &bytes){
 #include "https_request.h"
 // Packaged integration check through the same GET/POST and response reader
 // used by discovery and streaming. It accepts no credentials or arbitrary URL.
-extern "C" int verify_tunnel_https(const wchar_t *host){
+extern "C" int verify_tunnel_https(const wchar_t *host,BOOL gateway){
+    MetadataPolicy mode;
+    if(!mode.capture() || mode.route!=(gateway?ROUTE_CLUCKIFY:ROUTE_ADAPTER))return 1;
     for(bool post:{false,true}){
         Request r;std::string form="fixture=1";
-        if(!r.open(host,8443,L"/test",post?&form:nullptr) || !r.protected_handle || r.status!=200)return 1;
+        if(!r.open(host,8443,L"/test",post?&form:nullptr,&mode) ||
+           (gateway?!r.proxy:!r.protected_handle) || r.status!=200)return 1;
         std::string data;char buf[32];DWORD got=0;
         do{
             if(!r.read(buf,sizeof(buf),&got) || data.size()+got>32)return 1;
@@ -229,10 +228,9 @@ static bool open_request(Query &q,Request &r){
     else if(!q.song_id.empty())body+="&format=raw&id="+encoded(q.song_id);
     else if(!q.album_id.empty())body+="&id="+encoded(q.album_id);
     else body+="&type="+string(q.sync?"alphabeticalByName&size=200":"newest&size=50")+"&offset="+std::to_string(q.offset);
-    q.status=L"Connection failed. Check the HTTPS address, certificate and selected adapter.";
     bool opened=r.open(host.c_str(),u.nPort,path.c_str(),&body);
     SecureZeroMemory(body.data(),body.size());
-    if(!opened)return false;
+    if(!opened){q.status=r.failure();return false;}
     auto code=r.status;
     if(code!=200){
         q.status=L"Server returned HTTP "+std::to_wstring(code)+L". Check the server base URL.";return false;

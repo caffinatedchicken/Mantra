@@ -16,9 +16,10 @@ h1{font-size:clamp(20px,4.2vh,34px);line-height:1.28;letter-spacing:-.02em}
 main{min-height:0;overflow:auto;overscroll-behavior:contain;white-space:pre-wrap;overflow-wrap:anywhere;scrollbar-width:thin;padding:15px 6%;font-size:clamp(17px,3.6vh,29px);line-height:1.45}
 main.synced{padding-block:0;mask-image:linear-gradient(transparent,#000 13%,#000 87%,transparent)}
 main.synced::before,main.synced::after{content:'';display:block;height:calc(50% - .8em)}
-p{max-width:52ch;margin:.62em auto;opacity:.72}
-.active{color:var(--highlight);opacity:1;font-weight:700}
-body.skin .active{ text-decoration:underline;text-underline-offset:.2em }
+p{max-width:52ch;margin:.18em auto;opacity:.76;padding:.2em .5em;border-radius:.32em}
+main.estimated p{cursor:pointer}
+main.estimated p:hover:not(.active){background:var(--panel);opacity:1}
+.active{color:var(--bg);background:var(--highlight);opacity:1;font-weight:700}
 footer,.modes,label{display:flex;align-items:center}
 footer{justify-content:center;flex-wrap:wrap;gap:6px clamp(8px,3vw,20px);padding:10px 12px;font-size:13px;border-top:1px solid #8883}
 .modes{padding:3px;border-radius:20px;background:var(--panel);box-shadow:inset 0 0 0 1px #8884}
@@ -30,7 +31,7 @@ input{width:clamp(56px,17vw,120px);margin:0;accent-color:var(--highlight);cursor
 small{font-size:11px;opacity:.8;letter-spacing:.08em}
 @media (prefers-reduced-motion:no-preference){
     main.synced{scroll-behavior:smooth}
-    p{transition:color .18s,opacity .18s}
+    p{transition:opacity .18s}
     #cover{animation:appear .24s ease-out}
     @keyframes appear{from{opacity:0;transform:translateY(4px)}}
 }
@@ -136,6 +137,16 @@ function timedLines(text){
     }
     return result.sort((a,b)=>a.at-b.at);
 }
+// Plain lyrics have no timestamps. A click anchors one line to playback
+// and keeps the rest ordered even when the listener seeks backwards.
+function alignPlain(anchor,ms,length){
+    ms=Math.min(ms,length-1);
+    lines.forEach((line,i)=>{
+        if(!i)line.at=0;
+        else if(i<anchor)line.at=Math.floor(ms*i/anchor);
+        else line.at=ms+Math.ceil((length-ms)*(i-anchor)/(lines.length-anchor));
+    });
+}
 function highlight(){
     let lo=0,hi=lines.length;
     while(lo<hi){const mid=(lo+hi)>>>1;if(lines[mid].at<=position)lo=mid+1;else hi=mid;}
@@ -151,7 +162,8 @@ async function lookup(){
     retry.hidden=true;lines=[];current=-1;
     heading.textContent=heading.title=title||'Lyrics';
     credit.textContent=credit.title=[artist,album].filter(Boolean).join('  ·  ');
-    body.classList.remove('synced');body.scrollTop=0;
+    body.classList.remove('synced');body.classList.remove('estimated');body.scrollTop=0;
+    el('small').textContent='LRCLIB';
     if(!artist||!title){body.textContent=title?'Artist and title tags are needed for lookup.':'Play a track to look up lyrics.';return;}
     body.textContent='Looking up lyrics…';
     const params=new URLSearchParams({artist_name:artist,track_name:title});
@@ -165,9 +177,28 @@ async function lookup(){
         if(!response.ok)throw Error();
         const record=await response.json();if(request!==controller)return;
         lines=timedLines(record.syncedLyrics);
+        let estimated=false;
+        const length=Number(duration)*1000,plain=record.plainLyrics;
+        if(!lines.length && length>0 && length<=4294967000 && typeof plain==='string' && plain.length<=131072){
+            const words=plain.split(/\r?\n/).map(s=>s.trim()).filter(Boolean);
+            if(words.length>=2 && words.length<=4096){
+                lines=words.map(words=>({words}));
+                alignPlain(0,0,length);
+                estimated=true;
+                body.classList.add('estimated');
+                el('small').textContent='LRCLIB · Estimated';
+            }
+        }
         if(lines.length){
             body.classList.add('synced');
-            body.replaceChildren(...lines.map(({words})=>{const p=document.createElement('p');p.textContent=words||'♪';return p;}));
+            body.replaceChildren(...lines.map(({words},i)=>{
+                const p=document.createElement('p');p.textContent=words||'♪';
+                if(estimated){
+                    p.title='Click to align this line with the music';
+                    p.onclick=()=>{alignPlain(i,position,length);highlight();centreLine();};
+                }
+                return p;
+            }));
             highlight();
         }else body.textContent=record.plainLyrics||(record.instrumental?'Instrumental':'No lyrics available.');
     }catch{

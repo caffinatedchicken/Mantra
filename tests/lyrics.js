@@ -9,7 +9,7 @@ function element(){
         replaceChildren(...nodes){this.children=nodes;},
         getContext(){return {createImageData:(w,h)=>({data:new Uint8ClampedArray(w*h*4)}),putImageData:im=>this.image=im};}};
 }
-const nodes=Object.fromEntries(['h1','main','#retry','#cover','#backdrop','#credit','#album','#skin','input','.modes','label','body'].map(s=>[s,element()]));
+const nodes=Object.fromEntries(['h1','main','#retry','#cover','#backdrop','#credit','#album','#skin','input','.modes','label','body','small'].map(s=>[s,element()]));
 nodes.input.value='24';
 let message,requests=[];
 const style={setProperty(name,value){this[name]=value;}};
@@ -58,11 +58,25 @@ const tick=()=>new Promise(resolve=>setImmediate(resolve));
     }
     requests.at(-1).resolve({ok:true,json:async()=>({plainLyrics:'plain test'})});await tick();
     assert.equal(nodes.main.textContent,'plain test');
+    message({data:'track\nArtist\nAlbum\nEstimated\n40'});
+    message({data:'15000'});
+    requests.at(-1).resolve({ok:true,json:async()=>({plainLyrics:'First\n\nSecond\nThird\nFourth'})});await tick();
+    const rows=nodes.main.children;
+    assert.equal(rows.length,4);assert.match(nodes.small.textContent,/Estimated/);
+    const marked=i=>assert.deepEqual(rows.map(p=>p.classList.contains('active')),rows.map((p,n)=>n===i));
+    marked(1);rows[2].onclick();marked(2);
+    message({data:'15000'});marked(2);
+    message({data:'27499'});marked(2);
+    message({data:'27500'});marked(3);
+    message({data:'7500'});marked(1);
+    message({data:'0'});marked(0);
+    assert.equal(requests.length,4);
     message({data:'track\nArtist\nAlbum\nMissing\n32'});requests.at(-1).resolve({status:404});await tick();
     assert.match(nodes.main.textContent,/No matching/);
+    assert.equal(nodes.small.textContent,'LRCLIB');assert(!nodes.main.classList.contains('estimated'));
     assert.equal(style['--bg'],'#101010');assert(nodes['#cover'].hidden);
     art(20,80,240);assert(!nodes['#cover'].hidden);
     assert.match(nodes.main.textContent,/No matching/);
-    message({data:'track\n\n\n\n0'});assert.equal(requests.length,4);assert(nodes['#cover'].hidden && nodes['#backdrop'].hidden);
+    message({data:'track\n\n\n\n0'});assert.equal(requests.length,5);assert(nodes['#cover'].hidden && nodes['#backdrop'].hidden);
     console.log('PASS lyrics lookup, stale response, synced lines, seeking, plain lyrics, missing match and idle');
 })().catch(error=>{console.error(error);process.exitCode=1;});

@@ -6,7 +6,7 @@ Baseline is [0.55](https://github.com/caffinatedchicken/Mantra/releases/tag/v0.5
 
 ### Lyrics preview
 
-The existing Lyrics window displays a sharp cover, track title and artist/album above the lyrics. Album and Skin change only this window. Blur controls the backdrop independently, with zero hiding it. Both choices last until the window closes. A missing cover uses the current skin. Synced lyrics centre the active line. Plain lyrics remain scrollable.
+The existing Lyrics window displays a sharp cover, track title and artist/album above the lyrics. Album and Skin change only this window. Blur controls the backdrop independently, with zero hiding it. Both choices last until the window closes. A missing cover uses the current skin. Both lyric views centre a horizontal reading bar using playback time. LRCLIB timestamps take priority. For plain text with at least two nonempty lines and known duration, Estimated spaces those lines evenly. Click the line being sung to align it with playback and recalculate the surrounding intervals. Protected Lyrics also supports the wheel and arrow keys. This approximation cannot detect solos or changes in vocal pace. Corrections last for this lookup only. Without a usable duration, plain lyrics remain scrollable.
 
 One background worker reads embedded FLAC or folder artwork on local disks, then the matching saved album JPG in The Archive. For Navidrome or Ampache, try The Archive first and then the existing authenticated cover request to that library. No automatic external artwork lookup. The WebView receives only decoded 256 × 256 pixels for the current selection. The existing LRCLIB lookup and ChickenShield web restrictions remain in place.
 
@@ -83,9 +83,25 @@ Show biographies and artist portraits in Artist Information, and album notes and
 
 Before any future release, run all mandatory Windows, ChickenShield, Egg Vault, discovery and audio checks per `AGENTS.md`. Live availability remains advisory.
 
-## Planned for 0.57 · ChickenShield Gateway and The Bawk Collective
+## 0.57 preview · ChickenShield Gateway
 
-Design only. MANTRA stays usable on its own. Users who enable Proxy Lock can choose the CLUCKIFY preset (`127.0.0.1:3687`). Send the destination hostname through the proxy. Keep adapter-bound DNS separate. If the proxy disappears, stop network requests, explain why and keep local and cached playback available.
+Based on the 0.56 test branch. Use **Status → ChickenShield / Network → Enable CLUCKIFY Proxy Lock** after setting up the local listener and app rules in CLUCKIFY. This opt-in choice replaces the adapter preference for this Windows user. It never edits the system proxy. Disabling it explicitly selects Windows networking. Choose the VPN adapter again if needed. Avoid running older builds alongside the preview.
+
+Native HTTPS uses a fixed proxy at `127.0.0.1:3687` with hostname CONNECT. Only adapter mode may enter ChickenShield’s own DNS, SMB or OpenDNS test. The proxy setting is a distinct registry value type so older players reject it as an invalid GUID. Stop active transfers before switching. After using SMB, the adapter test or a WebView, close all players and reopen before enabling Proxy Lock. WebView2 stays blocked under either protection mode. Psychedelic Mode uses a separate offline renderer. Local files and authorised cached tracks remain available. No change to Egg Vault, remote files or external service opt-ins.
+
+**Protected Lyrics** — Both protected modes open a native window with local or archived cover art. Each LRCLIB request requires confirmation of the displayed tags and duration. No filename fallback, folder hints, automatic network lookup, web runtime or persistent lyrics cache. The request uses the shared HTTPS transport pinned to the original route and adapter. Close and reopen Lyrics to change routes. A track change invalidates pending consent, discards late results and clears the displayed lyrics. Ordinary mode retains the existing WebView. Tests cover bounded LRC parsing, plain text, blocked web startup and synthetic LRCLIB traffic through a local CONNECT proxy.
+
+**Test scope** — The packaged Windows fixture exercises the menu, restart, blocked WebView entry points, TLS GET and POST through a local CONNECT listener and a direct-connection trap after proxy loss. CLUCKIFY must enforce app identity and VPN requirements separately. MANTRA cannot verify the listener’s identity or its upstream route. A configured proxy never earns a green VPN indicator.
+
+**Manual check** — With the new executable approved in CLUCKIFY, stream an uncached track without relying on the Windows proxy. Check the observed destination and check for blocked adapter DNS attempts. Stop the listener with the app lock still enforced. A different uncached track should fail while local and cached playback continue. Restore the listener and retry.
+
+### Offline Psychedelic Mode
+
+The player embeds a native renderer and starts it in a fresh AppContainer using the same isolation checks as Album Forge. Before resume, verify the expected AppContainer SID, zero capabilities and membership in a kill-on-close job. Child creation is restricted. Pass only an unnamed shared frame and a wake event to the worker. Limit its environment to Windows application data and system folder locations. The player supplies 24 smoothed bands, the scene index and aspect ratio. It draws a fixed-size BGRX image and owns all window controls. No script, external preset, vault API, library path or remote resource is required. Failure must never start WebView2.
+
+The Windows UI tests require the first rendered frame in both protected modes, scene switching, closed web entry points and ordinary-mode WebView lifecycle checks. A separate disposable probe must see denied IPv4 and IPv6 connections under the same worker policy while the unsandboxed control can connect. Check the real display and audio continuity during fullscreen playback on the listening PC.
+
+### Planned next · The Bawk Collective
 
 ### Permission changes on update
 

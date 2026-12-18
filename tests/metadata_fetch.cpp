@@ -21,6 +21,8 @@ struct Reply {wstring host;int status;string body;wstring location{};};
 static std::vector<Reply> replies;
 static wstring last_path;
 struct Request {
+    bool proxy=false;
+    const wchar_t *failure()const{return L"Proxy unavailable";}
     int status=0;
     long long length=-1;
     const wchar_t *retry_after=L"";
@@ -31,6 +33,7 @@ struct Request {
         assert(!replies.empty() && replies.front().host==host);
         auto r=replies.front();replies.erase(replies.begin());
         last_path=path;status=r.status;body=r.body;length=body.size();location=r.location;
+        proxy=status==0;
         return status!=0;
     }
     bool read(void *buffer,DWORD n,DWORD *got){
@@ -56,6 +59,9 @@ int main(){
     using namespace forge_lookup;
     const string id="12345678-0000-4000-8000-0123456789ab";
     const auto mb=L"musicbrainz.org";
+    replies={{mb,0,""}};
+    Job offlineProxy;search(offlineProxy,"offline");
+    assert(offlineProxy.message==L"Proxy unavailable" && replies.empty());
     replies={{mb,503,""},{mb,429,""},{mb,200,R"({"releases":[{"id":"12345678-0000-4000-8000-0123456789ab","title":"Test Record"}]})"}};
     Job album;search(album,"sample");
     assert(replies.empty() && album.rows.size()==1 && album.rows[0].release==id && now_ms>=7000);

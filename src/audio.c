@@ -22,6 +22,8 @@
 #include "music_decoder.h"
 #include "share_stream.h"
 #include "shield_web.h"
+#include "stream_lights.h"
+extern int stream_light_state(void);
 
 void visual_pcm(const BYTE*,unsigned,unsigned,unsigned,unsigned);
 static void report(Playback *p, const wchar_t *message) {
@@ -415,6 +417,10 @@ done:
     nav_close(remote);
     if (com) CoUninitialize();
     if (FAILED(hr)) {
+        if(!wcsncmp(p->file,L"nav://",6) && stream_light_state()==LINK_PROXY_FAILED){
+            report(p,L"Could not stream through CLUCKIFY (127.0.0.1:3687). Direct access is disabled.");
+            return 0;
+        }
         swprintf(message,1400,L"%ls\r\n%ls (0x%08lX).\r\nPlayback stopped. No automatic output fallback.",source,stage,(unsigned long)hr);
         report(p,message);
         if (convert && hr!=AUDCLNT_E_UNSUPPORTED_FORMAT)

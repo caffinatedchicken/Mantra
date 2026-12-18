@@ -102,12 +102,13 @@ static bool prepare_cache(Query &q,HANDLE stop,CachedInput &in,std::unique_ptr<R
     buffered=0;
     try{
         in.worker=std::thread([&in,disk,bytes,entry,size,generation,source=std::move(request)]() mutable {
+            bool proxyInterrupted=false;
             uint64_t total=0;
             BYTE block[65536],prefix[4]={};
             while(total<size && !in.stopped()){
                 DWORD got=0;
                 DWORD want=(DWORD)std::min<uint64_t>(sizeof(block),size-total);
-                if(!source->read(block,want,&got) || !got)break;
+                if(!source->read(block,want,&got) || !got){proxyInterrupted=source->proxy;break;}
                 if(total<4){
                     memcpy(prefix+total,block,std::min<uint64_t>(4-total,got));
                     if(total+got>=4 && !audio_prefix(prefix,entry.mp3))break;
@@ -134,7 +135,7 @@ static bool prepare_cache(Query &q,HANDLE stop,CachedInput &in,std::unique_ptr<R
                             disk->partial.clear();
                     }
                 }
-            }else{buffered=-1;if(!in.stopped())playback_link=LINK_FAILED;}
+            }else{buffered=-1;if(!in.stopped())playback_link=proxyInterrupted?LINK_PROXY_FAILED:LINK_FAILED;}
             in.progress.publish(total,true);
         });
     }catch(const std::system_error&){

@@ -12,7 +12,7 @@ import time
 import sys
 
 sys.path.insert(0,str(Path(__file__).parent / "chickenshield"))
-from status_ui import commands, until, send, post, find, bind, is_window
+from status_ui import commands, until, send, post, find, bind, is_window, child
 
 if os.environ.get("GITHUB_ACTIONS")!="true" or os.environ.get("RUNNER_ENVIRONMENT")!="github-hosted":
     raise RuntimeError("Requires a disposable GitHub-hosted desktop")
@@ -66,10 +66,13 @@ def seed_playback():
     playlist=[]
     for song in ("one","two","three"):
         digest=hashlib.sha256((source+"/"+song).encode()).hexdigest()
-        (cache/f"{digest}-{digest}.flac").write_bytes(audio)
+        cached_track=cache/f"{digest}-{digest}.flac"
+        cached_track.write_bytes(audio)
+        if song=="one":first=cached_track
         playlist.append(f"nav://{source}/{song.encode().hex()}\\{song}.flac")
     with winreg.CreateKey(winreg.HKEY_CURRENT_USER,r"Software\MANTRA\Phase1") as key:
         winreg.SetValueEx(key,"Playlist",0,winreg.REG_MULTI_SZ,playlist)
+    return first
 
 def seed_information():
     # A compilation and a second album exercise separate artist credits and
@@ -315,6 +318,102 @@ def check_front_cover(album,artist):
         until(lambda:"Fixture photographer" in text_of(get_item(artist,5421)))
         print("PASS opt-in selected preview, Commons artist photo, saved attribution and separate biography")
 
+def check_protected_lyrics(advance):
+    import threading
+    resume=threading.Event()
+    from brainz_package import local_service, Service, urlsplit, parse_qs
+    from gateway import Proxy, listener, tunnels
+    requests=[]
+    class LyricsProxy(Proxy):
+        target="lrclib.net:443"
+    class Lyrics(Service):
+        def do_GET(self):
+            target=urlsplit(self.path)
+            requests.append((self.headers["Host"],target.path,parse_qs(target.query)))
+            if any(k in self.headers for k in ("Cookie","Authorization","Proxy-Authorization")):
+                return self.send_error(403)
+            if len(requests)==2:
+                return self.json({"plainLyrics":"\n".join(f"Row {i}" for i in range(45))})
+            if len(requests)>2:resume.wait(8)
+            self.json({"syncedLyrics":"[00:00.00]First\n[00:05.67]Second"})
+
+    with winreg.CreateKeyEx(winreg.HKEY_CURRENT_USER,r"Software\MANTRA\ChickenShield",0,winreg.KEY_READ|winreg.KEY_WRITE) as key:
+        try:old=winreg.QueryValueEx(key,"Adapter")
+        except FileNotFoundError:old=None
+        winreg.SetValueEx(key,"Adapter",0,winreg.REG_SZ,"CLUCKIFY-v1")
+        try:
+            with local_service(["lrclib.net"],Lyrics), listener(3687,LyricsProxy):
+                post(main,273,commands()["LYRICS"],0)
+                view=until(lambda:find("MantraProtectedLyrics",None))
+                until(lambda:enabled(get_item(view,5601)))
+                action(view,5602)
+                until(lambda:text_of(get_item(view,5602))=="Use album")
+                assert not enabled(get_item(view,5603))
+                action(view,5602)
+                until(lambda:enabled(get_item(view,5603)))
+                def confirm(answer):
+                    action(view,5601)
+                    prompt=until(lambda:find("#32770","Send to LRCLIB?"))
+                    until(lambda:get_item(prompt,answer))
+                    action(prompt,answer)
+                    until(lambda:not is_window(prompt))
+                confirm(7)
+                assert not tunnels and not requests
+                confirm(6)
+                until(lambda:" · Synced" in text_of(view))
+                assert tunnels==["lrclib.net:443"],tunnels
+                assert requests==[("lrclib.net","/api/get",{"artist_name":["Fixture artist"],
+                    "track_name":["Tune 1"],"album_name":["Record 1"],"duration":["45"]})],requests
+                # A stale protected window must never retry on the system route.
+                winreg.DeleteValue(key,"Adapter")
+                try:
+                    confirm(6)
+                    until(lambda:" · Synced" not in text_of(view))
+                    assert not find("#32770","Egg Vault authentication")
+                    assert len(tunnels)==len(requests)==1
+                finally:
+                    winreg.SetValueEx(key,"Adapter",0,winreg.REG_SZ,"CLUCKIFY-v1")
+                # Plain text advances on the player clock. Adjust it while
+                # paused without a second request or a change to playback.
+                confirm(6)
+                until(lambda:"Estimated " in text_of(view))
+                def row():
+                    return int(text_of(view).split("Estimated ")[1].split("/")[0])
+                first=row()
+                until(lambda:row()>first)
+                send(main,273,commands()["PLAY"],0)
+                try:
+                    time.sleep(.35)
+                    current=row()
+                    send(view,0x100,0x28,0) # VK_DOWN
+                    assert row()==current+1
+                    time.sleep(1.1)
+                    assert row()==current+1
+                    send(view,0x100,0x26,0) # VK_UP
+                    assert row()==current and len(tunnels)==len(requests)==2
+                finally:
+                    send(main,273,commands()["PLAY"],0)
+                print("PASS protected estimated reading bar, playback clock, pause and correction")
+                # Hold the reply while the playlist advances. Its result must
+                # never be displayed on the next song or trigger another GET.
+                confirm(6)
+                until(lambda:len(requests)==3 and "Looking up" in text_of(view))
+                try:
+                    album=advance()
+                    until(lambda:"Looking up" not in text_of(view))
+                finally:
+                    resume.set()
+                until(lambda:enabled(get_item(view,5601)))
+                assert "Synced" not in text_of(view) and "Estimated" not in text_of(view)
+                assert len(tunnels)==len(requests)==3
+                post(view,16,0,0)
+                until(lambda:not is_window(view))
+                print("PASS protected Lyrics, consent, hostname CONNECT, tag privacy, route and track changes")
+                return album
+        finally:
+            if old:winreg.SetValueEx(key,"Adapter",0,old[1],old[0])
+            else:winreg.DeleteValue(key,"Adapter")
+
 def check_information():
     from status_ui import child, count, command
     import struct
@@ -346,7 +445,7 @@ def check_information():
     assert field(artist,5401)=="Fixture artist" and "Tune 1" in field(artist,5402)
     editions=send(get_item(artist,5403),0x18b,0,0)
     assert editions==2,editions # local plus cached Ampache
-    album=open_info(64,12,"Album",advance=True)
+    album=check_protected_lyrics(lambda:open_info(64,12,"Album",advance=True))
     until(lambda:"48 kHz" in field(album,5408))
     assert field(album,5401)=="Record 1" and "Various" in field(album,5402)
     assert "Unknown" in field(album,5406) and "Unknown" in field(album,5407)
@@ -403,11 +502,33 @@ def check_playback():
     assert queue, "Playlist control missing"
     count=send(queue,0x18b,0,0)
     assert count==3, ("Unexpected playlist size",count)
-    post(main,273,commands()["PLAYLIST"] | (2<<16),0)
-    for index in (1,2):
-        until(lambda:send(queue,0x188,0,0)==index) # LB_GETCURSEL after automatic advance
-        assert not find("#32770","Egg Vault authentication")
-    post(main,273,commands()["STOP"],0)
+    def play_first():
+        assert send(queue,0x186,0,0)==0  # LB_SETCURSEL
+        post(main,273,commands()["PLAYLIST"] | (2<<16),0)
+    def play_cached():
+        play_first()
+        for index in (1,2):
+            until(lambda:send(queue,0x188,0,0)==index)
+            assert not find("#32770","Egg Vault authentication")
+        send(main,273,commands()["STOP"],0)
+    play_cached()
+    # No listener on this disposable runner. Replay the same authorised
+    # tracks, then remove only our first synthetic cache file and retry.
+    with winreg.CreateKeyEx(winreg.HKEY_CURRENT_USER,r"Software\MANTRA\ChickenShield",0,winreg.KEY_READ|winreg.KEY_WRITE) as key:
+        try:old=winreg.QueryValueEx(key,"Adapter")
+        except FileNotFoundError:old=None
+        winreg.SetValueEx(key,"Adapter",0,winreg.REG_SZ,"CLUCKIFY-v1")
+        try:
+            play_cached()
+            first_cached.unlink()
+            play_first()
+            until(lambda:child(main,None,"Static","Could not stream through CLUCKIFY (127.0.0.1:3687). Direct access is disabled."))
+            assert not find("#32770","Egg Vault authentication")
+            send(main,273,commands()["STOP"],0)
+            print("PASS authorised cache playback and visible fail-closed proxy error on cache miss")
+        finally:
+            if old:winreg.SetValueEx(key,"Adapter",0,old[1],old[0])
+            else:winreg.DeleteValue(key,"Adapter")
     post(main,273,commands()["EGG_MENU"],0)
     return until(lambda:find("#32770","MANTRA Egg Vault"))
 
@@ -457,7 +578,7 @@ credapi=c.WinDLL("advapi32",use_last_error=True)
 target="MANTRA/Last.fm/Discovery"
 ptr=c.c_void_p()
 assert not credapi.CredReadW(target,1,0,c.byref(ptr)) and c.get_last_error()==1168
-seed_playback()
+first_cached=seed_playback()
 server_secret=secrets.token_hex(16)
 master=secrets.token_hex(18)
 legacy=secrets.token_hex(16)

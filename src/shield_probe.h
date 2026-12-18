@@ -63,8 +63,7 @@ static DWORD WINAPI run_probe(void *arg){
 }
 static void start_probe(HWND owner){
     if(probe_thread)return;
-    DWORD size=sizeof(GUID);
-    if(RegGetValueW(HKEY_CURRENT_USER,shield_key,L"Adapter",RRF_RT_REG_BINARY,NULL,&probe_data.adapter,&size)!=ERROR_SUCCESS || size!=sizeof(GUID))return;
+    if(shield_begin_adapter_io(&probe_data.adapter)!=ERROR_SUCCESS)return;
     probe_data.owner=owner;
     probe_thread=CreateThread(NULL,0,run_probe,&probe_data,0,NULL);
     if(!probe_thread)MessageBoxW(owner,L"Could not start the network test.",L"Public IP test",MB_ICONERROR);

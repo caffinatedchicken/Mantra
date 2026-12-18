@@ -2,7 +2,10 @@
 static bool brainz_json(const wchar_t *host,const wstring &path,picojson::value &doc,wstring &message,BrainzBusy *busy=nullptr,const MetadataPolicy *policy=nullptr){
     Request r;
     message=wstring(L"Could not reach ")+host+L". Try again later.";
-    if(!r.open(host,443,path.c_str(),nullptr,policy))return false;
+    if(!r.open(host,443,path.c_str(),nullptr,policy)){
+        if(r.proxy)message=r.failure();
+        return false;
+    }
     auto status=r.status;
     if(busy && retryable_musicbrainz_status(status)){
         busy->status=status;busy->retry_after=r.retry_after;

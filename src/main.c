@@ -68,7 +68,7 @@ static HWND nav_search_box;
 extern int cache_percent(void);
 extern void cache_settings(HWND);
 extern void open_lyrics(HWND);
-extern void lyrics_position(const wchar_t*,const wchar_t*,const wchar_t*,const wchar_t*,unsigned,unsigned);
+extern void lyrics_position(const wchar_t*,const wchar_t*,const wchar_t*,const wchar_t*,unsigned,unsigned,BOOL);
 extern void open_visual(HWND);
 extern void nav_load(HWND);
 extern bool nav_expand(HTREEITEM);
@@ -388,7 +388,8 @@ static void refresh_position(void) {
     if(wcscmp(old,label))SetWindowTextW(pause_button,label);
     lyrics_position(active && !lookup_thread && !display_pending?playing_path:L"",
                     active?display_artist:L"",active?display_album:L"",active?display_title:L"",
-                    active?(unsigned)(total/rate):0,active?(unsigned)(frame*1000/rate):0);
+                    active?(unsigned)(total/rate):0,active?(unsigned)(frame*1000/rate):0,
+                    active && !lookup_thread && !display_pending && *lookup_job.title && !wcscmp(lookup_job.path,playing_path));
     if(!active)return;
     listening_tick(playing_path,display_artist,job.generation,rate,frame,total,GetTickCount64());
     if(dragging)frame=total*(unsigned)SendMessageW(seek_bar,TBM_GETPOS,0,0)/10000;
@@ -1107,14 +1108,15 @@ static LRESULT CALLBACK wnd(HWND h,UINT msg,WPARAM wp,LPARAM lp){
 }
 int WINAPI wWinMain(HINSTANCE instance,HINSTANCE previous,LPWSTR cmd,int show){
     egg_init();
+    extern int verify_tunnel_https(const wchar_t *,BOOL);
+    if(!wcscmp(cmd,L"--verify-gateway"))return verify_tunnel_https(L"mantra-nas.invalid",TRUE);
     if(!wcsncmp(cmd,L"--verify-https ",15)){
-        extern int verify_tunnel_https(const wchar_t *);
         int argc=0,result=64;
         wchar_t **argv=CommandLineToArgvW(GetCommandLineW(),&argc);
         if(argv && argc==3){
             const wchar_t *host=argv[2];
             if(!wcscmp(host,L"mantra-nas.invalid") || !wcscmp(host,L"fd37:97c3::78") || !wcscmp(host,L"192.0.2.79"))
-                result=verify_tunnel_https(host);
+                result=verify_tunnel_https(host,FALSE);
         }
         LocalFree(argv);return result;
     }
