@@ -146,6 +146,8 @@ static void now_menu(HWND owner,POINT screen){
                 add_now_item(menu,flag?FAV_REMOVE:FAV_ADD);
         }
         if(local)add_now_item(menu,SHOW_FILE);
+        // Missing album tags leave no album label to right-click.
+        if(local && !*album)add_now_item(menu,ALBUM_INFO);
     }else if(field==NOW_ARTIST){
         if(copyable_label(value))add_now_item(menu,COPY_ARTIST);
         add_now_item(menu,FIND_ARTIST);

@@ -4,7 +4,13 @@ Baseline is [0.55](https://github.com/caffinatedchicken/Mantra/releases/tag/v0.5
 
 `src/metadata_info.inc` reads a completed Rabbit Hole index or builds a private, cancellable local index with the loaded catalogues. Album details use matching FLAC tags in the selected folder or existing server metadata and completed track lists. No cover or quality request is issued. Missing data remains unknown. Close and reopen Artist Information to refresh a private index after changing library roots.
 
-**Next session** — Review the packaged stage 1 checks and any user feedback first. Begin stage 2 only on request.
+### Folder hints
+
+Album Information reads the immediate album folder, for example `Artist - Album (1973) [Japan First Press] [Vinyl 24-96]`. Recognized annotations appear separately from tags and measured track audio. Conflicting hints for the same field are dropped. For local files with no album tag, right-click the track title. Missing album and artist names inferred from the folder are marked `(folder)`.
+
+For Navidrome or Ampache, use only a path already included in a song or album response. Retain only standardized hints in the in-memory track cache. Never forward folder-derived data to lyrics, discovery or providers, or change the files. See `src/folder_hints.h`, `tests/folder_hints.cpp` and `tests/egg_windows.py`.
+
+**Next session** — Check real-world naming examples before expanding the parser. Begin stage 2 only on request.
 
 ## Local data and windows
 

@@ -12,7 +12,7 @@ static wstring label(const wstring &s){
 static wstring known(const wstring &s){return s.empty()?L"Unknown":s;}
 
 struct Album {
-    wstring artist,year,genre,quality,source;
+    wstring artist,year,genre,quality,source,folder,folder_album;
     std::vector<wstring> tracks;
     HBITMAP art=nullptr;
     std::atomic<bool> ready{false},cancelled{false};
@@ -30,8 +30,12 @@ static void cached_album(Album &out,const NavRef &ref,bool mp3){
         auto key=std::make_pair(ref.key,ref.id);
         auto album=track_albums.find(key);
         if(album!=track_albums.end())id=album->second;
-        auto hint=hints.find(key),probe=probed.find(key);
-        if(hint!=hints.end())quality=hint->second;
+        auto hint=hints.find(key);
+        if(hint!=hints.end()){
+            quality=hint->second.audio;
+            out.folder=hint->second.folder;
+        }
+        auto probe=probed.find(key);
         if(probe!=probed.end())quality=probe->second;
     }
     out.quality=rabbit_quality(quality.bits,quality.rate,mp3,quality.kbps);
@@ -61,6 +65,9 @@ static void local_album(Album &out,const fs::path &path){
     LocalStorageAccess access;
     if(!shield_plain_local(path.c_str()) || !access.allows(path))return;
     out.source=L"Local";
+    auto inferred=folder_hints::parse(path.parent_path().filename().wstring());
+    out.folder=inferred.summary();
+    out.folder_album=inferred.album;
     EditionTags sample;
     auto f=drflac_open_file_with_metadata_w(path.c_str(),edition_tags,&sample,nullptr);
     if(!f)return;
@@ -69,6 +76,7 @@ static void local_album(Album &out,const fs::path &path){
     out.quality=rabbit_quality(bits,rate,false);
     const auto &tags=sample.tags;
     out.artist=label(wide(tags.artist));
+    if(!*tags.artist && !inferred.artist.empty())out.artist=inferred.artist+L" (folder)";
     out.year=label(wide(tags.date)).substr(0,4);
     if(out.year.size()!=4 || out.year.find_first_not_of(L"0123456789")!=wstring::npos)out.year.clear();
     out.genre=label(wide(tags.genre));
@@ -108,7 +116,7 @@ struct View {
     std::shared_ptr<rabbit::Snapshot> index;
     bool owns_index=false;
     std::shared_ptr<Album> album;
-    wstring artist,track;
+    wstring artist,track,album_title;
     void reset(){
         if(owns_index && index)roulette_cancel(index->r);
         owns_index=false;
@@ -152,6 +160,8 @@ static void finish(View &v){
     }else if(v.album && v.album->ready){
         KillTimer(h,1);
         auto &a=*v.album;
+        if(v.album_title.empty() && !a.folder_album.empty())put(h,5401,a.folder_album+L" (folder)");
+        put(h,5409,a.folder.empty()?L"":L"Folder hints   ·   "+a.folder);
         put(h,5402,L"Album artist   ·   "+known(a.artist));
         put(h,5406,L"Year   ·   "+known(a.year));
         put(h,5407,L"Genre   ·   "+known(a.genre));
@@ -212,7 +222,8 @@ extern "C" bool metadata_open(HWND owner,bool artist,const wchar_t *path,const w
         KillTimer(h,1);
         SendDlgItemMessageW(h,5403,LB_RESETCONTENT,0,0);
         v.artist=label(credit);v.track=label(title);
-        put(h,5401,artist?v.artist:label(album));
+        v.album_title=label(album);
+        put(h,5401,artist?v.artist:known(v.album_title));
         if(artist){
             put(h,5402,L"Selected track   ·   "+known(v.track));
             put(h,5404,L"Reading library…");
@@ -228,7 +239,7 @@ extern "C" bool metadata_open(HWND owner,bool artist,const wchar_t *path,const w
             }
         }else{
             v.reset();
-            for(int id:{5402,5406,5407,5408})put(h,id,L"");
+            for(int id:{5402,5406,5407,5408,5409})put(h,id,L"");
             put(h,5404,L"Reading album…");
             InvalidateRect(GetDlgItem(h,5405),nullptr,TRUE);
             v.album=std::make_shared<Album>();

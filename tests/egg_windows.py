@@ -78,12 +78,13 @@ def seed_information():
     root.mkdir(exist_ok=True)
     playlist=[]
     for i in (1,2):
-        folder=root/str(i)
+        folder=root/("Other - Wrong title (1973) [Japan First Press] [Vinyl 24-96]" if i==1
+                     else "Fixture artist - Untagged album")
         folder.mkdir(exist_ok=True)
         track=folder/"song.flac"
         subprocess.run([imageio_ffmpeg.get_ffmpeg_exe(),"-nostdin","-loglevel","error","-y",
             "-f","lavfi","-i","sine=frequency=440:sample_rate=48000:duration=45","-ac","2",
-            "-metadata",f"title=Tune {i}","-metadata",f"album=Record {i}",
+            "-metadata",f"title=Tune {i}",*(["-metadata","album=Record 1"] if i==1 else []),
             "-metadata","artist=Fixture artist","-metadata","album_artist="+("Various" if i==1 else "Fixture artist"),
             "-metadata","track=1",str(track)],check=True)
         playlist.append(str(track))
@@ -127,6 +128,9 @@ def check_information():
     until(lambda:"48 kHz" in field(album,5408))
     assert field(album,5401)=="Record 1" and "Various" in field(album,5402)
     assert "Unknown" in field(album,5406) and "Unknown" in field(album,5407)
+    hints=field(album,5409)
+    assert all(value in hints for value in ("1973","Japan","First press","Vinyl","24-bit / 96 kHz")),hints
+    assert "Wrong title" not in hints and "96 kHz" not in field(album,5408)
     assert send(get_item(album,5403),0x18b,0,0)==1
     # Apply a saved custom Skin Forge palette while both windows are open.
     with winreg.CreateKeyEx(winreg.HKEY_CURRENT_USER,r"Software\MANTRA\Appearance",0,winreg.KEY_READ|winreg.KEY_WRITE) as key:
@@ -138,6 +142,10 @@ def check_information():
     before=send(seek,0x400,0,0)
     until(lambda:send(seek,0x400,0,0)>before)
     assert "Tune 1" in field(artist,5402) and field(album,5401)=="Record 1"
+    # Track 2 has no album tag. Open via its title and check for stale hints.
+    assert open_info(87,12,"Album")==album
+    until(lambda:field(album,5401)=="Untagged album (folder)")
+    assert not field(album,5409) and "Fixture artist" in field(album,5402)
     assert not find("#32770","Egg Vault authentication")
     for h in (artist,album):
         post(h,16,0,0)

@@ -23,7 +23,7 @@
 #include "nav_ref.h"
 #include "mp3_path.h"
 #include "nav_quality.h"
-#include "source_hint.h"
+#include "folder_hints.h"
 #include <mutex>
 #include <memory>
 #include <string>
@@ -31,7 +31,9 @@
 using std::wstring;
 using std::string;
 static std::mutex quality_lock;
-static std::map<std::pair<wstring,string>,NavQuality> hints,probed;
+struct TrackHint {NavQuality audio;wstring folder;};
+static std::map<std::pair<wstring,string>,TrackHint> hints;
+static std::map<std::pair<wstring,string>,NavQuality> probed;
 static std::map<std::pair<wstring,string>,string> track_albums;
 #include "vault_accounts.h"
 struct Query{
@@ -132,9 +134,12 @@ static bool parse(Query &q,const std::vector<BYTE> &bytes){
             if(!wcscmp(name,L"subsonic-response"))root=attribute(r,L"status")==L"ok";
             else if(root && q.describe && !wcscmp(name,L"song") && utf8(attribute(r,L"id"))==q.song_id){
                 auto album=attribute(r,L"albumId");
-                if(!album.empty()){
+                auto path=attribute(r,L"path");
+                auto summary=folder_hints::server_summary(path);
+                if(!album.empty() || !path.empty()){
                     std::lock_guard<std::mutex> guard(quality_lock);
-                    track_albums[{q.key,q.song_id}]=utf8(album);
+                    if(!album.empty())track_albums[{q.key,q.song_id}]=utf8(album);
+                    if(!path.empty())hints[{q.key,q.song_id}].folder=std::move(summary);
                 }
                 list=true;q.artist_name=attribute(r,L"artist");q.album_name=attribute(r,L"album");q.song_name=attribute(r,L"title");
                 q.song_seconds=wcstoul(attribute(r,L"duration").c_str(),nullptr,10);q.song_bytes=wcstoull(attribute(r,L"size").c_str(),nullptr,10);
@@ -155,7 +160,14 @@ static bool parse(Query &q,const std::vector<BYTE> &bytes){
                 if(slash!=wstring::npos)meta.medium=medium_words(path.substr(0,slash).c_str());
                 if(q.mix_metadata){q.mix_titles.push_back(title);q.mix_artists.push_back(attribute(r,L"artist"));q.durations.push_back(numeric(L"duration",86400));}
                 q.qualities.push_back(meta);
-                {std::lock_guard<std::mutex> lock(quality_lock);hints[{q.key,id}]=meta;track_albums[{q.key,id}]=q.album_id;}
+                auto summary=folder_hints::server_summary(path);
+                {
+                    std::lock_guard<std::mutex> lock(quality_lock);
+                    auto &hint=hints[{q.key,id}];
+                    hint.audio=meta;
+                    if(!path.empty())hint.folder=std::move(summary);
+                    track_albums[{q.key,id}]=q.album_id;
+                }
                 for(auto &c:title)if(c<32 || c==L'\\' || c==L'/')c=L' ';
                 auto encoded_id=hex((BYTE*)id.data(),id.size());
                 wchar_t num[24];swprintf(num,24,L"%02u · ",(unsigned)q.songs.size()+1);
@@ -270,7 +282,7 @@ extern "C" bool nav_quality(const wchar_t *path,unsigned *bits,unsigned *rate,in
     NavRef ref;if(mp3_path(path) || !nav_ref(path,ref))return false;
     auto key=std::make_pair(ref.key,ref.id);NavQuality meta;
     {std::lock_guard<std::mutex> lock(quality_lock);
-     auto it=hints.find(key);if(it!=hints.end())meta=it->second;
+     auto it=hints.find(key);if(it!=hints.end())meta=it->second.audio;
      auto saved=probed.find(key);if(saved!=probed.end()){
          *bits=saved->second.bits;*rate=saved->second.rate;*medium=saved->second.medium;return true;
      }}

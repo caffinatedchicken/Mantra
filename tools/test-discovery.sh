@@ -3,6 +3,8 @@ set -eu
 cd "$(dirname "$0")/.."
 out=$(mktemp -d)
 trap 'rm -rf "$out"' EXIT
+c++ -std=c++17 tests/folder_hints.cpp -o "$out/folder_hints"
+"$out/folder_hints"
 printf '#define DR_FLAC_IMPLEMENTATION\n#include "third_party/dr_flac.h"\n' | cc -O2 -I. -x c -c - -o "$out/flac.o"
 for test in discovery roulette_close roulette roulette_remote; do
     c++ -std=c++17 -O2 -pthread "tests/$test.cpp" src/roulette.cpp "$out/flac.o" -o "$out/$test"
