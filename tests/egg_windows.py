@@ -93,6 +93,57 @@ def seed_information():
     with winreg.CreateKey(winreg.HKEY_CURRENT_USER,r"Software\MANTRA\Phase1") as key:
         winreg.SetValueEx(key,"Playlist",0,winreg.REG_MULTI_SZ,playlist)
 
+def check_archive(artist,album):
+    # Force the protected local-path picker with a nonexistent adapter on the
+    # disposable runner. No server, working VPN or unlocked vault is needed.
+    root=vault.parent/"MetadataForge"
+    music=exe.parent/"Metadata fixture"
+    def snapshot():
+        return {p.relative_to(music):(p.stat().st_mtime_ns,hashlib.sha256(p.read_bytes()).digest())
+                for p in music.rglob("*") if p.is_file()}
+    before=snapshot()
+    biography=exe.parent/"fixture.txt"
+    biography.write_text("Test biography ÆØÅ",encoding="utf-8")
+    picture=exe.parent/"fixture.jpg"
+    subprocess.run([imageio_ffmpeg.get_ffmpeg_exe(),"-nostdin","-loglevel","error","-y",
+        "-f","lavfi","-i","color=blue:size=64x64","-frames:v","1",str(picture)],check=True)
+    def import_file(h,path,jpg=False,replace=False):
+        button=5423 if jpg else 5422
+        until(lambda:enabled(get_item(h,button)))
+        action(h,button)
+        box=until(lambda:find("#32770","Import local JPEG" if jpg else "Import local UTF-8 text"))
+        edit=until(lambda:get_item(box,2881))
+        value=c.create_unicode_buffer(str(path))
+        assert send(edit,12,0,c.addressof(value))
+        action(box,1)
+        until(lambda:not is_window(box))
+        if replace:
+            confirm_box=until(lambda:find("#32770","The Archive"))
+            action(confirm_box,6)
+            until(lambda:not is_window(confirm_box))
+        until(lambda:enabled(get_item(h,button)))
+    with winreg.CreateKeyEx(winreg.HKEY_CURRENT_USER,r"Software\MANTRA\ChickenShield",0,winreg.KEY_READ|winreg.KEY_WRITE) as key:
+        try:old=winreg.QueryValueEx(key,"Adapter")
+        except FileNotFoundError:old=None
+        winreg.SetValueEx(key,"Adapter",0,winreg.REG_BINARY,bytes(range(16)))
+        try:
+            import_file(artist,biography)
+            assert text_of(get_item(artist,5421))=="Test biography ÆØÅ"
+            import_file(album,picture,True)
+            assert text_of(get_item(album,5425))=="Saved offline"
+            assert not text_of(get_item(album,5421))
+            bad=exe.parent/"invalid.jpg"
+            bad.write_bytes(b"not an image")
+            import_file(album,bad,True,True)
+            assert "valid local JPEG" in text_of(get_item(album,5425))
+        finally:
+            if old:winreg.SetValueEx(key,"Adapter",0,old[1],old[0])
+            else:winreg.DeleteValue(key,"Adapter")
+    assert [p.read_bytes() for p in root.glob("Artists/*/biography.txt")]==[biography.read_bytes()]
+    assert [p.read_bytes() for p in root.glob("Albums/*/cover.jpg")]==[picture.read_bytes()]
+    assert snapshot()==before and not list(root.rglob("*.tmp"))
+    print("PASS offline archive text, JPEG, protected import, rejected replacement and unchanged library")
+
 def check_information():
     from status_ui import child, count, command
     import struct
@@ -132,6 +183,7 @@ def check_information():
     assert all(value in hints for value in ("1973","Japan","First press","Vinyl","24-bit / 96 kHz")),hints
     assert "Wrong title" not in hints and "96 kHz" not in field(album,5408)
     assert send(get_item(album,5403),0x18b,0,0)==1
+    check_archive(artist,album)
     # Apply a saved custom Skin Forge palette while both windows are open.
     with winreg.CreateKeyEx(winreg.HKEY_CURRENT_USER,r"Software\MANTRA\Appearance",0,winreg.KEY_READ|winreg.KEY_WRITE) as key:
         winreg.SetValueEx(key,"FavoriteFace",0,winreg.REG_BINARY,struct.pack("<4I",1,103,170,270))
@@ -146,6 +198,16 @@ def check_information():
     assert open_info(87,12,"Album")==album
     until(lambda:field(album,5401)=="Untagged album (folder)")
     assert not field(album,5409) and "Fixture artist" in field(album,5402)
+    until(lambda:field(album,5425)=="Local copies only")
+    post(artist,16,0,0)
+    until(lambda:not is_window(artist))
+    artist=open_info(40,11,"Artist")
+    until(lambda:field(artist,5421)=="Test biography ÆØÅ")
+    action(artist,5424)
+    clear=until(lambda:find("#32770","Clear offline copies"))
+    action(clear,6)
+    until(lambda:field(artist,5425)=="Local copies only")
+    assert not field(artist,5421) and not list((vault.parent/"MetadataForge").rglob("biography.txt"))
     assert not find("#32770","Egg Vault authentication")
     for h in (artist,album):
         post(h,16,0,0)

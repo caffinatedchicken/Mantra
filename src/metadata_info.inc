@@ -2,6 +2,7 @@
 // Included after the catalogue and Rabbit Hole helpers in navidrome.cpp.
 #include "edition_tags.h"
 #include "now_fields.h"
+#include "metadata_archive.inc"
 
 HBITMAP local_album_cover(const wchar_t *,uint64_t,unsigned);
 
@@ -117,6 +118,7 @@ struct View {
     bool owns_index=false;
     std::shared_ptr<Album> album;
     wstring artist,track,album_title;
+    std::shared_ptr<metadata_archive::Entry> archive;
     void reset(){
         if(owns_index && index)roulette_cancel(index->r);
         owns_index=false;
@@ -173,13 +175,60 @@ static void finish(View &v){
         InvalidateRect(GetDlgItem(h,5405),nullptr,TRUE);
     }
 }
+static void archive_controls(HWND h,bool enabled,bool removable){
+    EnableWindow(GetDlgItem(h,metadata_archive::ImportText),enabled);
+    EnableWindow(GetDlgItem(h,metadata_archive::ImportImage),enabled);
+    EnableWindow(GetDlgItem(h,metadata_archive::Remove),enabled && removable);
+}
+static void read_archive(View &v,bool artist,const fs::path &directory,int action=0,fs::path input={}){
+    using namespace metadata_archive;
+    auto h=v.window;
+    auto e=std::make_shared<metadata_archive::Entry>();
+    e->artist=artist;e->directory=directory;
+    v.archive=e;
+    archive_controls(h,false,false);
+    put(h,Notes,L"");
+    put(h,Status,L"Reading archive…");
+    InvalidateRect(GetDlgItem(h,5405),nullptr,TRUE);
+    if(!SetTimer(h,2,80,nullptr)){put(h,Status,L"Archive unavailable");return;}
+    try{
+        std::thread([e,action,input=std::move(input)]{
+            HRESULT com=CoInitializeEx(nullptr,COINIT_MULTITHREADED);
+            try{load(*e,action,input);}catch(...){e->message=L"Archive unavailable";}
+            if(SUCCEEDED(com))CoUninitialize();
+            e->ready=true;
+        }).detach();
+    }catch(...){KillTimer(h,2);put(h,Status,L"Archive unavailable");}
+}
+static void archive_command(View &v,int action){
+    using namespace metadata_archive;
+    auto e=v.archive;auto h=v.window;
+    if(!e || !e->ready || e->directory.empty())return;
+    wchar_t file[MAX_PATH]={};
+    if(action==Remove){
+        if(MessageBoxW(h,L"Remove the saved text and picture from The Archive? Original files are unchanged.",
+                       L"Clear offline copies",MB_YESNO|MB_DEFBUTTON2)!=IDYES)return;
+    }else{
+        bool jpg=action==ImportImage;
+        OPENFILENAMEW picker={sizeof(picker)};
+        picker.hwndOwner=h;picker.lpstrFile=file;picker.nMaxFile=MAX_PATH;
+        picker.lpstrTitle=jpg?L"Import local JPEG":L"Import local UTF-8 text";
+        picker.lpstrFilter=jpg?L"JPEG images\0*.jpg;*.jpeg\0\0":L"UTF-8 text\0*.txt\0\0";
+        picker.Flags=OFN_NOCHANGEDIR|OFN_PATHMUSTEXIST|OFN_FILEMUSTEXIST|OFN_DONTADDTORECENT|OFN_NODEREFERENCELINKS;
+        if(!shield_file_picker(&picker,FALSE,FALSE) || v.archive!=e)return;
+        if((jpg?e->has_image:e->has_text) && MessageBoxW(h,L"Replace this offline copy?",
+                    L"The Archive",MB_YESNO|MB_DEFBUTTON2)!=IDYES)return;
+    }
+    if(v.archive==e)read_archive(v,e->artist,e->directory,action,file);
+}
 static void draw_cover(DRAWITEMSTRUCT &d,const View &v){
     auto dc=d.hDC;RECT r=d.rcItem;
     SetDCBrushColor(dc,theme_surface());FillRect(dc,&r,(HBRUSH)GetStockObject(DC_BRUSH));
     auto art=v.album && v.album->ready?v.album->art:nullptr;
+    if(!art && v.archive && v.archive->ready)art=v.archive->image;
     if(!art){
         SetTextColor(dc,theme_ink());SetBkMode(dc,TRANSPARENT);
-        DrawTextW(dc,L"No cover",-1,&r,DT_SINGLELINE|DT_CENTER|DT_VCENTER);
+        DrawTextW(dc,&v==&artist_view?L"No portrait":L"No cover",-1,&r,DT_SINGLELINE|DT_CENTER|DT_VCENTER);
         return;
     }
     int w=r.right-r.left,h=r.bottom-r.top,n=std::min(w,h);
@@ -199,12 +248,28 @@ static INT_PTR CALLBACK dialog(HWND h,UINT msg,WPARAM w,LPARAM l){
     auto v=(View*)GetWindowLongPtrW(h,DWLP_USER);
     if(!v)return FALSE;
     if(msg==WM_DRAWITEM && w==5405){draw_cover(*(DRAWITEMSTRUCT*)l,*v);return TRUE;}
+    if(msg==WM_TIMER && w==2){
+        using namespace metadata_archive;
+        auto e=v->archive;
+        if(e && e->ready){
+            KillTimer(h,2);
+            put(h,Notes,e->text);
+            put(h,Status,e->message);
+            archive_controls(h,!e->directory.empty(),e->has_text || e->has_image);
+            InvalidateRect(GetDlgItem(h,5405),nullptr,TRUE);
+        }
+        return TRUE;
+    }
+    if(msg==WM_COMMAND && LOWORD(w)>=metadata_archive::ImportText && LOWORD(w)<=metadata_archive::Remove){
+        try{archive_command(*v,LOWORD(w));}catch(...){put(h,metadata_archive::Status,L"Archive unavailable");}
+        return TRUE;
+    }
     if(msg==WM_TIMER && w==1){finish(*v);return TRUE;}
     if(msg==WM_CLOSE || (msg==WM_COMMAND && (LOWORD(w)==IDOK || LOWORD(w)==IDCANCEL))){
         DestroyWindow(h);return TRUE;
     }
     if(msg==WM_DESTROY){
-        KillTimer(h,1);v->reset();v->window=nullptr;return TRUE;
+        KillTimer(h,1);KillTimer(h,2);v->archive.reset();v->reset();v->window=nullptr;return TRUE;
     }
     return FALSE;
 }
@@ -254,6 +319,7 @@ extern "C" bool metadata_open(HWND owner,bool artist,const wchar_t *path,const w
                 }).detach();
             }
         }
+        read_archive(v,artist,metadata_archive::directory(path,artist,artist?v.artist:v.album_title));
         if(!SetTimer(h,1,100,nullptr)){DestroyWindow(h);return false;}
         finish(v);
         ShowWindow(h,IsIconic(h)?SW_RESTORE:SW_SHOW);

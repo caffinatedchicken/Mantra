@@ -10,7 +10,7 @@ Album Information reads the immediate album folder, for example `Artist - Album 
 
 For Navidrome or Ampache, use only a path already included in a song or album response. Retain only standardized hints in the in-memory track cache. Never forward folder-derived data to lyrics, discovery or providers, or change the files. See `src/folder_hints.h`, `tests/folder_hints.cpp` and `tests/egg_windows.py`.
 
-**Next session** — Check real-world naming examples before expanding the parser. Begin stage 2 only on request.
+**Next session** — Review the manual Archive workflow. Resolve identity matching in stage 2 before building background downloads. Keep provider access off by default.
 
 ## Local data and windows
 
@@ -29,11 +29,29 @@ Each adapter takes a minimal public query or confirmed ID and returns candidates
 | Discogs | Supplement a selected edition with credits, label, catalogue number, country and format. Keep master and release IDs distinct. |
 | Fanart.tv | Offer optional artist and album artwork for a confirmed compatible ID. Never silently enable another provider to obtain an ID. |
 
-Keep providers individually off by default. Only an explicit lookup may send allowlisted public fields. No paths, server URLs, library dumps, history, telemetry, cookies, scripts or WebView. Route every API and image request through `https_request.h` and ChickenShield. Reject unapproved hosts and redirects. A failed VPN binding must never fall back to direct access.
+Keep providers individually off by default. In stage 2 only an explicit lookup may send allowlisted public fields. No paths, server URLs, library dumps, history, telemetry, cookies, scripts or WebView. Route every API and image request through `https_request.h` and ChickenShield. Reject unapproved hosts and redirects. A failed VPN binding must never fall back to direct access.
 
 Before enabling each adapter, verify current authentication, limits, attribution and cache rights. Egg Vault needs distinct Use Only service and destination bindings for new secrets. Require safe header support on both HTTPS paths. Keep the adapter unavailable if this cannot be met. Never put secrets in URLs, logs, caches or exports. Preserve 0.55 lock and reauthentication rules.
 
-Reuse the session cache pattern from Rabbit Hole. Coalesce identical requests by provider, entity type and ID or normalized query. Bound entries and expiry per provider. Keep artwork separate from the audio cache. No persistent enrichment cache in the foundation. Discard late results after close or subject change. Keep local content visible on failure.
+Reuse the session cache pattern from Rabbit Hole. Coalesce identical requests by provider, entity type and ID or normalized query. Bound entries and expiry per provider. Keep artwork separate from the audio cache. Keep provider responses in memory only in the foundation. The Archive stores explicitly imported material independently. Discard late results after close or subject change. Keep local content visible on failure.
+
+## The Archive · offline artist and album material
+
+**Available on this branch** — In either information window, import a local UTF-8 TXT (up to 256 KiB) and JPG/JPEG (up to 16 MiB) or clear the saved copies for that subject. No new network calls. See `src/metadata_archive.inc` and `tests/egg_windows.py`. Artist copies use exact credit per server or local collection, so namesakes within a source may share them. Albums use the local folder and title, or server and album ID with a per-track fallback. These are provisional keys, not provider matches. The Archive stores ordinary local files, never secrets. Automatic retrieval and the modes below are planned.
+
+Keep the entire music collection read-only, including writable drives, seedbox folders and linked files. Never rename, move, retag or write sidecars. Keep offline material separate from the audio cache under `%LOCALAPPDATA%\MANTRA\MetadataForge`. Use opaque keys, local paths only and bounded, validated UTF-8 text and JPEG files. A bad download or failed refresh must leave the last good copy intact.
+
+Show biographies and artist portraits in Artist Information, and album notes and missing covers in Album Information. Prefer existing embedded and folder artwork. Treat the artist, release group and specific edition separately. A title alone cannot identify an edition. With sparse tags, ask for a match or keep the material local to that source. Only confirmed identities can link Navidrome and Ampache. Never silently replace user material.
+
+| Mode | Planned behavior |
+| --- | --- |
+| Manual (default) | Read saved material offline. Only fetch on explicit request with the relevant provider enabled. |
+| On Playback (opt-in) | Queue missing items for the playing subject. Coalesce repeats, yield to streaming and never prompt for credentials. |
+| Library Enrichment (separate opt-in) | Preview the selected scope and data shared. Process incrementally with pause, resume, cancellation, provider limits and a storage budget. Never upload a catalogue. |
+
+**Provider work after matching** — Verify offline storage rights for each field and image. Record source, attribution, retrieval time and any expiry. Skip items without permission. Keep the provider session cache transient. Add a way to inspect storage, refresh individual items and remove archived copies. Disable automatic modes by default and cancel pending network work on opt-out, vault lock or policy changes. Reuse ChickenShield and Egg Vault as above. No automatic fallback to a different provider.
+
+**Acceptance** — Test sparse tags, same-name artists, conflicting editions, cached reads after an offline restart, invalid or oversized files, redirected paths, interrupted refresh and cancellation. Verify unchanged music files and directory contents, no archive traffic by default, uninterrupted playback under load, and no credential prompts on background jobs.
 
 ## Implementation order and acceptance
 
