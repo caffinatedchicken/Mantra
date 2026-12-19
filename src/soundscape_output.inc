@@ -42,17 +42,34 @@ DWORD WINAPI play_scene(void *context){
         SC_CHECK(IAudioClient_GetCurrentPadding(client,&padding));
         if(padding>=capacity)continue;
         UINT32 frames=capacity-padding;
-        AcquireSRWLockShared(&p->lock);
-        SceneMix target=p->mix;
-        unsigned request=p->revision;
-        ReleaseSRWLockShared(&p->lock);
-        if(!started)sc_init(s,&target,seedValue.LowPart);
-        else if(request!=revision)sc_restart(s,&target);
-        revision=request;
         BYTE *buffer=NULL;
         SC_CHECK(IAudioRenderClient_GetBuffer(render,frames,&buffer));
         float *samples=(float*)buffer;
-        sc_render(s,&target,samples,frames);
+        // Hold the read lock for one render block so the UI can retire the
+        // old PCM safely. Disk access and WASAPI calls stay outside this lock.
+        AcquireSRWLockShared(&p->lock);
+        SceneMix target=p->mix;
+        unsigned request=p->revision;
+        if(!started)sc_init(s,&target,seedValue.LowPart);
+        else if(request!=revision)sc_restart(s,&target);
+        revision=request;
+        if(p->preview){
+            for(UINT32 i=0;i<frames;i++,s->frame++){
+                unsigned pos=(unsigned)s->frame;
+                double level=pos>=p->clip.frames?0:
+                    .30*fmin(1,fmin(pos,p->clip.frames-pos)/480.0)/32768;
+                for(int k=0;k<2;k++)
+                    samples[2*i+k]=level?(float)(level*p->clip.pcm[2*pos+k]):0;
+            }
+        }else{
+            if(s->clipRevision!=p->clip_revision){
+                s->cursor=(ClipCursor){0};s->clipRamp=0;
+                s->clipRevision=p->clip_revision;
+            }
+            s->clip=p->clip;
+            sc_render(s,&target,samples,frames);
+        }
+        ReleaseSRWLockShared(&p->lock);
         if(stopping){
             for(UINT32 i=0;i<frames;i++){
                 float level=(float)fade/(SC_RATE/20);
@@ -67,7 +84,7 @@ DWORD WINAPI play_scene(void *context){
         }
         LONG elapsed=(LONG)(s->elapsed/SC_RATE);
         InterlockedExchange(&p->elapsed,elapsed);
-        if(!stopping && target.program && elapsed>=scene_seconds[target.program]){
+        if(!stopping && ((p->preview && s->frame>=p->clip.frames) || (target.program && elapsed>=scene_seconds[target.program]))){
             Sleep(1000*capacity/SC_RATE+2);
             AcquireSRWLockShared(&p->lock);
             BOOL finished=p->revision==revision;

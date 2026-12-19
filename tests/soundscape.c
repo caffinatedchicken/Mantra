@@ -77,7 +77,51 @@ static void check_grove(void){
     }
     puts("PASS Sacred Grove automation, stereo layers, preview parity, end fade, restart and legacy mixes");
 }
+static void check_clips(void){
+    assert(clip_seconds(L"00:12:35")==755 && clip_seconds(L"14:20")==860 && clip_seconds(L"9")==9);
+    assert(clip_seconds(L"1:60")==-1 && clip_seconds(L"-1")==-1 && clip_seconds(L"")==-1);
+    assert(clip_seconds(L"23:59:59")==86399 && clip_seconds(L"00:00:01.5")==-1);
+    assert(clip_name_valid(L"Regn på ruden") && !clip_name_valid(L"..\\x") && !clip_name_valid(L"nav://foo"));
+    int previous[17]={46,0,22,0,200,600,35,25,0,0,58,27,42,37,42,SC_BROWN,SC_GROVE};
+    SceneMix mix;
+    assert(scene_decode(&mix,previous,sizeof(previous)) && mix.program==SC_GROVE && !mix.clip[0]);
+    wcscpy(mix.clip,L"Rain");
+    SceneMix saved;
+    assert(scene_decode(&saved,&mix,sizeof(mix)) && !wcscmp(saved.clip,L"Rain"));
+    wcscpy(mix.clip,L"../x");
+    assert(!scene_decode(&saved,&mix,sizeof(mix)));
+    int16_t pcm[16]={800,-800,1000,-1000,1200,-1200,1400,-1400,1600,-1600,1800,-1800,2000,-2000,2200,-2200};
+    SceneClip clip={pcm,8};
+    double frame[2];
+    ClipCursor c={0};
+    for(int i=0;i<8;i++){
+        clip_next(&c,&clip,2,frame);
+        assert(frame[0]==-frame[1]);
+    }
+    assert(c.pos==2 && frame[0]*32768==1600);
+    for(int i=0;i<1024;i++){
+        clip_next(&c,&clip,i%31,frame);
+        assert(c.pos<8 && c.overlap<=4 && frame[0]>0 && frame[1]<0);
+    }
+    mix=at_anchor;
+    mix.value[SC_OCEAN]=mix.value[SC_NOISE]=mix.value[SC_TONE]=0;
+    sc_init(&a,&mix,12);sc_init(&b,&mix,12);
+    a.clip=b.clip=clip;
+    assert(render_second(&mix)>.001);
+    sc_render(&b,&mix,copy,493);
+    sc_render(&b,&mix,copy+986,SC_RATE-493);
+    assert(!memcmp(samples,copy,sizeof(samples)));
+    mix.value[SC_CLIP]=0;render_second(&mix);
+    assert(render_second(&mix)==0);
+    mix.value[SC_CLIP]=100;
+    mix.program=SC_PREVIEW;
+    sc_restart(&a,&mix);a.elapsed=90*SC_RATE-100;
+    render_second(&mix);
+    assert(samples[200]==0 && render_second(&mix)==0);
+    puts("PASS Clip intervals, legacy presets, stereo loop crossover, level mute and timeline completion");
+}
 int main(void){
+    check_clips();
     check_grove();
     SceneMix mix=at_anchor;
     assert(scene_valid(&mix) && scene_valid(&stone_hall));

@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 #pragma once
 #include "soundscape.h"
+#include "scene_clip_dialog.h"
 
 static HWND scene_window;
 static ScenePlayer scene_player;
@@ -9,7 +10,26 @@ static LONG scene_last_second;
 static const wchar_t scene_key[]=L"Software\\MANTRA\\Soundscapes\\MixesV1";
 static void scene_status(HWND h,const wchar_t *message){SetDlgItemTextW(h,5705,message);}
 static void scene_controls(HWND h,SceneMix mix,BOOL restart){
+    SceneClip replacement={0};
+    BOOL change=wcscmp(mix.clip,scene_player.mix.clip)!=0;
+    if(change && mix.clip[0] && !clip_library_load(mix.clip,&replacement)){
+        memset(mix.clip,0,sizeof(mix.clip));
+        SetDlgItemTextW(h,5752,L"Clip unavailable. Other layers remain available.");
+    }else if(change || restart){
+        SetDlgItemTextW(h,5752,mix.clip[0]?L"Loop fade is capped at half the clip length.":L"Choose a saved clip to loop it with this mix.");
+    }
+    if(change || restart){
+        LRESULT row=mix.clip[0]?SendDlgItemMessageW(h,5750,CB_FINDSTRINGEXACT,-1,(LPARAM)mix.clip):0;
+        if(row==CB_ERR)row=SendDlgItemMessageW(h,5750,CB_ADDSTRING,0,(LPARAM)mix.clip);
+        SendDlgItemMessageW(h,5750,CB_SETCURSEL,row,0);
+    }
+    int16_t *old=NULL;
     AcquireSRWLockExclusive(&scene_player.lock);
+    if(change){
+        old=scene_player.clip.pcm;
+        scene_player.clip=replacement;
+        scene_player.clip_revision++;
+    }
     if(restart){
         scene_player.revision++;
         scene_last_second=-1;
@@ -17,11 +37,13 @@ static void scene_controls(HWND h,SceneMix mix,BOOL restart){
     }
     scene_player.mix=mix;
     ReleaseSRWLockExclusive(&scene_player.lock);
+    free(old);
     for(int i=0;i<SC_COUNT;i++){
         int v=mix.value[i];
         SendDlgItemMessageW(h,5710+i,TBM_SETPOS,TRUE,v);
         wchar_t value[32];
-        if(i==SC_DELTA)swprintf(value,32,L"%d.%02d Hz",v/100,v%100);
+        if(i==SC_FADE)swprintf(value,32,L"%d.%d s",v/10,v%10);
+        else if(i==SC_DELTA)swprintf(value,32,L"%d.%02d Hz",v/100,v%100);
         else swprintf(value,32,i==SC_BASE?L"%d Hz":L"%d%%",v);
         SetDlgItemTextW(h,5730+i,value);
     }
@@ -120,6 +142,8 @@ static INT_PTR CALLBACK scene_dialog(HWND h,UINT msg,WPARAM wp,LPARAM lp){
         SendDlgItemMessageW(h,5704,CB_ADDSTRING,0,(LPARAM)L"Pink");
         SendDlgItemMessageW(h,5704,CB_ADDSTRING,0,(LPARAM)L"Brown");
         SendDlgItemMessageW(h,5704,CB_ADDSTRING,0,(LPARAM)L"White");
+        SendDlgItemMessageW(h,5750,CB_ADDSTRING,0,(LPARAM)L"No clip");
+        clip_library_list(GetDlgItem(h,5750));
         scene_controls(h,at_anchor,TRUE);
         return TRUE;
     }
@@ -166,6 +190,23 @@ static INT_PTR CALLBACK scene_dialog(HWND h,UINT msg,WPARAM wp,LPARAM lp){
         }
         break;
     case WM_COMMAND:
+        if(LOWORD(wp)==5751){
+            ClipDialog d={0};
+            if(DialogBoxParamW(GetModuleHandleW(NULL),MAKEINTRESOURCEW(5760),h,clip_dialog,(LPARAM)&d)==IDOK && IsWindow(h)){
+                SceneMix mix=scene_player.mix;
+                memset(mix.clip,0,sizeof(mix.clip));wcscpy(mix.clip,d.name);
+                scene_controls(h,mix,FALSE);
+            }
+            return TRUE;
+        }
+        if(LOWORD(wp)==5750 && HIWORD(wp)==CBN_SELCHANGE){
+            int row=(int)SendDlgItemMessageW(h,5750,CB_GETCURSEL,0,0);
+            if(row==CB_ERR)return FALSE;
+            SceneMix mix=scene_player.mix;
+            memset(mix.clip,0,sizeof(mix.clip));
+            if(row)SendDlgItemMessageW(h,5750,CB_GETLBTEXT,row,(LPARAM)mix.clip);
+            scene_controls(h,mix,FALSE);return TRUE;
+        }
         if(LOWORD(wp)==5701){
             if(scene_thread)scene_stop();else scene_start(h);
             return TRUE;
@@ -197,7 +238,11 @@ static INT_PTR CALLBACK scene_dialog(HWND h,UINT msg,WPARAM wp,LPARAM lp){
         if(LOWORD(wp)==IDCANCEL){DestroyWindow(h);return TRUE;}
         break;
     case WM_CLOSE:DestroyWindow(h);return TRUE;
-    case WM_DESTROY:scene_stop();scene_window=NULL;return TRUE;
+    case WM_DESTROY:
+        scene_stop();
+        free(scene_player.clip.pcm);scene_player.clip=(SceneClip){0};
+        scene_player.mix.clip[0]=0;
+        scene_window=NULL;return TRUE;
     }
     return FALSE;
 }

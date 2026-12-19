@@ -170,6 +170,71 @@ def choose_mix(h,index):
     assert send(get_item(h,5702),0x14e,index,0)==index # CB_SETCURSEL
     send(h,273,5702|(1<<16),get_item(h,5702))
 
+def check_import(h):
+    import os
+    import hashlib
+    import uuid
+    import tempfile
+    name="Test "+uuid.uuid4().hex[:12]
+    dest=Path(os.environ["LOCALAPPDATA"])/"MANTRA"/"Soundscapes"/"Clips"/("clip-"+name+".flac")
+    def dialog():
+        post(h,273,5751,0)
+        return until(lambda:find("#32770","MANTRA · ASMR Forge"))
+    def edit(d,id,value):
+        text=c.create_unicode_buffer(str(value))
+        send(get_item(d,id),12,0,c.addressof(text))
+    def expect(d,prefix):
+        deadline=time.monotonic()+35
+        while time.monotonic()<deadline:
+            label=scene_text(d,5768)
+            if label.startswith(prefix):return
+            time.sleep(.05)
+        raise AssertionError((prefix,label))
+    with tempfile.TemporaryDirectory() as folder:
+        source=Path(folder)/"test clip.mp4"
+        subprocess.run([imageio_ffmpeg.get_ffmpeg_exe(),"-nostdin","-v","error",
+                        "-f","lavfi","-i","color=size=128x72:rate=5",
+                        "-f","lavfi","-i","aevalsrc=0.1*sin(440*2*PI*t)|0.1*sin(660*2*PI*t):s=44100",
+                        "-t","8","-c:v","mpeg4","-c:a","aac","-metadata","title=Do not copy",str(source)],check=True)
+        original=hashlib.sha256(source.read_bytes()).digest()
+        d=dialog()
+        edit(d,5765,name)
+        edit(d,5761,"https://fixture.invalid/sample.mp4")
+        post(d,273,5766,0)
+        expect(d,"Choose a local file")
+        edit(d,5761,source)
+        edit(d,5763,"00:00:02")
+        edit(d,5764,"00:00:01")
+        post(d,273,5767,0)
+        expect(d,"Choose 1")
+        edit(d,5764,"00:00:04")
+        post(d,273,5766,0)
+        expect(d,"Preview complete")
+        assert not dest.exists()
+        edit(d,5764,"00:00:05")
+        post(d,273,5767,0)
+        until(lambda:not find("#32770","MANTRA · ASMR Forge") or scene_text(d,5768).startswith("Cannot"))
+        assert dest.is_file(),scene_text(d,5768)
+        until(lambda:scene_text(h,5750)==name)
+        first=dest.read_bytes()
+        assert first[:4]==b"fLaC" and first[4]&127==0
+        # STREAMINFO packs sample rate, channels minus one, bit depth minus one and frame count.
+        stream=int.from_bytes(first[18:26],"big")
+        assert stream>>44==48000 and (stream>>41)&7==1 and stream&((1<<36)-1)==144000
+        assert b"Do not copy" not in first and original==hashlib.sha256(source.read_bytes()).digest()
+        d=dialog()
+        edit(d,5761,source);edit(d,5765,name);edit(d,5764,"5")
+        post(d,273,5767,0)
+        expect(d,"Could not save")
+        assert first==dest.read_bytes()
+        edit(d,5763,"1")
+        post(d,273,5766,0)
+        post(d,273,2,0)
+        until(lambda:not find("#32770","MANTRA · ASMR Forge"))
+        assert first==dest.read_bytes()
+    print("PASS isolated clip preview, range edits, network rejection, metadata, cancellation and no overwrite")
+    return name,dest
+
 def check_scene(owner):
     h=open_scene(owner)
     assert scene_text(h,5734)=="200 Hz" and scene_text(h,5735)=="6.00 Hz"
@@ -178,6 +243,7 @@ def check_scene(owner):
     send(slider,0x405,1,783)
     send(h,0x114,0,slider)
     assert scene_text(h,5735)=="7.83 Hz"
+    clip_name,clip_path=check_import(h)
     name=c.create_unicode_buffer("Night sea")
     send(get_item(h,5702),12,0,c.addressof(name))
     send(h,273,5703,0)
@@ -198,6 +264,7 @@ def check_scene(owner):
     until(lambda:"00:01" in scene_text(h,5705))
     send(h,273,5701,0)
     choose_mix(h,3)
+    assert scene_text(h,5750)==clip_name
     assert send(timeline,0x147,0,0)==0
     assert scene_text(h,5735)=="7.83 Hz"
     start_scene(h)
@@ -208,6 +275,7 @@ def check_scene(owner):
     verify(owner,"Shared",False)
     close_scene(h)
     verify(owner,"Shared",False)
+    clip_path.unlink()
     print("PASS Soundscapes local preset, frequency edit, independent play, stop and close")
 
 with winreg.CreateKey(winreg.HKEY_CURRENT_USER,r"Software\MANTRA\Phase1") as key:

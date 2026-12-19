@@ -62,6 +62,10 @@ typedef struct {
     uint32_t random;
     uint64_t frame,elapsed;
     ScGrove grove;
+    SceneClip clip;
+    ClipCursor cursor;
+    unsigned clipRevision;
+    double clipRamp;
     double target[SC_COUNT];
     int program;
     double control[SC_COUNT],colour[3],alpha[12],weight[12],sharedPink[12];
@@ -103,6 +107,8 @@ static double sc_pink(ScSynth *s,double *memory,double noise){
 static void sc_restart(ScSynth *s,const SceneMix *mix){
     s->program=mix->program;
     s->elapsed=0;
+    s->cursor=(ClipCursor){0};
+    s->clipRamp=0;
     sc_targets(mix,0,s->target);
     if(mix->program!=SC_STEADY)
         s->nextStorm=(double)s->frame/SC_RATE+scene_seconds[mix->program]*(20.0/45);
@@ -201,6 +207,12 @@ static void sc_render(ScSynth *s,const SceneMix *mix,float *out,unsigned frames)
         hum+=.36*sin(sc_tau*240*t)+.16*sin(sc_tau*360*t);
         s->thunder+=s->thunderStep;
         double roll=sc_white(s);
+        double imported[2]={0};
+        if(s->clip.pcm){
+            unsigned fade=(unsigned)mix->value[SC_FADE]*(CLIP_RATE/10);
+            clip_next(&s->cursor,&s->clip,fade,imported);
+            s->clipRamp=fmin(1,s->clipRamp+1.0/960);
+        }
         double grove[2]={0};
         if(p[SC_WIND] || p[SC_BIRDS] || p[SC_GLASS] || p[SC_SCRATCH])
             sc_grove(&s->grove,t,p,grove);
@@ -228,6 +240,8 @@ static void sc_render(ScSynth *s,const SceneMix *mix,float *out,unsigned frames)
                      .14*tone*p[SC_TONE]/30+rainBed*p[SC_RAIN]/65+
                      thunder*p[SC_THUNDER]/70+.5*hum*p[SC_HUM]/50+hall*p[SC_HALL]/65;
             x+=grove[k];
+            // Add before master gain, timeline fade and the shared soft limiter.
+            if(s->clip.pcm)x+=imported[k]*s->clipRamp*p[SC_CLIP]/10;
             x*=.078*(p[SC_MASTER]/55)*fmin(1,t/3);
             if(fabs(x)>.65){
                 double excess=fabs(x)-.65;

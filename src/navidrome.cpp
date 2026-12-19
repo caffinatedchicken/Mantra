@@ -427,3 +427,5 @@ extern "C" int forge_key(MSG *msg){auto h=rabbit::mix_export::window;return h &&
 extern "C" void forge_close(){if(auto h=rabbit::mix_export::window)DestroyWindow(h);}
 
 #include "vault_ui.inc"
+
+#include "scene_import.inc"

@@ -409,7 +409,7 @@ BEGIN
     LTEXT "",5442,12,288,371,29,0x80
 END
 
-5700 DIALOGEX 0, 0, 544, 300
+5700 DIALOGEX 0, 0, 544, 366
 STYLE 0x80ca00c0
 CAPTION "MANTRA · Soundscapes"
 FONT 9, "Segoe UI"
@@ -474,5 +474,37 @@ BEGIN
     CONTROL "Difference", 5715, "msctls_trackbar32", 0x50010010, 356, 225, 126, 17
     RTEXT "", 5735, 483, 227, 42, 13
     LTEXT "Left ear plays the base. Right ear adds the difference.", -1, 285, 249, 242, 12
-    CTEXT "Stopped  ·  Uses the selected audio output in Shared mode", 5705, 9, 279, 526, 13
+    GROUPBOX "ASMR  ·  Local clip", -1, 9, 275, 526, 62
+    COMBOBOX 5750, 19, 292, 153, 94, 0x50210003
+    PUSHBUTTON "Import clip…", 5751, 180, 291, 78, 16
+    LTEXT "Choose a saved clip to loop it with this mix.", 5752, 19, 315, 240, 13
+    LTEXT "Clip level", -1, 285, 292, 70, 13
+    CONTROL "Clip level", 5725, "msctls_trackbar32", 0x50010010, 356, 290, 126, 17
+    RTEXT "", 5745, 483, 292, 42, 13
+    LTEXT "Loop fade", -1, 285, 315, 70, 13
+    CONTROL "Loop fade", 5726, "msctls_trackbar32", 0x50010010, 356, 313, 126, 17
+    RTEXT "", 5746, 483, 315, 42, 13
+    CTEXT "Stopped  ·  Uses the selected audio output in Shared mode", 5705, 9, 345, 526, 13
+END
+
+5760 DIALOGEX 0, 0, 361, 194
+STYLE 0x80ca00c0
+CAPTION "MANTRA · ASMR Forge"
+FONT 9, "Segoe UI"
+BEGIN
+    LTEXT "Local audio or video  ·  MP4, M4A, MKV, WebM, WAV, FLAC or MP3  ·  up to 2 GB", -1, 12, 10, 337, 13
+    EDITTEXT 5761, 12, 27, 269, 15, 0x50010080
+    PUSHBUTTON "Browse…", 5762, 288, 26, 61, 17
+    LTEXT "Start", -1, 12, 55, 33, 12
+    EDITTEXT 5763, 47, 52, 74, 15, 0x50010080
+    LTEXT "End", -1, 138, 55, 25, 12
+    EDITTEXT 5764, 163, 52, 74, 15, 0x50010080
+    LTEXT "HH:MM:SS  ·  max 2 min", -1, 247, 55, 104, 13
+    LTEXT "Clip name", -1, 12, 82, 50, 12
+    EDITTEXT 5765, 67, 79, 282, 15, 0x50010080
+    LTEXT "Preview plays just the selected interval once. Import saves a private stereo FLAC in MANTRA and selects it for this mix.", -1, 12, 104, 337, 26
+    LTEXT "Ready", 5768, 12, 132, 337, 26
+    PUSHBUTTON "Preview", 5766, 12, 164, 90, 18
+    DEFPUSHBUTTON "Import", 5767, 171, 164, 86, 18
+    PUSHBUTTON "Cancel", 2, 263, 164, 86, 18
 END
