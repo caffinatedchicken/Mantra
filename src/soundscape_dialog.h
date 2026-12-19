@@ -190,6 +190,7 @@ static INT_PTR CALLBACK scene_dialog(HWND h,UINT msg,WPARAM wp,LPARAM lp){
         }
         break;
     case WM_COMMAND:
+        if(LOWORD(wp)==5753){scene_export_open(h,&scene_player);return TRUE;}
         if(LOWORD(wp)==5751){
             ClipDialog d={0};
             if(DialogBoxParamW(GetModuleHandleW(NULL),MAKEINTRESOURCEW(5760),h,clip_dialog,(LPARAM)&d)==IDOK && IsWindow(h)){

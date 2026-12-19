@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 #include <assert.h>
 #include <stdio.h>
-#include "../src/soundscape_dsp.h"
+#include "../src/scene_render.h"
 
 static ScSynth a,b;
 static float samples[2*SC_RATE],copy[2*SC_RATE];
@@ -120,7 +120,42 @@ static void check_clips(void){
     assert(samples[200]==0 && render_second(&mix)==0);
     puts("PASS Clip intervals, legacy presets, stereo loop crossover, level mute and timeline completion");
 }
+static void check_export(void){
+    assert(sc_export_valid(1,0,60) && sc_export_valid(180,10800,0));
+    assert(!sc_export_valid(0,0,0) && !sc_export_valid(181,0,0));
+    assert(!sc_export_valid(1,31,30) && !sc_export_valid(10,-1,0));
+    static unsigned char pcm[SC_RATE*SC_BYTES];
+    SceneMix mix=at_anchor;
+    sc_init(&a,&mix,322);
+    int16_t clip[]={12345,-800,2350,-12000,100,900};
+    a.clip=(SceneClip){clip,3};
+    for(int i=0;i<4;i++)render_second(&mix);
+    b=a;
+    sc_prepare_export(&b,&mix,1,SC_RATE);
+    render_second(&mix);
+    sc_pcm24(&b,&mix,0,0,copy,pcm,SC_RATE);
+    assert(!memcmp(samples,copy,sizeof(samples)));
+    for(unsigned i=0;i<2*SC_RATE;i++){
+        uint32_t v=(uint32_t)lround(samples[i]*8388608.0);
+        assert(pcm[i*3]==(v&255) && pcm[i*3+1]==((v>>8)&255) && pcm[i*3+2]==((v>>16)&255));
+    }
+    mix=sacred_grove;mix.program=SC_PREVIEW;
+    sc_init(&a,&mix,66);
+    sc_prepare_export(&a,&mix,0,SC_RATE);
+    sc_pcm24(&a,&mix,12000,24000,samples,pcm,24000);
+    assert(a.target[SC_RAIN]>0 && a.target[SC_THUNDER]>0);
+    sc_pcm24(&a,&mix,12000,24000,samples,pcm+24000*SC_BYTES,24000);
+    assert(a.target[SC_MASTER]==mix.value[SC_MASTER]);
+    for(int i=0;i<SC_BYTES;i++)assert(!pcm[i] && !pcm[sizeof(pcm)-1-i]);
+    sc_init(&a,&mix,66);
+    a.elapsed=45*SC_RATE;
+    sc_prepare_export(&a,&mix,1,180*SC_RATE);
+    a.elapsed=100*SC_RATE;
+    assert(render_second(&mix)>0 && a.target[SC_THUNDER]>0 && a.target[SC_BIRDS]==0);
+    puts("PASS Soundscapes export snapshot, clip, stereo PCM24, fade endpoints and timeline modes");
+}
 int main(void){
+    check_export();
     check_clips();
     check_grove();
     SceneMix mix=at_anchor;

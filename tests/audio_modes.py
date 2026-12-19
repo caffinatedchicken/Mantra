@@ -291,6 +291,89 @@ def check_import(h):
     print("PASS isolated clip preview, range edits, network rejection, metadata, cancellation and no overwrite")
     return name,dest
 
+def check_export(h):
+    import array
+    import math
+    import tempfile
+    title="MANTRA · Export Soundscapes"
+    def edit(id,value):
+        text=c.create_unicode_buffer(str(value))
+        send(get_item(d,id),12,0,c.addressof(text))
+    def expect(prefix):
+        deadline=time.monotonic()+70
+        while time.monotonic()<deadline:
+            label=scene_text(d,5807)
+            if label.startswith(prefix):return
+            time.sleep(.08)
+        raise AssertionError((prefix,label))
+    def dialog():
+        post(h,273,5753,0)
+        box=until(lambda:find("#32770",title))
+        until(lambda:scene_text(box,5808).startswith("Live mix"))
+        return box
+    # Leave only the looped 440/660 Hz stereo clip. Music plays 1000 Hz separately.
+    for id in (5711,5712,5713):
+        slider=get_item(h,id)
+        send(slider,0x405,1,0)
+        send(h,0x114,0,slider)
+    time.sleep(.5)
+    with tempfile.TemporaryDirectory() as folder, winreg.CreateKeyEx(winreg.HKEY_CURRENT_USER,
+            r"Software\MANTRA\ChickenShield",0,winreg.KEY_READ|winreg.KEY_WRITE) as key:
+        try:old=winreg.QueryValueEx(key,"Adapter")
+        except FileNotFoundError:old=None
+        try:
+            winreg.SetValueEx(key,"Adapter",0,winreg.REG_SZ,"CLUCKIFY-v1")
+            dest=Path(folder)/"Hav og måne.flac"
+            d=dialog()
+            edit(5801,1);edit(5802,30);edit(5803,31)
+            post(d,273,1,0)
+            expect("Choose 1")
+            edit(5802,2);edit(5803,3);edit(5804,dest.stem)
+            edit(5805,r"\\fixture.invalid\share")
+            post(d,273,1,0)
+            expect("Choose an existing local")
+            edit(5805,folder)
+            post(d,273,5806,0)
+            browser=until(lambda:find("#32770","MANTRA · Choose destination"))
+            until(lambda:scene_text(browser,2851)==folder)
+            post(browser,273,1,0)
+            until(lambda:not find("#32770","MANTRA · Choose destination"))
+            post(d,273,1,0)
+            expect("Saved FLAC")
+            post(d,273,2,0)
+            until(lambda:not find("#32770",title))
+            data=dest.read_bytes()
+            info=int.from_bytes(data[18:26],"big")
+            assert data[:4]==b"fLaC" and info>>44==48000 and (info>>41)&7==1
+            assert (info>>36)&31==23 and info&((1<<36)-1)==60*48000
+            assert b"Do not copy" not in data and b"Fixture artist" not in data
+            audio=array.array("f",subprocess.check_output([imageio_ffmpeg.get_ffmpeg_exe(),"-v","error",
+                "-xerror","-i",str(dest),"-f","f32le","-"]))
+            assert len(audio)==60*96000 and not any(audio[:2]+audio[-2:])
+            assert max(map(abs,audio[:9600]+audio[-9600:]))<.001
+            def level(channel,hz):
+                x=y=0
+                for i,v in enumerate(audio[5*96000+channel:6*96000:2]):
+                    phase=math.tau*i*hz/48000
+                    x+=v*math.sin(phase);y+=v*math.cos(phase)
+                return math.hypot(x,y)/24000
+            for channel,hz in enumerate((440,660)):
+                assert level(channel,hz)>.01 and level(channel,1000)<.0005
+            d=dialog()
+            edit(5804,dest.name);edit(5805,folder)
+            post(d,273,1,0)
+            expect("File already exists")
+            edit(5804,"Cancelled");edit(5801,180)
+            post(d,273,1,0)
+            post(d,273,2,0)
+            until(lambda:not find("#32770",title))
+            assert list(Path(folder).iterdir())==[dest] and dest.read_bytes()==data
+            assert scene_text(h,5701)=="Stop"
+        finally:
+            if old is None:winreg.DeleteValue(key,"Adapter")
+            else:winreg.SetValueEx(key,"Adapter",0,old[1],old[0])
+    print("PASS FLAC live snapshot under Proxy Lock, 24-bit stereo, clip, fades, music isolation, cancel and no overwrite")
+
 def check_scene(owner):
     h=open_scene(owner)
     assert scene_text(h,5734)=="200 Hz" and scene_text(h,5735)=="6.00 Hz"
@@ -329,6 +412,7 @@ def check_scene(owner):
     assert "Playing locally" in scene_text(h,5705)
     play(owner)
     verify(owner,"Shared",False)
+    check_export(h)
     close_scene(h)
     verify(owner,"Shared",False)
     clip_path.unlink()

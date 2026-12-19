@@ -68,6 +68,10 @@ DWORD WINAPI play_scene(void *context){
             }
             s->clip=p->clip;
             sc_render(s,&target,samples,frames);
+            // The audio thread is the only publisher. Snapshot readers take
+            // the exclusive lock between blocks, never during a render.
+            p->live=s;
+            p->live_revision=revision;
         }
         ReleaseSRWLockShared(&p->lock);
         if(stopping){
@@ -101,6 +105,9 @@ cleanup:
     if(device)IMMDevice_Release(device);
     if(devices)IMMDeviceEnumerator_Release(devices);
     if(event)CloseHandle(event);
+    AcquireSRWLockExclusive(&p->lock);
+    p->live=NULL;
+    ReleaseSRWLockExclusive(&p->lock);
     free(s);CoUninitialize();
     return (DWORD)hr;
 #undef SC_CHECK

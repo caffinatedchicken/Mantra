@@ -2,6 +2,14 @@
 
 Based on 0.57. The test ZIP retains the released build number. Open **Windows → Soundscapes** and press **Start**. At Anchor mixes a changing stereo sea, pink noise and 200/206 Hz tones. Use stereo headphones for binaural tones. The left channel plays the base frequency and the right plays the base plus the difference. Select Stone Hall for a warm hum and echoing drops. Type a new mix name in the preset field and select **Save mix** to store the settings locally. Opening the window always starts silent.
 
+### Soundscapes FLAC export
+
+Choose **Export FLAC…** while playing to capture the current mix from that point forward. The levels of automated layers stay at their current balance while waves, weather, tones and the selected local clip keep moving. To export a whole timeline instead, stop Soundscapes first. The timeline then fits the requested length without changing the pitch. There is no recording history.
+
+Choose 1–180 whole minutes, fade in and fade out in whole seconds (zero disables each), a name and a local folder. Both fades fit inside the duration and replace the normal start and end fades. The export uses the Soundscapes master level. Music playback, system audio and the microphone are outside this renderer. **Save mix** still saves a preset.
+
+The private renderer writes 48 kHz stereo PCM for the bundled offline encoder. Allow about 2.1 GB of temporary space per hour plus room for the 24-bit FLAC. The destination must be local and new. Cancel discards the in-progress export. The file contains the mixed sound, with no source paths or clip tags.
+
 ### Living Environments preview
 
 Choose **The Sacred Grove** in **Mix**. **Forest to rain** runs for 45 minutes. Choose **90 s preview** for the same transitions with natural-speed sound events. In **Steady**, all layers play continuously at the selected levels. Use this mode to audition individual sounds or layer forest ambience under music indefinitely.

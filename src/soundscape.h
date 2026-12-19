@@ -44,11 +44,20 @@ typedef struct {
     SRWLOCK lock;
     SceneMix mix;
     unsigned revision,clip_revision;
+    struct ScSynth *live; // Owned by play_scene, snapshots require the exclusive lock.
+    unsigned live_revision;
     SceneClip clip;
     BOOL preview;
     WCHAR device[1024];
     HANDLE stop;
     LONG running,elapsed;
 } ScenePlayer;
+#ifdef __cplusplus
+extern "C" {
+#endif
 DWORD WINAPI play_scene(void *context);
+void scene_export_open(HWND owner,ScenePlayer *player);
+#ifdef __cplusplus
+}
+#endif
 #endif

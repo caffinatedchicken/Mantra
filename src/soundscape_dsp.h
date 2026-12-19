@@ -58,7 +58,9 @@ typedef struct {
     double pink[12],brown,phase,echo[8192];
     double env[4],step[4];
 } ScChannel;
-typedef struct {
+typedef struct ScSynth {
+    uint64_t exportFrames; // Zero during normal playback.
+    int holdLevels;
     uint32_t random;
     uint64_t frame,elapsed;
     ScGrove grove;
@@ -186,13 +188,19 @@ static double sc_drop(ScSynth *s,double t,int hall){
 }
 static void sc_render(ScSynth *s,const SceneMix *mix,float *out,unsigned frames){
     if(s->program!=mix->program)sc_restart(s,mix);
-    uint64_t limit=(uint64_t)scene_seconds[mix->program]*SC_RATE;
+    uint64_t duration=(uint64_t)scene_seconds[mix->program]*SC_RATE;
+    uint64_t limit=s->exportFrames?s->exportFrames:duration;
     for(unsigned n=0;n<frames;n++,s->frame++,s->elapsed++){
         if(limit && s->elapsed>=limit){
             memset(out,0,2*(frames-n)*sizeof(float));
             return;
         }
-        if(s->elapsed%SC_STEP==0)sc_targets(mix,s->elapsed,s->target);
+        if(!s->holdLevels && s->elapsed%SC_STEP==0){
+            uint64_t position=s->exportFrames?s->elapsed*duration/s->exportFrames:s->elapsed;
+            sc_targets(mix,position,s->target);
+            // Export owns both fades. Scale only the layer automation.
+            if(s->exportFrames)s->target[SC_MASTER]=mix->value[SC_MASTER];
+        }
         double t=(double)s->frame/SC_RATE;
         if(s->frame%SC_STEP==0)sc_weather(s,t);
         double *p=s->control;
@@ -242,7 +250,7 @@ static void sc_render(ScSynth *s,const SceneMix *mix,float *out,unsigned frames)
             x+=grove[k];
             // Add before master gain, timeline fade and the shared soft limiter.
             if(s->clip.pcm)x+=imported[k]*s->clipRamp*p[SC_CLIP]/10;
-            x*=.078*(p[SC_MASTER]/55)*fmin(1,t/3);
+            x*=.078*(p[SC_MASTER]/55)*(s->exportFrames?1:fmin(1,t/3));
             if(fabs(x)>.65){
                 double excess=fabs(x)-.65;
                 x=copysign(.65+.25*excess/(.25+excess),x);

@@ -2,7 +2,13 @@
 // context-menu handlers outside the player, including while it is playing.
 namespace folder_picker {
 enum { PathBox=2851, Folders, Up, Drives, New, Message, Name, Desktop };
-struct State {fs::path current,chosen;};
+struct State {
+    fs::path current,chosen;
+    bool localOnly=false;
+    bool allows(const LocalStorageAccess &access,const fs::path &path) const {
+        return access.allows(path) && (!localOnly || shield_plain_local(path.c_str()));
+    }
+};
 
 static fs::path selected(HWND h,const State &s){
     HWND list=GetDlgItem(h,Folders);
@@ -16,8 +22,8 @@ static fs::path selected(HWND h,const State &s){
 static bool navigate(HWND h,State &s,const fs::path &path){
     std::error_code ec;
     LocalStorageAccess access;
-    if(!access.allows(path)){
-        SetDlgItemTextW(h,Message,L"Choose a local or USB destination while ChickenShield is configured.");return false;}
+    if(!s.allows(access,path)){
+        SetDlgItemTextW(h,Message,L"Choose a local or USB destination.");return false;}
     fs::directory_iterator it(path,ec),end;
     if(!path.is_absolute() || ec){
         SetDlgItemTextW(h,Message,L"Could not open that folder.");return false;
@@ -26,7 +32,7 @@ static bool navigate(HWND h,State &s,const fs::path &path){
     SetDlgItemTextW(h,PathBox,s.current.c_str());SendDlgItemMessageW(h,Folders,LB_RESETCONTENT,0,0);
     for(;it!=end && !ec;it.increment(ec)){
         std::error_code error;
-        if(access.allows(it->path()) && it->is_directory(error))SendDlgItemMessageW(h,Folders,LB_ADDSTRING,0,(LPARAM)it->path().filename().c_str());
+        if(s.allows(access,it->path()) && it->is_directory(error))SendDlgItemMessageW(h,Folders,LB_ADDSTRING,0,(LPARAM)it->path().filename().c_str());
     }
     SetDlgItemTextW(h,Message,ec?L"Some folders could not be listed.":L"");
     return true;
@@ -38,10 +44,11 @@ static INT_PTR CALLBACK new_folder(HWND h,UINT msg,WPARAM w,LPARAM l){
     if(msg==WM_COMMAND && LOWORD(w)==IDOK){
         wstring name=field(h,Name);
         if(!valid_name(name)){SetDlgItemTextW(h,Message,L"Enter a valid folder name.");return TRUE;}
-        auto &path=*(fs::path*)GetWindowLongPtrW(h,DWLP_USER);
+        auto &state=*(State*)GetWindowLongPtrW(h,DWLP_USER);
+        auto &path=state.current;
         auto child=path/name;std::error_code ec;
         LocalStorageAccess access;
-        if(!access.allows(child) || !fs::create_directory(child,ec)){SetDlgItemTextW(h,Message,L"Could not create that folder. Check the name and permissions.");return TRUE;}
+        if(!state.allows(access,child) || !fs::create_directory(child,ec)){SetDlgItemTextW(h,Message,L"Could not create that folder. Check the name and permissions.");return TRUE;}
         path=child;EndDialog(h,IDOK);return TRUE;
     }
     if(msg==WM_CLOSE || (msg==WM_COMMAND && LOWORD(w)==IDCANCEL)){EndDialog(h,IDCANCEL);return TRUE;}
@@ -94,11 +101,12 @@ static INT_PTR CALLBACK dialog(HWND h,UINT msg,WPARAM w,LPARAM l){
         if(changed && !navigate(h,*s,typed))break;
         auto dest=selected(h,*s);
         if(LOWORD(w)==New){
-            if(DialogBoxParamW(GetModuleHandleW(nullptr),MAKEINTRESOURCEW(2860),h,new_folder,(LPARAM)&dest)==IDOK)navigate(h,*s,dest);
+            State folder{dest,{},s->localOnly};
+            if(DialogBoxParamW(GetModuleHandleW(nullptr),MAKEINTRESOURCEW(2860),h,new_folder,(LPARAM)&folder)==IDOK)navigate(h,*s,folder.current);
         }else{
             std::error_code ec;
             LocalStorageAccess access;
-            if(!access.allows(dest) || !fs::is_directory(dest,ec)){SetDlgItemTextW(h,Message,L"That folder is unavailable.");break;}
+            if(!s->allows(access,dest) || !fs::is_directory(dest,ec)){SetDlgItemTextW(h,Message,L"That folder is unavailable.");break;}
             s->chosen=dest;EndDialog(h,IDOK);
         }
         break;}

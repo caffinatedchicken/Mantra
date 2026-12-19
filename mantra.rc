@@ -484,7 +484,32 @@ BEGIN
     LTEXT "Loop fade", -1, 285, 315, 70, 13
     CONTROL "Loop fade", 5726, "msctls_trackbar32", 0x50010010, 356, 313, 126, 17
     RTEXT "", 5746, 483, 315, 42, 13
-    CTEXT "Stopped  ·  Uses the selected audio output in Shared mode", 5705, 9, 345, 526, 13
+    CTEXT "Stopped  ·  Uses the selected audio output in Shared mode", 5705, 9, 345, 434, 13
+    PUSHBUTTON "Export FLAC…", 5753, 450, 342, 84, 18
+END
+
+5800 DIALOGEX 0, 0, 366, 202
+STYLE 0x80ca00c0
+CAPTION "MANTRA · Export Soundscapes"
+FONT 9, "Segoe UI"
+BEGIN
+    LTEXT "", 5808, 12, 9, 342, 23
+    LTEXT "Minutes   (1–180)", -1, 12, 35, 96, 12
+    EDITTEXT 5801, 12, 48, 96, 16, 0x50012080
+    LTEXT "Fade in   (seconds)", -1, 130, 35, 99, 12
+    EDITTEXT 5802, 130, 48, 96, 16, 0x50012080
+    LTEXT "Fade out   (seconds)", -1, 248, 35, 106, 12
+    EDITTEXT 5803, 248, 48, 106, 16, 0x50012080
+    LTEXT "File name", -1, 12, 79, 48, 12
+    EDITTEXT 5804, 65, 76, 254, 16, 0x50010080
+    LTEXT ".flac", -1, 324, 79, 30, 12
+    LTEXT "Folder", -1, 12, 103, 48, 12
+    EDITTEXT 5805, 65, 100, 220, 16, 0x50010080
+    PUSHBUTTON "Browse…", 5806, 291, 99, 63, 18
+    LTEXT "Soundscapes only  ·  48 kHz stereo  ·  24-bit FLAC  ·  Set a fade to 0 to skip it.", -1, 12, 125, 342, 13
+    LTEXT "", 5807, 12, 142, 342, 26
+    DEFPUSHBUTTON "Export", 1, 185, 174, 80, 18
+    PUSHBUTTON "Cancel", 2, 274, 174, 80, 18
 END
 
 5760 DIALOGEX 0, 0, 361, 194
