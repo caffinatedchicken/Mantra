@@ -145,7 +145,7 @@ extern "C" void clip_library_list(HWND combo){
             if(file.size()<=10 || file.size()>10+CLIP_NAME-1 || file.compare(0,5,L"clip-") ||
                file.compare(file.size()-5,5,L".flac"))continue;
             auto name=file.substr(5,file.size()-10);
-            if(clip_name_valid(name))SendMessageW(combo,CB_ADDSTRING,0,(LPARAM)name.c_str());
+            if(clip_name_valid(name.c_str()))SendMessageW(combo,CB_ADDSTRING,0,(LPARAM)name.c_str());
         }
     }catch(...){}
 }
