@@ -210,7 +210,68 @@ static void check_abbey(void){
     }
     puts("PASS Abbey layers, preset migration, EQ boost, bypass, room tail, echo and FLAC parity");
 }
+static void check_chant(void){
+    // Load the preceding binary preset including its local clip and EQ.
+    SceneMix m=sunken_abbey,loaded;
+    m.value[SC_SUB]=4;wcscpy(m.clip,L"Fugle");
+    assert(scene_decode(&loaded,&m,offsetof(SceneMix,chant)));
+    assert(loaded.value[SC_SUB]==4 && !wcscmp(loaded.clip,m.clip) && !loaded.chant.mode);
+    m=chakra_meditation;
+    assert(scene_valid(&m) && chant_length(&m.chant)==7);
+    for(int i=0;i<CH_SLIDERS;i++){
+        m.chant.value[i]=chant_min[i]-1;assert(!scene_valid(&m));
+        m.chant.value[i]=chant_max[i]+1;assert(!scene_valid(&m));
+        m=chakra_meditation;
+    }
+    m.chant.repeats=6;assert(!scene_decode(&loaded,&m,sizeof(m)));
+    m.chant.repeats=5;
+    assert(chant_length(&m.chant)==756 && chant_sound(&m.chant,107)==CH_LAM);
+    assert(chant_sound(&m.chant,108)==CH_VAM && chant_sound(&m.chant,755)==CH_OM);
+    m.chant.crown=1;assert(chant_sound(&m.chant,755)==CH_AH);
+    m.chant.crown=2;assert(chant_sound(&m.chant,755)==CH_OFF);
+
+    // Every syllable has its own onset. Compare in isolation, using
+    // identical seeds, with no bowl, ambience or room reflections.
+    m=chakra_meditation;
+    m.value[SC_DEEP]=m.value[SC_MUSIC]=m.value[SC_ROOM]=m.chant.bowls=0;
+    m.chant.loop=0;m.chant.value[CH_SECONDS]=3;
+    static float attacks[7][4800];
+    for(int mode=CH_LAM;mode<=CH_AH;mode++){
+        m.chant.mode=mode;sc_init(&a,&m,14);
+        render_second(&m);assert(render_second(&m)>.001);
+        memcpy(attacks[mode-CH_LAM],samples+2*28800,sizeof(attacks[0]));
+        for(int i=CH_LAM;i<mode;i++)assert(memcmp(attacks[mode-CH_LAM],attacks[i-CH_LAM],sizeof(attacks[0])));
+        assert(render_second(&m)>.003);
+        render_second(&m);render_second(&m);
+        assert(a.chant.slot==1 && render_second(&m)==0);
+    }
+    m.chant.mode=CH_ALL;m.chant.crown=2;m.chant.loop=1;
+    sc_init(&a,&m,14);
+    for(int slot=0;slot<7;slot++){
+        assert(a.chant.slot==slot);
+        double total=0;
+        for(int sec=0;sec<5;sec++)total+=render_second(&m);
+        assert(slot==6?total==0:total>.01);
+    }
+    assert(!a.chant.slot);
+    m=chakra_meditation;m.chant.voice=CH_GROUP;
+    sc_init(&a,&m,375);
+    for(int i=0;i<7;i++)render_second(&m);
+    b=a;sc_prepare_export(&b,&m,1,3*SC_RATE);
+    for(int i=0;i<3;i++){
+        render_second(&m);
+        sc_render(&b,&m,copy,789);sc_render(&b,&m,copy+1578,SC_RATE-789);
+        assert(!memcmp(samples,copy,sizeof(samples)));
+    }
+    assert(a.chant.slot==1 && b.chant.slot==1);
+    m.chant.voice=CH_HIGH;m.chant.mode=CH_OM;
+    render_second(&m);
+    assert(a.chant.slot==0 && a.elapsed==11*SC_RATE && a.chant.options.voice==CH_HIGH);
+    m.chant.mode=CH_OFF;render_second(&m);assert(!a.chant.options.mode);
+    puts("PASS Mantra voices, syllable attacks, chakra order, ending, loops, preset migration and live export");
+}
 int main(void){
+    check_chant();
     check_abbey();
     check_export();
     check_clips();

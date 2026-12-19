@@ -2,6 +2,14 @@
 
 Based on 0.57. The test ZIP retains the released build number. Open **Windows → Soundscapes** and press **Start**. At Anchor mixes a changing stereo sea, pink noise and 200/206 Hz tones. Use stereo headphones for binaural tones. The left channel plays the base frequency and the right plays the base plus the difference. Select Stone Hall for a warm hum and echoing drops. Type a new mix name in the preset field and select **Save mix** to store the settings locally. Opening the window always starts silent.
 
+### Chakra Meditation and individual mantras
+
+Select **Windows → Soundscapes → Chakra Meditation → Start** for a round with a low synthesized voice, quiet ambient music and reverb. **Mantras…** opens the live controls. You can also add this layer to any other mix. Earlier presets load with the layer off.
+
+Choose a single syllable or **Seven chakras**. The round proceeds through LAM, VAM, RAM, YAM, HAM and OM. The crown can repeat OM, sing AH or pause the mantra layer. Set 1, 3, 9, 27, 54 or 108 repetitions per stage. A chant lasts 3–14 seconds plus two seconds of space for breathing. The default round lasts 56 seconds and repeats. Clear **Loop the round** to finish the vocal layer while leaving other sounds playing. A finite environment timeline can still end the whole mix.
+
+Use **Deep**, **High** (one octave up) or **Choir** (three staggered voices). Adjust level, base pitch, resonance and the proportion of each chant spent on the closing M. AH has no M. The optional bowl marks the start of each audible stage. Changing voice, sequence, repetition count, timing, crown or loop restarts just the chant. **Save mix** includes these settings. Live FLAC export continues at the current syllable, while stopped export begins a fresh round. File length and fades remain independent of the mantra timer. All voices, breaths and bowls are synthesized locally.
+
 ### The Sunken Abbey and Music & EQ
 
 Choose **The Sunken Abbey** from **Mix** and press **Start**. Open **Music & EQ…** to adjust Monk hum, Choir, Deep bass and Ambient separately, or add them to any other soundscape. The local synthesizer creates staggered vowel sounds, slowly overlapping chords, bass swells and occasional chimes. Each playback varies. These are synthesized voices with no lyrics or recorded samples.

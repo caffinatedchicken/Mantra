@@ -10,6 +10,7 @@ enum { SC_RATE=48000,SC_STEP=240 };
 static const double sc_tau=6.283185307179586;
 #include "soundscape_grove.h"
 #include "scene_abbey.h"
+#include "scene_chant.h"
 #include "scene_effects.h"
 typedef struct {double a,b;} ScMemory;
 typedef struct {double b0,b1,b2,a1,a2;} ScFilter;
@@ -67,6 +68,7 @@ typedef struct ScSynth {
     uint64_t frame,elapsed;
     ScGrove grove;
     ScAbbey abbey;
+    ScChant chant;
     ScSpace space;
     ScEq eq;
     SceneClip clip;
@@ -112,6 +114,7 @@ static double sc_pink(ScSynth *s,double *memory,double noise){
     return sum;
 }
 static void sc_restart(ScSynth *s,const SceneMix *mix){
+    s->chant.restart=1;
     s->program=mix->program;
     s->elapsed=0;
     s->cursor=(SceneClipCursor){0};
@@ -131,6 +134,7 @@ static void sc_init(ScSynth *s,const SceneMix *mix,uint32_t seedValue){
     memcpy(s->control,s->target,sizeof(s->control));
     s->grove.seed=s->random;
     s->abbey.seed=s->random;
+    s->chant.seed=s->random;
     sc_eq_target(&s->eq,mix,1);
     s->grove.nextBird=1.6;
     s->colour[mix->colour]=1;
@@ -237,6 +241,7 @@ static void sc_render(ScSynth *s,const SceneMix *mix,float *out,unsigned frames)
         double music[2]={0},bass=0,pair[2],send[2];
         if(p[SC_MONK] || p[SC_CHOIR] || p[SC_DEEP] || p[SC_MUSIC])
             sc_abbey(&s->abbey,p,music,&bass);
+        if(mix->chant.mode || s->chant.options.mode)sc_chant(&s->chant,&mix->chant,music);
         for(int k=0;k<2;k++){
             ScChannel *c=&s->ch[k];
             for(int j=0;j<4;j++)c->env[j]+=c->step[j];

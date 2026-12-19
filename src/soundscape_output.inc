@@ -86,6 +86,7 @@ DWORD WINAPI play_scene(void *context){
             SC_CHECK(IAudioClient_Start(client));started=TRUE;
             InterlockedExchange(&p->running,1);
         }
+        InterlockedExchange(&p->chant_slot,s->chant.slot);
         LONG elapsed=(LONG)(s->elapsed/SC_RATE);
         InterlockedExchange(&p->elapsed,elapsed);
         if(!stopping && ((p->preview && s->frame>=p->clip.frames) || (target.program && elapsed>=scene_seconds[target.program]))){

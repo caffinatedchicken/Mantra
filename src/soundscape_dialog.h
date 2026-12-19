@@ -19,6 +19,8 @@ static void scene_music_display(const SceneMix *mix){
         SetDlgItemTextW(scene_music_window,id+20,value);
     }
 }
+static void scene_controls(HWND h,SceneMix mix,BOOL restart);
+#include "chant_dialog.h"
 static void scene_controls(HWND h,SceneMix mix,BOOL restart){
     SceneClip replacement={0};
     BOOL change=wcscmp(mix.clip,scene_player.mix.clip)!=0;
@@ -49,6 +51,7 @@ static void scene_controls(HWND h,SceneMix mix,BOOL restart){
     ReleaseSRWLockExclusive(&scene_player.lock);
     free(old);
     scene_music_display(&mix);
+    chant_display(&mix.chant);
     for(int i=0;i<SC_MONK;i++){
         int v=mix.value[i];
         SendDlgItemMessageW(h,5710+i,TBM_SETPOS,TRUE,v);
@@ -71,7 +74,7 @@ static BOOL scene_read(const wchar_t *name,SceneMix *mix){
 static BOOL scene_name(const wchar_t *name){
     size_t n=wcslen(name);
     if(!n || n>48 || name[0]==' ' || name[n-1]==' ' || !_wcsicmp(name,L"At Anchor") || !_wcsicmp(name,L"Stone Hall") ||
-       !_wcsicmp(name,L"The Sacred Grove") || !_wcsicmp(name,L"The Sunken Abbey"))return FALSE;
+       !_wcsicmp(name,L"The Sacred Grove") || !_wcsicmp(name,L"The Sunken Abbey") || !_wcsicmp(name,L"Chakra Meditation"))return FALSE;
     for(size_t i=0;i<n;i++)if(name[i]<32)return FALSE;
     return TRUE;
 }
@@ -110,6 +113,7 @@ static void scene_start(HWND h){
     }
     scene_last_second=-1;
     InterlockedExchange(&scene_player.elapsed,0);
+    InterlockedExchange(&scene_player.chant_slot,0);
     wcscpy(scene_player.device,device);
     scene_player.stop=CreateEventW(NULL,TRUE,FALSE,NULL);
     if(scene_player.stop)scene_thread=CreateThread(NULL,0,play_scene,&scene_player,0,NULL);
@@ -166,6 +170,7 @@ static INT_PTR CALLBACK scene_dialog(HWND h,UINT msg,WPARAM wp,LPARAM lp){
         SendMessageW(combo,CB_ADDSTRING,0,(LPARAM)L"Stone Hall");
         SendMessageW(combo,CB_ADDSTRING,0,(LPARAM)L"The Sacred Grove");
         SendMessageW(combo,CB_ADDSTRING,0,(LPARAM)L"The Sunken Abbey");
+        SendMessageW(combo,CB_ADDSTRING,0,(LPARAM)L"Chakra Meditation");
         SendDlgItemMessageW(h,5706,CB_ADDSTRING,0,(LPARAM)L"Steady");
         SendDlgItemMessageW(h,5706,CB_ADDSTRING,0,(LPARAM)L"Forest to rain  ·  45 min");
         SendDlgItemMessageW(h,5706,CB_ADDSTRING,0,(LPARAM)L"Forest to rain  ·  90 s preview");
@@ -235,6 +240,13 @@ static INT_PTR CALLBACK scene_dialog(HWND h,UINT msg,WPARAM wp,LPARAM lp){
         }
         break;
     case WM_COMMAND:
+        if(LOWORD(wp)==5755){
+            HWND panel=chant_window;
+            if(!panel)panel=CreateDialogParamW(GetModuleHandleW(NULL),MAKEINTRESOURCEW(6000),h,chant_dialog,0);
+            if(panel){ShowWindow(panel,SW_RESTORE);SetForegroundWindow(panel);}
+            else MessageBoxW(h,L"Could not open Mantras.",L"Soundscapes",MB_OK);
+            return TRUE;
+        }
         if(LOWORD(wp)==5754){
             HWND panel=scene_music_window;
             if(!panel)panel=CreateDialogParamW(GetModuleHandleW(NULL),MAKEINTRESOURCEW(5900),h,scene_music_dialog,0);
@@ -280,8 +292,8 @@ static INT_PTR CALLBACK scene_dialog(HWND h,UINT msg,WPARAM wp,LPARAM lp){
         if(LOWORD(wp)==5702 && HIWORD(wp)==CBN_SELCHANGE){
             int row=(int)SendMessageW(combo,CB_GETCURSEL,0,0);
             if(row==CB_ERR)return FALSE;
-            SceneMix mix=row==0?at_anchor:row==1?stone_hall:row==2?sacred_grove:sunken_abbey;
-            if(row>=4){
+            SceneMix mix=row==0?at_anchor:row==1?stone_hall:row==2?sacred_grove:row==3?sunken_abbey:chakra_meditation;
+            if(row>=5){
                 wchar_t name[50];
                 SendMessageW(combo,CB_GETLBTEXT,row,(LPARAM)name);
                 if(!scene_read(name,&mix)){MessageBoxW(h,L"Invalid or missing mix.",L"Soundscapes",MB_OK);return TRUE;}

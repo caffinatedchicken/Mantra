@@ -485,8 +485,46 @@ BEGIN
     CONTROL "Loop fade", 5726, "msctls_trackbar32", 0x50010010, 356, 313, 126, 17
     RTEXT "", 5746, 483, 315, 42, 13
     PUSHBUTTON "Music && EQ…", 5754, 9, 342, 84, 18
-    CTEXT "Stopped  ·  Uses the selected audio output in Shared mode", 5705, 97, 345, 348, 13
+    PUSHBUTTON "Mantras…", 5755, 99, 342, 70, 18
+    CTEXT "Stopped  ·  WASAPI Shared", 5705, 172, 345, 274, 13
     PUSHBUTTON "Export FLAC…", 5753, 450, 342, 84, 18
+END
+
+6000 DIALOGEX 0, 0, 408, 294
+STYLE 0x80ca00c0
+CAPTION "MANTRA · Soundscapes · Mantras"
+FONT 9, "Segoe UI"
+BEGIN
+    LTEXT "Mantra", -1, 14, 14, 60, 12
+    COMBOBOX 6001, 81, 11, 115, 145, 0x50210003
+    LTEXT "Voice", -1, 211, 14, 58, 12
+    COMBOBOX 6002, 275, 11, 119, 90, 0x50210003
+    LTEXT "Repetitions", -1, 14, 38, 66, 12
+    COMBOBOX 6003, 81, 35, 115, 110, 0x50210003
+    LTEXT "Crown", -1, 211, 38, 58, 12
+    COMBOBOX 6004, 275, 35, 119, 90, 0x50210003
+    GROUPBOX "Voice", -1, 10, 58, 388, 121
+    LTEXT "Level", -1, 21, 75, 70, 12
+    CONTROL "Level", 6010, "msctls_trackbar32", 0x50010010, 97, 73, 221, 17
+    RTEXT "", 6030, 321, 75, 64, 12
+    LTEXT "Base pitch", -1, 21, 96, 70, 12
+    CONTROL "Base pitch", 6011, "msctls_trackbar32", 0x50010010, 97, 94, 221, 17
+    RTEXT "", 6031, 321, 96, 64, 12
+    LTEXT "Chant length", -1, 21, 117, 70, 12
+    CONTROL "Chant length", 6012, "msctls_trackbar32", 0x50010010, 97, 115, 221, 17
+    RTEXT "", 6032, 321, 117, 64, 12
+    LTEXT "M ending", -1, 21, 138, 70, 12
+    CONTROL "M ending", 6013, "msctls_trackbar32", 0x50010010, 97, 136, 221, 17
+    RTEXT "", 6033, 321, 138, 64, 12
+    LTEXT "Resonance", -1, 21, 159, 70, 12
+    CONTROL "Resonance", 6014, "msctls_trackbar32", 0x50010010, 97, 157, 221, 17
+    RTEXT "", 6034, 321, 159, 64, 12
+    CONTROL "Singing bowl at transitions", 6005, "Button", 0x50010003, 15, 188, 175, 14
+    CONTROL "Loop the round", 6006, "Button", 0x50010003, 212, 188, 180, 14
+    LTEXT "Repetitions apply to each chakra. Each chant has 2 extra seconds for a breath and a pause. Other layers continue when the chanting ends.", -1, 15, 209, 378, 27
+    CTEXT "", 6040, 12, 241, 384, 13
+    LTEXT "Use Save mix in Soundscapes to keep these settings.", -1, 15, 268, 284, 13
+    DEFPUSHBUTTON "Close", 2, 314, 264, 80, 18
 END
 
 5900 DIALOGEX 0, 0, 544, 226

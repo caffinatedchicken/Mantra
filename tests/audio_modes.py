@@ -374,6 +374,49 @@ def check_export(h):
             else:winreg.SetValueEx(key,"Adapter",0,old[1],old[0])
     print("PASS FLAC live snapshot under Proxy Lock, 24-bit stereo, clip, fades, music isolation, cancel and no overwrite")
 
+def check_mantras(h):
+    title="MANTRA · Soundscapes · Mantras"
+    choose_mix(h,4)
+    assert scene_text(h,5702)=="Chakra Meditation"
+    post(h,273,5755,0)
+    panel=until(lambda:find("#32770",title))
+    until(lambda:scene_text(panel,6030)=="58%")
+    def select(id,index):
+        combo=get_item(panel,id)
+        assert send(combo,0x14e,index,0)==index
+        send(panel,273,id|(1<<16),combo)
+    def adjust(id,value):
+        slider=get_item(panel,id)
+        send(slider,0x405,1,value)
+        send(panel,0x114,0,slider)
+    assert scene_text(panel,6001)=="Seven chakras"
+    select(6002,2)
+    select(6004,1)
+    adjust(6012,3)
+    until(lambda:"Root" in scene_text(panel,6040) and "LAM" in scene_text(panel,6040))
+    until(lambda:"VAM" in scene_text(panel,6040))
+    select(6001,5)
+    select(6003,2)
+    adjust(6011,96);adjust(6013,58);adjust(6014,67)
+    send(get_item(panel,6005),0xf5,0,0) # BM_CLICK
+    send(get_item(panel,6006),0xf5,0,0)
+    until(lambda:"YAM" in scene_text(panel,6040) and "1 / 9" in scene_text(panel,6040))
+    name=c.create_unicode_buffer("Evening mantras")
+    send(get_item(h,5702),12,0,c.addressof(name))
+    send(h,273,5703,0)
+    choose_mix(h,0)
+    assert scene_text(panel,6001)=="Off"
+    row=send(get_item(h,5702),0x158,-1,c.addressof(name))
+    assert row>=5
+    choose_mix(h,row)
+    assert [scene_text(panel,i) for i in range(6001,6005)]==["YAM","Choir","9","AH"]
+    assert [scene_text(panel,i) for i in range(6031,6035)]==["96 Hz","3 s","58%","67%"]
+    assert all(send(get_item(panel,i),0xf0,0,0)==0 for i in (6005,6006))
+    assert scene_text(h,5701)=="Stop"
+    post(panel,16,0,0)
+    until(lambda:not find("#32770",title))
+    print("PASS Mantras live chakra sequence, individual YAM, controls and saved mix")
+
 def check_music_panel(h,owner):
     title="MANTRA · Soundscapes · Music & EQ"
     choose_mix(h,3)
@@ -438,7 +481,7 @@ def check_scene(owner):
     until(lambda:"01:30" in scene_text(h,5705))
     until(lambda:"00:01" in scene_text(h,5705))
     send(h,273,5701,0)
-    choose_mix(h,4)
+    choose_mix(h,5)
     assert scene_text(h,5750)==clip_name
     assert send(timeline,0x147,0,0)==0
     assert scene_text(h,5735)=="7.83 Hz"
@@ -449,6 +492,7 @@ def check_scene(owner):
     play(owner)
     verify(owner,"Shared",False)
     check_export(h)
+    check_mantras(h)
     check_music_panel(h,owner)
     verify(owner,"Shared",False)
     clip_path.unlink()
