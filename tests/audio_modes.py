@@ -453,6 +453,73 @@ def check_music_panel(h,owner):
     until(lambda:not find("#32770",title))
     print("PASS Abbey mix, separate six-band EQ, live bass boost, flat, effects, preset recall and window lifetime")
 
+def check_book(owner,scene):
+    import tempfile,hashlib
+    title="MANTRA · Audiobooks"
+    def open_panel():
+        post(owner,273,ids["AUDIOBOOKS"],0)
+        panel=until(lambda:find("#32770",title))
+        until(lambda:scene_text(panel,6114)=="Original")
+        return panel
+    def load(name):
+        text=c.create_unicode_buffer(str(name))
+        send(get_item(panel,6101),12,0,c.addressof(text))
+        send(panel,273,6103,0)
+    def playing():
+        label=scene_text(panel,6120)
+        if scene_text(panel,6103)=="Play":raise AssertionError(label)
+        return label.startswith("Playing locally")
+    def select(id,index):
+        assert send(get_item(panel,id),0x14e,index,0)==index
+        send(panel,273,id|(1<<16),get_item(panel,id))
+    with tempfile.TemporaryDirectory() as folder:
+        source=Path(folder)/"Bøger Æ.m4b"
+        markers=Path(folder)/"chapters.txt"
+        markers.write_text(";FFMETADATA1\n[CHAPTER]\nTIMEBASE=1/1000\nSTART=0\nEND=20000\ntitle=First\n"
+                           "[CHAPTER]\nTIMEBASE=1/1000\nSTART=20000\nEND=65000\ntitle=Last\n")
+        subprocess.run([imageio_ffmpeg.get_ffmpeg_exe(),"-nostdin","-v","error","-f","lavfi","-i",
+                        "sine=frequency=250:sample_rate=44100:duration=65","-i",str(markers),
+                        "-map","0:a","-map_chapters","1","-c:a","aac","-f","mp4",str(source)],check=True)
+        digest=hashlib.sha256(source.read_bytes()).digest()
+        panel=open_panel()
+        for bad in ["https://fixture.invalid/book.m4b",r"\\fixture.invalid\books\file.m4b"]:
+            load(bad)
+            assert "blocked" in scene_text(panel,6120)
+        load(source)
+        until(playing)
+        until(lambda:"00:00:01 /" in scene_text(panel,6109).replace("  /"," /"))
+        assert scene_text(panel,6108).startswith("Chapter 1")
+        select(6114,1)
+        assert [scene_text(panel,i) for i in range(6116,6119)]==["-3 dB","+3 dB","+0 dB"]
+        slider=get_item(panel,6112)
+        send(slider,0x405,1,5)
+        send(panel,0x114,0,slider)
+        assert scene_text(panel,6114)=="Custom" and scene_text(panel,6117)=="+5 dB"
+        verify(owner,"Shared",False)
+        send(panel,273,6103,0)
+        assert scene_text(panel,6103)=="Resume"
+        select(6108,1)
+        assert scene_text(panel,6109).startswith("00:00:20")
+        send(panel,273,6106,0)
+        time.sleep(.4)
+        assert scene_text(panel,6109).startswith("00:00:35")
+        send(panel,273,6103,0)
+        until(playing)
+        until(lambda:scene_text(panel,6109).startswith("00:00:36"))
+        send(panel,16,0,0)
+        until(lambda:not find("#32770",title))
+        assert scene_text(scene,5701)=="Stop"
+        panel=open_panel()
+        load(source)
+        until(playing)
+        assert 36<=int(scene_text(panel,6109)[6:8])<42
+        send(panel,273,6104,0)
+        assert scene_text(panel,6103)=="Play"
+        send(panel,16,0,0)
+        assert hashlib.sha256(source.read_bytes()).digest()==digest
+        verify(owner,"Shared",False)
+    print("PASS M4B, chapter seek, resume, pause, independent Voice EQ, path guard and simultaneous shared streams")
+
 def check_scene(owner):
     h=open_scene(owner)
     assert scene_text(h,5734)=="200 Hz" and scene_text(h,5735)=="6.00 Hz"
@@ -491,6 +558,7 @@ def check_scene(owner):
     assert "Playing locally" in scene_text(h,5705)
     play(owner)
     verify(owner,"Shared",False)
+    check_book(owner,h)
     check_export(h)
     check_mantras(h)
     check_music_panel(h,owner)
@@ -516,6 +584,11 @@ with player() as first:
     send(scene,273,5701,0)
     assert "Exclusive" in scene_text(scene,5705)
     close_scene(scene)
+    post(first,273,ids["AUDIOBOOKS"],0)
+    panel=until(lambda:find("#32770","MANTRA · Audiobooks"))
+    send(panel,273,6103,0)
+    assert "Exclusive" in scene_text(panel,6120)
+    send(panel,16,0,0)
     check_quick_menus(first)
     verify(first,"Exclusive",False)
     change_eq(first,save=True)

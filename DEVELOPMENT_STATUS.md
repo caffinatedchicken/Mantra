@@ -2,6 +2,16 @@
 
 Based on 0.57. The test ZIP retains the released build number. Open **Windows → Soundscapes** and press **Start**. At Anchor mixes a changing stereo sea, pink noise and 200/206 Hz tones. Use stereo headphones for binaural tones. The left channel plays the base frequency and the right plays the base plus the difference. Select Stone Hall for a warm hum and echoing drops. Type a new mix name in the preset field and select **Save mix** to store the settings locally. Opening the window always starts silent.
 
+### Local Audiobooks and Voice EQ
+
+Choose **Windows → Audiobooks…**. Browse for a local, unprotected M4B or M4A (tested format target: AAC in MP4), then press **Play**. The book has its own WASAPI Shared output, volume, pause, ±15 s buttons and seek bar. Select Shared for music on the same device. The book stays out of Soundscapes exports. Changing devices, refreshing outputs or closing the book window stops narration. Stop or close saves the position in whole seconds under HKCU\Software\MANTRA\Audiobooks\Resume using local file identity, size and modification time. Reopen the same file to resume. Completion clears its position. No filename or token is stored there.
+
+**Original** bypasses the narration EQ. **Clear speech**, **Warm** and **Soft highs** adjust the book alone. Warmth, clarity and treble can be tuned live. The EQ leaves headroom for boosts. It does not remove noise or separate voices. Volume and tone reset when the window closes.
+
+Local files only (up to 16 GB and seven days). The offline AppContainer needs disk space for a temporary copy and a short FLAC section. Initial preparation can take time. A second section is prefetched while the first plays. Optional Nero chpl v1 chapter markers appear as numbered starts in whole seconds. Other chapter formats use the seek bar. Audiobookshelf login, server sync, speed control and additional formats are follow-ups. No changes to network routing, Egg Vault or Skin Forge formats.
+
+Regression checks: tests/book.cpp and tests/audio_modes.py. Manually check long books across 30-second boundaries, USB, device changes, and listening alongside music and Soundscapes.
+
 ### Chakra Meditation and individual mantras
 
 Select **Windows → Soundscapes → Chakra Meditation → Start** for a round with a low synthesized voice, quiet ambient music and reverb. **Mantras…** opens the live controls. You can also add this layer to any other mix. Earlier presets load with the layer off.
@@ -54,7 +64,7 @@ Soundscapes has its own WASAPI Shared worker. It can start with no track loaded,
 
 The DSP runs at 48 kHz stereo. The independent implementation uses the At Anchor listening demo as a reference and adapts ideas from [CluckingSleep 0.2.0](https://github.com/caffinatedchicken/CluckingSleep/tree/474cc00ef620aaf3e786b763f8554e0e353bf60e) for the hum, falling drops, rain and rolling thunder. Filter coefficients are built in. There are no recording loops or runtime downloads. Presets contain validated controls and an optional local clip name. Music EQ, pitch and the spectrum feed remain independent.
 
-**Checks** — Run the native synthesis tests via tools/test-discovery.sh and the packaged Windows audio tests. Listen on the selected DAC with a game, check long-term level balance and try switching between presets. Audiobookshelf, voice processing and a common music mixer are separate follow-ups.
+**Checks** — Run the native synthesis tests via tools/test-discovery.sh and the packaged Windows audio tests. Listen on the selected DAC with a game, check long-term level balance and try switching between presets. Audiobookshelf, advanced voice processing and a common music mixer are separate follow-ups.
 
 # MANTRA 0.57 · Living Lyrics, Metadata Forge and ChickenShield Gateway
 

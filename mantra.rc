@@ -647,3 +647,36 @@ BEGIN
     DEFPUSHBUTTON "Open", 1, 278, 256, 65, 18
     PUSHBUTTON "Cancel", 2, 349, 256, 65, 18
 END
+
+6100 DIALOGEX 0, 0, 372, 263
+STYLE 0x80ca00c0
+CAPTION "MANTRA · Audiobooks"
+FONT 9, "Segoe UI"
+BEGIN
+    LTEXT "Local audiobook  ·  M4B / M4A", -1, 13, 10, 340, 12
+    EDITTEXT 6101, 13, 25, 280, 16, 0x50810080
+    PUSHBUTTON "Browse…", 6102, 300, 24, 59, 18
+    COMBOBOX 6108, 13, 50, 180, 125, 0x50210003
+    RTEXT "--:--:--  /  --:--:--", 6109, 198, 51, 160, 13
+    CONTROL "Position", 6107, "msctls_trackbar32", 0x50010010, 10, 68, 352, 16
+    PUSHBUTTON "-15 s", 6105, 13, 89, 49, 18
+    DEFPUSHBUTTON "Play", 6103, 66, 89, 60, 18
+    PUSHBUTTON "+15 s", 6106, 130, 89, 49, 18
+    PUSHBUTTON "Stop", 6104, 183, 89, 46, 18
+    LTEXT "Vol", -1, 238, 92, 19, 12
+    CONTROL "Volume", 6110, "msctls_trackbar32", 0x50010010, 256, 90, 75, 17
+    RTEXT "", 6115, 331, 92, 28, 12
+    GROUPBOX "Voice EQ  ·  Audiobook only", -1, 10, 116, 352, 106
+    LTEXT "Preset", -1, 21, 134, 60, 12
+    COMBOBOX 6114, 85, 131, 160, 95, 0x50210003
+    LTEXT "Warmth", -1, 21, 157, 60, 13
+    CONTROL "Warmth", 6111, "msctls_trackbar32", 0x50010010, 82, 155, 221, 16
+    RTEXT "", 6116, 304, 157, 45, 12
+    LTEXT "Clarity", -1, 21, 179, 60, 13
+    CONTROL "Clarity", 6112, "msctls_trackbar32", 0x50010010, 82, 177, 221, 16
+    RTEXT "", 6117, 304, 179, 45, 12
+    LTEXT "Treble", -1, 21, 201, 60, 13
+    CONTROL "Treble", 6113, "msctls_trackbar32", 0x50010010, 82, 199, 221, 16
+    RTEXT "", 6118, 304, 201, 45, 12
+    LTEXT "Choose a local book. Playback resumes when you reopen the same file.", 6120, 13, 232, 346, 25
+END

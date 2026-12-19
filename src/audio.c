@@ -430,3 +430,4 @@ done:
 }
 
 #include "soundscape_output.inc"
+#include "book_output.inc"
