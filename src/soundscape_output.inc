@@ -1,0 +1,78 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+// A standalone shared renderer. No track, visualisation feed or network source.
+#include "soundscape_dsp.h"
+DWORD WINAPI play_scene(void *context){
+    ScenePlayer *p=context;
+    IMMDeviceEnumerator *devices=NULL;
+    IMMDevice *device=NULL;
+    IAudioClient *client=NULL;
+    IAudioRenderClient *render=NULL;
+    HANDLE event=NULL;
+    ScSynth *s=NULL;
+    UINT32 capacity=0;
+    BOOL started=FALSE,stopping=FALSE;
+    HRESULT hr=CoInitializeEx(NULL,COINIT_MULTITHREADED);
+    if(FAILED(hr))return (DWORD)hr;
+#define SC_CHECK(expr) do{hr=(expr);if(FAILED(hr))goto cleanup;}while(0)
+    SC_CHECK(CoCreateInstance(&CLSID_MMDeviceEnumerator,NULL,CLSCTX_ALL,&IID_IMMDeviceEnumerator,(void**)&devices));
+    SC_CHECK(IMMDeviceEnumerator_GetDevice(devices,p->device,&device));
+    SC_CHECK(IMMDevice_Activate(device,&IID_IAudioClient,CLSCTX_ALL,NULL,(void**)&client));
+    WAVEFORMATEX format={WAVE_FORMAT_IEEE_FLOAT,2,SC_RATE,SC_RATE*8,8,32,0};
+    SC_CHECK(IAudioClient_Initialize(client,AUDCLNT_SHAREMODE_SHARED,
+        AUDCLNT_STREAMFLAGS_EVENTCALLBACK|AUDCLNT_STREAMFLAGS_AUTOCONVERTPCM|AUDCLNT_STREAMFLAGS_SRC_DEFAULT_QUALITY,
+        400000,0,&format,NULL));
+    SC_CHECK(IAudioClient_GetBufferSize(client,&capacity));
+    event=CreateEventW(NULL,FALSE,FALSE,NULL);
+    if(!event){hr=HRESULT_FROM_WIN32(GetLastError());goto cleanup;}
+    SC_CHECK(IAudioClient_SetEventHandle(client,event));
+    SC_CHECK(IAudioClient_GetService(client,&IID_IAudioRenderClient,(void**)&render));
+    s=calloc(1,sizeof(*s));
+    if(!s){hr=E_OUTOFMEMORY;goto cleanup;}
+    LARGE_INTEGER seedValue;
+    QueryPerformanceCounter(&seedValue);
+    HANDLE handles[]={p->stop,event};
+    unsigned fade=SC_RATE/20;
+    for(;;){
+        if(started){
+            DWORD wait=stopping?WaitForSingleObject(event,300):WaitForMultipleObjects(2,handles,FALSE,2000);
+            if(wait==WAIT_TIMEOUT || wait==WAIT_FAILED){hr=E_FAIL;break;}
+            if(!stopping && wait==WAIT_OBJECT_0){stopping=TRUE;continue;}
+        }else if(WaitForSingleObject(p->stop,0)==WAIT_OBJECT_0)break;
+        UINT32 padding=0;
+        SC_CHECK(IAudioClient_GetCurrentPadding(client,&padding));
+        if(padding>=capacity)continue;
+        UINT32 frames=capacity-padding;
+        AcquireSRWLockShared(&p->lock);
+        SceneMix target=p->mix;
+        ReleaseSRWLockShared(&p->lock);
+        if(!started)sc_init(s,&target,seedValue.LowPart);
+        BYTE *buffer=NULL;
+        SC_CHECK(IAudioRenderClient_GetBuffer(render,frames,&buffer));
+        float *samples=(float*)buffer;
+        sc_render(s,&target,samples,frames);
+        if(stopping){
+            for(UINT32 i=0;i<frames;i++){
+                float level=(float)fade/(SC_RATE/20);
+                samples[2*i]*=level;samples[2*i+1]*=level;
+                if(fade)--fade;
+            }
+        }
+        SC_CHECK(IAudioRenderClient_ReleaseBuffer(render,frames,0));
+        if(!started){
+            SC_CHECK(IAudioClient_Start(client));started=TRUE;
+            InterlockedExchange(&p->running,1);
+        }
+        if(!fade){Sleep(1000*capacity/SC_RATE+2);break;}
+    }
+cleanup:
+    InterlockedExchange(&p->running,0);
+    if(started)IAudioClient_Stop(client);
+    if(render)IAudioRenderClient_Release(render);
+    if(client)IAudioClient_Release(client);
+    if(device)IMMDevice_Release(device);
+    if(devices)IMMDeviceEnumerator_Release(devices);
+    if(event)CloseHandle(event);
+    free(s);CoUninitialize();
+    return (DWORD)hr;
+#undef SC_CHECK
+}

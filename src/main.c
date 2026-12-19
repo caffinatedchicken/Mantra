@@ -30,7 +30,7 @@ extern void egg_registered(BOOL);
 #include "track_action.h"
 
 #define MANTRA_BUILD L"0.57"
-enum { ID_OPEN_FLAC=100, ALBUM_ADD, PLAY, PAUSE, STOP, DEVICE, ALBUMS, TRACKS, REFRESH, RETRY96, ALWAYS96, REMOVE_ROOT, PLAYLIST, CLEAR_LIST, PREVIOUS, NEXT, SHUFFLE, REPEAT, TUNING, ROULETTE, FLOAT_LIBRARY, FLOAT_QUEUE, SAVE_NAMED, ADD_NAMED, NAVIDROME, NAV_SEARCH, VISUALIZER, CACHE_SETTINGS, AMPACHE, ARRANGE_WINDOWS, TUNE440,TUNE432,SHOW_SIGNAL_PATH,PLAYER_MENU,ABOUT_MANTRA,LYRICS,RABBIT,EXPORT_PLAYLIST,MODE_EXCLUSIVE,MODE_SHARED,OPEN_EQ,EGG_MENU, AMBIENT_OFF, AMBIENT_SUBTLE, AMBIENT_NORMAL, AMBIENT_VIVID };
+enum { ID_OPEN_FLAC=100, ALBUM_ADD, PLAY, PAUSE, STOP, DEVICE, ALBUMS, TRACKS, REFRESH, RETRY96, ALWAYS96, REMOVE_ROOT, PLAYLIST, CLEAR_LIST, PREVIOUS, NEXT, SHUFFLE, REPEAT, TUNING, ROULETTE, FLOAT_LIBRARY, FLOAT_QUEUE, SAVE_NAMED, ADD_NAMED, NAVIDROME, NAV_SEARCH, VISUALIZER, CACHE_SETTINGS, AMPACHE, ARRANGE_WINDOWS, TUNE440,TUNE432,SHOW_SIGNAL_PATH,PLAYER_MENU,ABOUT_MANTRA,LYRICS,RABBIT,EXPORT_PLAYLIST,MODE_EXCLUSIVE,MODE_SHARED,OPEN_EQ,EGG_MENU, AMBIENT_OFF, AMBIENT_SUBTLE, AMBIENT_NORMAL, AMBIENT_VIVID, SOUNDSCAPES };
 extern void forge_playlist(HWND,int,const wchar_t* (*)(int));
 extern void forge_close(void);
 extern int forge_key(MSG*);
@@ -169,6 +169,7 @@ enum {OUTPUT_BASE=10000,OUTPUT_LIMIT=60000};
 static const wchar_t *selected_endpoint(void){
     return output_index<output_count?outputs[output_index].id:NULL;
 }
+#include "soundscape_dialog.h"
 static void load_output_policy(void){
     const wchar_t *id=selected_endpoint();
     DWORD value=0, size=sizeof(value);
@@ -252,6 +253,10 @@ static int snapshot_album(void) {
     return 1;
 }
 static void start_worker(void) {
+    if(!job.shared && scene_thread){
+        status(L"Stop Soundscapes or choose Audio → Output mode → WASAPI Shared to play both.");
+        return;
+    }
     job.stop=CreateEventW(NULL,TRUE,FALSE,NULL);
     if(!job.stop){status(L"Cannot create playback session.");return;}
     status(job.convert ? L"Starting 96 kHz playback..." : L"Opening track and checking the selected device...");
@@ -968,7 +973,7 @@ static LRESULT CALLBACK wnd(HWND h,UINT msg,WPARAM wp,LPARAM lp){
         if(LOWORD(wp)>=SKIN_ROLL && LOWORD(wp)<=SKIN_DEFAULT){skin_command(LOWORD(wp));return 0;}
         UINT cmd=LOWORD(wp);
         if(!lp && cmd>=OUTPUT_BASE && cmd-OUTPUT_BASE<output_count){
-            if(output_index!=cmd-OUTPUT_BASE){halt();output_index=cmd-OUTPUT_BASE;load_output_policy();
+            if(output_index!=cmd-OUTPUT_BASE){scene_stop();halt();output_index=cmd-OUTPUT_BASE;load_output_policy();
                 const wchar_t *id=selected_endpoint();
                 RegSetKeyValueW(HKEY_CURRENT_USER,queue_key,L"OutputDevice",REG_SZ,id,(wcslen(id)+1)*sizeof(*id));
                 CheckMenuRadioItem(output_menu,OUTPUT_BASE,OUTPUT_BASE+output_count-1,cmd,MF_BYCOMMAND);
@@ -1000,6 +1005,7 @@ static LRESULT CALLBACK wnd(HWND h,UINT msg,WPARAM wp,LPARAM lp){
         }
         case STATUS_PROBE:start_probe(h);return 0;
         case RABBIT:open_rabbit(win,display_artist);return 0;
+        case SOUNDSCAPES:open_scene(win);return 0;
         case LYRICS:open_lyrics(win);return 0;
         case ABOUT_MANTRA:
             MessageBoxW(win,L"MANTRA · Windows x64\nPreview build " MANTRA_BUILD L"\n\nExplore. Discover. Immerse.",L"About MANTRA",MB_OK|MB_ICONINFORMATION);
@@ -1051,7 +1057,7 @@ static LRESULT CALLBACK wnd(HWND h,UINT msg,WPARAM wp,LPARAM lp){
             }else play(0);
             break;
         case STOP:halt();status(L"Stopped. Output released.");break;
-        case REFRESH:halt();list_devices();status(L"Choose an output device.");break;
+        case REFRESH:scene_stop();halt();list_devices();status(L"Choose an output device.");break;
         case PLAYLIST:
             if(HIWORD(wp)==LBN_SELCHANGE || HIWORD(wp)==LBN_DBLCLK || HIWORD(wp)==LBN_SETFOCUS){
                 choose_queue((int)SendMessageW(playlist,LB_GETCURSEL,0,0));
@@ -1093,6 +1099,7 @@ static LRESULT CALLBACK wnd(HWND h,UINT msg,WPARAM wp,LPARAM lp){
         RegSetKeyValueW(HKEY_CURRENT_USER,queue_key,L"Volume",REG_DWORD,&level,sizeof(level));
         save_layout();
         for(int g=0;g<PANEL_COUNT;g++)if(floats[g])toggle_float(g);
+        if(scene_window)DestroyWindow(scene_window);
         close_visual_for_shield();close_lyrics_for_shield();
         if(local_web_tickets && SetTimer(h,4,50,NULL)){
             // Keep the original STA pump and its owner window alive for the
@@ -1179,7 +1186,7 @@ int WINAPI wWinMain(HINSTANCE instance,HINSTANCE previous,LPWSTR cmd,int show){
             SendMessageW(win,WM_COMMAND,MENU_FIRST,0);
             continue;
         }
-        if(!forge_key(&m) && !metadata_key(&m) && !rabbit_dialog_key(&m) && !(roulette_window && IsDialogMessageW(roulette_window,&m)) &&
+        if(!(scene_window && IsDialogMessageW(scene_window,&m)) && !forge_key(&m) && !metadata_key(&m) && !rabbit_dialog_key(&m) && !(roulette_window && IsDialogMessageW(roulette_window,&m)) &&
            !(floats[0] && IsDialogMessageW(floats[0],&m)) &&
            !(floats[1] && IsDialogMessageW(floats[1],&m)) && !IsDialogMessageW(h,&m)){
             TranslateMessage(&m);DispatchMessageW(&m);

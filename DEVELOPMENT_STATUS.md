@@ -1,3 +1,13 @@
+# MANTRA 0.58 development · Soundscapes
+
+Based on 0.57. The test ZIP retains the released build number. Open **Windows → Soundscapes** and press **Start**. At Anchor mixes a changing stereo sea, pink noise and 200/206 Hz tones. Use stereo headphones for binaural tones. The left channel plays the base frequency and the right plays the base plus the difference. Select Stone Hall for a warm hum and echoing drops. Type a new mix name in the preset field and select **Save mix** to store the settings locally. Opening the window always starts silent.
+
+Soundscapes has its own WASAPI Shared worker. It can start with no track loaded, including when the idle music preference is Exclusive. For simultaneous music select **Audio → Output mode → WASAPI Shared**. Starting either source while the other needs the same endpoint exclusively shows a message and leaves the existing stream alone. Stopping music leaves the soundscape running. Stop, close, output changes and shutdown release the soundscape device. No web runtime, files, service login or network requests are required by the generator.
+
+The DSP runs at 48 kHz stereo. The independent implementation uses the At Anchor listening demo as a reference and adapts ideas from [CluckingSleep 0.2.0](https://github.com/caffinatedchicken/CluckingSleep/tree/474cc00ef620aaf3e786b763f8554e0e353bf60e) for the hum, falling drops, rain and rolling thunder. Filter coefficients are built in. There are no recording loops or runtime downloads. Presets contain only validated numeric controls. Music EQ, pitch and the spectrum feed remain independent.
+
+**Checks** — Run the native synthesis tests via tools/test-discovery.sh and the packaged Windows audio tests. Listen on the selected DAC with a game, check long-term level balance and try switching between presets. Audiobookshelf, voice processing and a common music mixer are separate follow-ups.
+
 # MANTRA 0.57 · Living Lyrics, Metadata Forge and ChickenShield Gateway
 
 The [0.57 release notes](releases/0.57.md) cover the changes since [0.55](https://github.com/caffinatedchicken/Mantra/releases/tag/v0.55). The 0.56 milestone is included here. Manual metadata lookup and local imports are available. Background enrichment remains off.

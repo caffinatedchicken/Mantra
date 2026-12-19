@@ -142,10 +142,70 @@ def change_eq(window, save=False):
         assert c.c_int(send(get_item(dlg,4910),0x400,0,0)).value == -5
     send(dlg,273,1,0)
 
+def scene_text(h,control):
+    buf=c.create_unicode_buffer(256)
+    send(get_item(h,control),13,len(buf),c.addressof(buf))
+    return buf.value
+
+def open_scene(owner):
+    post(owner,273,ids["SOUNDSCAPES"],0)
+    h=until(lambda:find("#32770","MANTRA · Soundscapes"))
+    until(lambda:scene_text(h,5702)=="At Anchor")
+    return h
+
+def start_scene(h):
+    post(h,273,5701,0)
+    def playing():
+        label=scene_text(h,5705)
+        if "unavailable" in label:raise AssertionError(label)
+        return "Playing locally" in label
+    until(playing)
+    assert scene_text(h,5701)=="Stop"
+
+def close_scene(h):
+    post(h,16,0,0)
+    until(lambda:not find("#32770","MANTRA · Soundscapes"))
+
+def choose_mix(h,index):
+    assert send(get_item(h,5702),0x14e,index,0)==index # CB_SETCURSEL
+    send(h,273,5702|(1<<16),get_item(h,5702))
+
+def check_scene(owner):
+    h=open_scene(owner)
+    assert scene_text(h,5734)=="200 Hz" and scene_text(h,5735)=="6.00 Hz"
+    start_scene(h)
+    slider=get_item(h,5715)
+    send(slider,0x405,1,783)
+    send(h,0x114,0,slider)
+    assert scene_text(h,5735)=="7.83 Hz"
+    name=c.create_unicode_buffer("Night sea")
+    send(get_item(h,5702),12,0,c.addressof(name))
+    send(h,273,5703,0)
+    choose_mix(h,1)
+    assert scene_text(h,5739)=="65%" and scene_text(h,5733)=="0%"
+    send(h,273,5701,0)
+    assert scene_text(h,5701)=="Start"
+    close_scene(h)
+    h=open_scene(owner)
+    choose_mix(h,2)
+    assert scene_text(h,5735)=="7.83 Hz"
+    start_scene(h)
+    verify(owner,"Shared",False)
+    send(owner,273,ids["STOP"],0)
+    assert "Playing locally" in scene_text(h,5705)
+    play(owner)
+    verify(owner,"Shared",False)
+    close_scene(h)
+    verify(owner,"Shared",False)
+    print("PASS Soundscapes local preset, frequency edit, independent play, stop and close")
+
 with winreg.CreateKey(winreg.HKEY_CURRENT_USER,r"Software\MANTRA\Phase1") as key:
     winreg.SetValueEx(key,"Playlist",0,winreg.REG_MULTI_SZ,[str(track)])
     winreg.SetValueEx(key,"ShowSignalPath",0,winreg.REG_DWORD,1)
 with player() as first:
+    scene=open_scene(first)
+    start_scene(scene)
+    close_scene(scene)
     play(first)
     verify(first,"Exclusive",False)
     until(lambda: spectrum_visible(first))
@@ -153,6 +213,10 @@ with player() as first:
     until(lambda: not spectrum_visible(first))
     send(first,273,ids["PLAY"],0)
     until(lambda: spectrum_visible(first))
+    scene=open_scene(first)
+    send(scene,273,5701,0)
+    assert "Exclusive" in scene_text(scene,5705)
+    close_scene(scene)
     check_quick_menus(first)
     verify(first,"Exclusive",False)
     change_eq(first,save=True)
@@ -167,10 +231,12 @@ with player() as first:
     until(lambda: spectrum_visible(first))
     change_eq(first)
     verify(first,"Shared",False)
+    check_scene(first)
     with player() as second:
         play(second)
         verify(second,"Shared",False)
         time.sleep(2)
         verify(first,"Shared",False)
         verify(second,"Shared",False)
+    start_scene(open_scene(first)) # exit while both streams are active
 print("PASS packaged Exclusive and Shared, EQ on/off, restart and simultaneous shared streams")

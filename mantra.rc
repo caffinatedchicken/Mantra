@@ -408,3 +408,50 @@ BEGIN
     PUSHBUTTON "Close",2,311,263,72,18
     LTEXT "",5442,12,288,371,29,0x80
 END
+
+5700 DIALOGEX 0, 0, 356, 347
+STYLE 0x80ca00c0
+CAPTION "MANTRA · Soundscapes"
+FONT 9, "Segoe UI"
+BEGIN
+    LTEXT "Mix", -1, 13, 14, 30, 12
+    COMBOBOX 5702, 45, 11, 173, 135, 0x50210042
+    PUSHBUTTON "Save mix", 5703, 224, 10, 58, 16
+    DEFPUSHBUTTON "Start", 5701, 289, 10, 54, 16
+    LTEXT "Edit the mix name to save a local preset.", -1, 45, 30, 290, 12
+    GROUPBOX "Atmosphere", -1, 9, 68, 338, 172
+    GROUPBOX "Binaural tones  ·  use stereo headphones", -1, 9, 244, 338, 76
+    CTEXT "Stopped  ·  Uses the selected audio output in Shared mode", 5705, 9, 328, 338, 13
+    LTEXT "Master", -1, 19, 49, 78, 13
+    CONTROL "Master", 5710, "msctls_trackbar32", 0x50010010, 98, 47, 182, 17
+    RTEXT "", 5730, 282, 49, 54, 13
+    LTEXT "Ocean", -1, 19, 84, 78, 13
+    CONTROL "Ocean", 5711, "msctls_trackbar32", 0x50010010, 98, 82, 182, 17
+    RTEXT "", 5731, 282, 84, 54, 13
+    LTEXT "Rain", -1, 19, 105, 78, 13
+    CONTROL "Rain", 5716, "msctls_trackbar32", 0x50010010, 98, 103, 182, 17
+    RTEXT "", 5736, 282, 105, 54, 13
+    LTEXT "Distant thunder", -1, 19, 126, 78, 13
+    CONTROL "Distant thunder", 5717, "msctls_trackbar32", 0x50010010, 98, 124, 182, 17
+    RTEXT "", 5737, 282, 126, 54, 13
+    LTEXT "Cluck Tuning", -1, 19, 147, 78, 13
+    CONTROL "Cluck Tuning", 5718, "msctls_trackbar32", 0x50010010, 98, 145, 182, 17
+    RTEXT "", 5738, 282, 147, 54, 13
+    LTEXT "Castle drips", -1, 19, 168, 78, 13
+    CONTROL "Castle drips", 5719, "msctls_trackbar32", 0x50010010, 98, 166, 182, 17
+    RTEXT "", 5739, 282, 168, 54, 13
+    LTEXT "Noise", -1, 19, 189, 78, 13
+    CONTROL "Noise", 5712, "msctls_trackbar32", 0x50010010, 98, 187, 182, 17
+    RTEXT "", 5732, 282, 189, 54, 13
+    LTEXT "Tone level", -1, 19, 258, 78, 13
+    CONTROL "Tone level", 5713, "msctls_trackbar32", 0x50010010, 98, 256, 182, 17
+    RTEXT "", 5733, 282, 258, 54, 13
+    LTEXT "Base frequency", -1, 19, 279, 78, 13
+    CONTROL "Base frequency", 5714, "msctls_trackbar32", 0x50010010, 98, 277, 182, 17
+    RTEXT "", 5734, 282, 279, 54, 13
+    LTEXT "Difference", -1, 19, 300, 78, 13
+    CONTROL "Difference", 5715, "msctls_trackbar32", 0x50010010, 98, 298, 182, 17
+    RTEXT "", 5735, 282, 300, 54, 13
+    LTEXT "Noise colour", -1, 19, 212, 78, 13
+    COMBOBOX 5704, 101, 209, 94, 65, 0x50210003
+END
