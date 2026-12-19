@@ -2,6 +2,20 @@
 
 Based on 0.57. The test ZIP retains the released build number. Open **Windows → Soundscapes** and press **Start**. At Anchor mixes a changing stereo sea, pink noise and 200/206 Hz tones. Use stereo headphones for binaural tones. The left channel plays the base frequency and the right plays the base plus the difference. Select Stone Hall for a warm hum and echoing drops. Type a new mix name in the preset field and select **Save mix** to store the settings locally. Opening the window always starts silent.
 
+### Living Environments preview
+
+Choose **The Sacred Grove** in **Mix**. **Forest to rain** runs for 45 minutes. Choose **90 s preview** for the same transitions with natural-speed sound events. In **Steady**, all layers play continuously at the selected levels. Use this mode to audition individual sounds or layer forest ambience under music indefinitely.
+
+| Time | Change |
+| --- | --- |
+| 0 min | Forest wind and scattered birdsong |
+| Around 10 min | Birds recede as the rain comes in |
+| Around 20 min | Distant thunder and synthetic hair scratching enter |
+| Around 30 min | Window taps and brown noise come forward |
+| 40–45 min | All Soundscapes layers fade to silence and the independent output stops |
+
+Layer sliders set maximum levels during automation. Activity changes the spacing of bird phrases, window taps and scratches. Change a slider without restarting. Choosing a mix or a different timeline starts the sequence from the beginning. Save mix stores the timeline and controls, never the playback position. Older MixesV1 presets open in Steady with the new sounds muted. The timeline is fixed in this preview. Hair scratch uses filtered noise and small random bursts, with no microphone or recordings.
+
 Soundscapes has its own WASAPI Shared worker. It can start with no track loaded, including when the idle music preference is Exclusive. For simultaneous music select **Audio → Output mode → WASAPI Shared**. Starting either source while the other needs the same endpoint exclusively shows a message and leaves the existing stream alone. Stopping music leaves the soundscape running. Stop, close, output changes and shutdown release the soundscape device. No web runtime, files, service login or network requests are required by the generator.
 
 The DSP runs at 48 kHz stereo. The independent implementation uses the At Anchor listening demo as a reference and adapts ideas from [CluckingSleep 0.2.0](https://github.com/caffinatedchicken/CluckingSleep/tree/474cc00ef620aaf3e786b763f8554e0e353bf60e) for the hum, falling drops, rain and rolling thunder. Filter coefficients are built in. There are no recording loops or runtime downloads. Presets contain only validated numeric controls. Music EQ, pitch and the spectrum feed remain independent.

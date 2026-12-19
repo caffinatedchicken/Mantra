@@ -5,11 +5,16 @@
 static HWND scene_window;
 static ScenePlayer scene_player;
 static HANDLE scene_thread;
-static BOOL scene_announced;
+static LONG scene_last_second;
 static const wchar_t scene_key[]=L"Software\\MANTRA\\Soundscapes\\MixesV1";
 static void scene_status(HWND h,const wchar_t *message){SetDlgItemTextW(h,5705,message);}
-static void scene_controls(HWND h,SceneMix mix){
+static void scene_controls(HWND h,SceneMix mix,BOOL restart){
     AcquireSRWLockExclusive(&scene_player.lock);
+    if(restart){
+        scene_player.revision++;
+        scene_last_second=-1;
+        InterlockedExchange(&scene_player.elapsed,0);
+    }
     scene_player.mix=mix;
     ReleaseSRWLockExclusive(&scene_player.lock);
     for(int i=0;i<SC_COUNT;i++){
@@ -21,11 +26,14 @@ static void scene_controls(HWND h,SceneMix mix){
         SetDlgItemTextW(h,5730+i,value);
     }
     SendDlgItemMessageW(h,5704,CB_SETCURSEL,mix.colour,0);
+    SendDlgItemMessageW(h,5706,CB_SETCURSEL,mix.program,0);
+    SetDlgItemTextW(h,5707,mix.program?L"Levels set each layer's maximum. The last part fades out.":L"Continuous mix. Choose a timeline to vary the layers.");
+
 }
 static BOOL scene_read(const wchar_t *name,SceneMix *mix){
-    DWORD size=sizeof(*mix);
-    return RegGetValueW(HKEY_CURRENT_USER,scene_key,name,RRF_RT_REG_BINARY,NULL,mix,&size)==ERROR_SUCCESS &&
-           size==sizeof(*mix) && scene_valid(mix);
+    BYTE data[sizeof(*mix)];DWORD size=sizeof(data);
+    return RegGetValueW(HKEY_CURRENT_USER,scene_key,name,RRF_RT_REG_BINARY,NULL,data,&size)==ERROR_SUCCESS &&
+           scene_decode(mix,data,size);
 }
 static BOOL scene_name(const wchar_t *name){
     size_t n=wcslen(name);
@@ -40,6 +48,7 @@ static void scene_save(HWND h,HWND combo){
         MessageBoxW(h,L"Type a custom name in the preset field first.",L"Soundscapes",MB_OK);SetFocus(combo);return;
     }
     int row=(int)SendMessageW(combo,CB_FINDSTRINGEXACT,-1,(LPARAM)name);
+    if(row==2){MessageBoxW(h,L"Choose a new name for your mix.",L"Soundscapes",MB_OK);return;}
     if(row>=0 && MessageBoxW(h,L"Replace this local mix?",L"Soundscapes",MB_YESNO|MB_DEFBUTTON2)!=IDYES)return;
     SceneMix mix=scene_player.mix;
     if(RegSetKeyValueW(HKEY_CURRENT_USER,scene_key,name,REG_BINARY,&mix,sizeof(mix))!=ERROR_SUCCESS){
@@ -54,7 +63,7 @@ static void scene_stop(void){
     WaitForSingleObject(scene_thread,INFINITE);
     CloseHandle(scene_thread);CloseHandle(scene_player.stop);
     scene_thread=scene_player.stop=NULL;
-    KillTimer(scene_window,1);scene_announced=FALSE;
+    KillTimer(scene_window,1);scene_last_second=-1;
     SetDlgItemTextW(scene_window,5701,L"Start");
     scene_status(scene_window,L"Stopped");
 }
@@ -66,6 +75,8 @@ static void scene_start(HWND h){
     if(!device || wcslen(device)>=ARRAYSIZE(scene_player.device)){
         scene_status(h,L"Choose an output device in the Audio menu.");return;
     }
+    scene_last_second=-1;
+    InterlockedExchange(&scene_player.elapsed,0);
     wcscpy(scene_player.device,device);
     scene_player.stop=CreateEventW(NULL,TRUE,FALSE,NULL);
     if(scene_player.stop)scene_thread=CreateThread(NULL,0,play_scene,&scene_player,0,NULL);
@@ -87,6 +98,10 @@ static INT_PTR CALLBACK scene_dialog(HWND h,UINT msg,WPARAM wp,LPARAM lp){
         SendMessageW(combo,CB_LIMITTEXT,48,0);
         SendMessageW(combo,CB_ADDSTRING,0,(LPARAM)L"At Anchor");
         SendMessageW(combo,CB_ADDSTRING,0,(LPARAM)L"Stone Hall");
+        SendMessageW(combo,CB_ADDSTRING,0,(LPARAM)L"The Sacred Grove");
+        SendDlgItemMessageW(h,5706,CB_ADDSTRING,0,(LPARAM)L"Steady");
+        SendDlgItemMessageW(h,5706,CB_ADDSTRING,0,(LPARAM)L"Forest to rain  ·  45 min");
+        SendDlgItemMessageW(h,5706,CB_ADDSTRING,0,(LPARAM)L"Forest to rain  ·  90 s preview");
         HKEY key;
         if(RegOpenKeyExW(HKEY_CURRENT_USER,scene_key,0,KEY_QUERY_VALUE,&key)==ERROR_SUCCESS){
             for(DWORD i=0;;i++){
@@ -105,19 +120,33 @@ static INT_PTR CALLBACK scene_dialog(HWND h,UINT msg,WPARAM wp,LPARAM lp){
         SendDlgItemMessageW(h,5704,CB_ADDSTRING,0,(LPARAM)L"Pink");
         SendDlgItemMessageW(h,5704,CB_ADDSTRING,0,(LPARAM)L"Brown");
         SendDlgItemMessageW(h,5704,CB_ADDSTRING,0,(LPARAM)L"White");
-        scene_controls(h,at_anchor);
+        scene_controls(h,at_anchor,TRUE);
         return TRUE;
     }
     case WM_TIMER:
         if(scene_thread && WaitForSingleObject(scene_thread,0)==WAIT_OBJECT_0){
             DWORD result=0;GetExitCodeThread(scene_thread,&result);
             scene_stop();
+            if(result==S_FALSE){scene_status(h,L"Timeline complete  ·  Press Start to replay");return TRUE;}
             wchar_t message[96];
             swprintf(message,96,L"Shared output unavailable (0x%08lX). Check Audio.",result);
             scene_status(h,message);
-        }else if(scene_thread && !scene_announced && InterlockedCompareExchange(&scene_player.running,0,0)){
-            scene_status(h,L"Playing locally  ·  WASAPI Shared");
-            scene_announced=TRUE;
+        }else if(scene_thread && InterlockedCompareExchange(&scene_player.running,0,0)){
+            LONG elapsed=InterlockedCompareExchange(&scene_player.elapsed,0,0);
+            int duration=scene_seconds[scene_player.mix.program];
+            if(!duration)elapsed=0;
+            if(elapsed==scene_last_second)return TRUE;
+            scene_last_second=elapsed;
+            if(!duration)scene_status(h,L"Playing locally  ·  WASAPI Shared");
+            else{
+                int minute=(int)(45*elapsed/duration);
+                const wchar_t *stage=minute<10?L"Forest":minute<20?L"Rainfall":
+                    minute<30?L"Thunder & hair scratch":minute<40?L"Window rain":L"Fading out";
+                wchar_t label[128];
+                swprintf(label,128,L"Playing locally  ·  %ls  ·  %02ld:%02ld / %02d:%02d",
+                         stage,elapsed/60,elapsed%60,duration/60,duration%60);
+                scene_status(h,label);
+            }
         }
         return TRUE;
     case WM_NOTIFY:{
@@ -132,7 +161,7 @@ static INT_PTR CALLBACK scene_dialog(HWND h,UINT msg,WPARAM wp,LPARAM lp){
             if(i<0 || i>=SC_COUNT)return FALSE;
             SceneMix mix=scene_player.mix;
             mix.value[i]=(int)SendMessageW((HWND)lp,TBM_GETPOS,0,0);
-            if(scene_valid(&mix))scene_controls(h,mix);
+            if(scene_valid(&mix))scene_controls(h,mix,FALSE);
             return TRUE;
         }
         break;
@@ -142,22 +171,28 @@ static INT_PTR CALLBACK scene_dialog(HWND h,UINT msg,WPARAM wp,LPARAM lp){
             return TRUE;
         }
         if(LOWORD(wp)==5703){scene_save(h,combo);return TRUE;}
+        if(LOWORD(wp)==5706 && HIWORD(wp)==CBN_SELCHANGE){
+            SceneMix mix=scene_player.mix;
+            mix.program=(int)SendDlgItemMessageW(h,5706,CB_GETCURSEL,0,0);
+            if(scene_valid(&mix))scene_controls(h,mix,TRUE);
+            return TRUE;
+        }
         if(LOWORD(wp)==5704 && HIWORD(wp)==CBN_SELCHANGE){
             SceneMix mix=scene_player.mix;
             mix.colour=(int)SendDlgItemMessageW(h,5704,CB_GETCURSEL,0,0);
-            if(scene_valid(&mix))scene_controls(h,mix);
+            if(scene_valid(&mix))scene_controls(h,mix,FALSE);
             return TRUE;
         }
         if(LOWORD(wp)==5702 && HIWORD(wp)==CBN_SELCHANGE){
             int row=(int)SendMessageW(combo,CB_GETCURSEL,0,0);
             if(row==CB_ERR)return FALSE;
-            SceneMix mix=row==0?at_anchor:stone_hall;
-            if(row>=2){
+            SceneMix mix=row==0?at_anchor:row==1?stone_hall:sacred_grove;
+            if(row>=3){
                 wchar_t name[50];
                 SendMessageW(combo,CB_GETLBTEXT,row,(LPARAM)name);
                 if(!scene_read(name,&mix)){MessageBoxW(h,L"Invalid or missing mix.",L"Soundscapes",MB_OK);return TRUE;}
             }
-            scene_controls(h,mix);return TRUE;
+            scene_controls(h,mix,TRUE);return TRUE;
         }
         if(LOWORD(wp)==IDCANCEL){DestroyWindow(h);return TRUE;}
         break;

@@ -188,6 +188,17 @@ def check_scene(owner):
     close_scene(h)
     h=open_scene(owner)
     choose_mix(h,2)
+    assert scene_text(h,5741)=="27%" and scene_text(h,5743)=="37%"
+    timeline=get_item(h,5706)
+    assert send(timeline,0x147,0,0)==1
+    assert send(timeline,0x14e,2,0)==2
+    send(h,273,5706|(1<<16),timeline)
+    start_scene(h)
+    until(lambda:"01:30" in scene_text(h,5705))
+    until(lambda:"00:01" in scene_text(h,5705))
+    send(h,273,5701,0)
+    choose_mix(h,3)
+    assert send(timeline,0x147,0,0)==0
     assert scene_text(h,5735)=="7.83 Hz"
     start_scene(h)
     verify(owner,"Shared",False)

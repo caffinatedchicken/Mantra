@@ -22,7 +22,63 @@ static double tone(int channel,int hz){
     }
     return 2*hypot(x,y)/SC_RATE;
 }
+static void check_grove(void){
+    // A mix saved by the first preview, including its original noise colour.
+    int old[]={38,35,10,30,200,600,20,15,5,13,SC_BROWN};
+    SceneMix mix;
+    assert(scene_decode(&mix,old,sizeof(old)));
+    assert(mix.colour==SC_BROWN && mix.program==SC_STEADY && mix.value[SC_HALL]==13);
+    assert(!mix.value[SC_BIRDS] && !mix.value[SC_SCRATCH] && mix.value[SC_ACTIVITY]==50);
+    old[10]=8;
+    assert(!scene_decode(&mix,old,sizeof(old)));
+    assert(!scene_decode(&mix,old,sizeof(old)-1));
+    assert(scene_decode(&mix,&sacred_grove,sizeof(mix)));
+    assert(!memcmp(&mix,&sacred_grove,sizeof(mix)));
+    mix.program=SC_PROGRAMS;
+    assert(!scene_valid(&mix));
+    mix=sacred_grove;
+    mix.program=SC_PREVIEW;
+    for(int sec=0;sec<=90;sec++){
+        double full[SC_COUNT],fast[SC_COUNT];
+        sc_targets(&sacred_grove,(uint64_t)sec*30*SC_RATE,full);
+        sc_targets(&mix,sec*SC_RATE,fast);
+        for(int i=0;i<SC_COUNT;i++){
+            assert(full[i]==fast[i] && fast[i]>=0 && fast[i]<=mix.value[i]);
+        }
+        if(sec==0)assert(fast[SC_BIRDS]>0 && !fast[SC_RAIN] && !fast[SC_NOISE]);
+        if(sec==40)assert(!fast[SC_BIRDS] && fast[SC_THUNDER]>0 && fast[SC_RAIN]>0);
+        if(sec==70)assert(fast[SC_GLASS]>0 && fast[SC_NOISE]>0 && fast[SC_SCRATCH]>0);
+        if(sec==90)assert(!fast[SC_MASTER]);
+    }
+    sc_init(&a,&mix,590);sc_init(&b,&mix,590);
+    for(int sec=0;sec<90;sec++){
+        double rms=render_second(&mix);
+        assert(rms>0);
+        if(sec==89)assert(rms<.001);
+        sc_render(&b,&mix,copy,1237);
+        sc_render(&b,&mix,copy+2474,SC_RATE-1237);
+        assert(!memcmp(samples,copy,sizeof(samples)));
+    }
+    assert(render_second(&mix)==0);
+    sc_restart(&a,&mix);
+    assert(render_second(&mix)>0);
+    mix.value[SC_MASTER]=0;
+    render_second(&mix);
+    assert(render_second(&mix)==0 && a.elapsed==3*SC_RATE);
+    // Each new sound is independently audible with all other channels muted.
+    for(int layer=SC_WIND;layer<=SC_SCRATCH;layer++){
+        mix=at_anchor;
+        mix.value[SC_OCEAN]=mix.value[SC_TONE]=mix.value[SC_NOISE]=0;
+        mix.value[layer]=60;
+        sc_init(&a,&mix,43);
+        double total=0;
+        for(int i=0;i<6;i++)total+=render_second(&mix);
+        assert(total>.001);
+    }
+    puts("PASS Sacred Grove automation, stereo layers, preview parity, end fade, restart and legacy mixes");
+}
 int main(void){
+    check_grove();
     SceneMix mix=at_anchor;
     assert(scene_valid(&mix) && scene_valid(&stone_hall));
     sc_init(&a,&mix,591);sc_init(&b,&mix,591);

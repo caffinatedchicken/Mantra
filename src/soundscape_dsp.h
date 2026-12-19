@@ -8,6 +8,7 @@
 // to the renderer. No sample files, callbacks, allocations or wall clock here.
 enum { SC_RATE=48000,SC_STEP=240 };
 static const double sc_tau=6.283185307179586;
+#include "soundscape_grove.h"
 typedef struct {double a,b;} ScMemory;
 typedef struct {double b0,b1,b2,a1,a2;} ScFilter;
 typedef struct {ScMemory section[2];} ScBand;
@@ -59,7 +60,10 @@ typedef struct {
 } ScChannel;
 typedef struct {
     uint32_t random;
-    uint64_t frame;
+    uint64_t frame,elapsed;
+    ScGrove grove;
+    double target[SC_COUNT];
+    int program;
     double control[SC_COUNT],colour[3],alpha[12],weight[12],sharedPink[12];
     ScChannel ch[2];
     ScWave waves[3];
@@ -96,18 +100,29 @@ static double sc_pink(ScSynth *s,double *memory,double noise){
     }
     return sum;
 }
+static void sc_restart(ScSynth *s,const SceneMix *mix){
+    s->program=mix->program;
+    s->elapsed=0;
+    sc_targets(mix,0,s->target);
+    if(mix->program!=SC_STEADY)
+        s->nextStorm=(double)s->frame/SC_RATE+scene_seconds[mix->program]*(20.0/45);
+    else s->nextStorm=(double)s->frame/SC_RATE+4;
+}
 static void sc_init(ScSynth *s,const SceneMix *mix,uint32_t seedValue){
     memset(s,0,sizeof(*s));s->random=seedValue?seedValue:1;
     for(int i=0;i<12;i++){
         s->alpha[i]=1-exp(-sc_tau*(12<<i)/SC_RATE);
         s->weight[i]=pow(s->alpha[i],-.535);
     }
-    for(int i=0;i<SC_COUNT;i++)s->control[i]=mix->value[i];
+    sc_restart(s,mix);
+    memcpy(s->control,s->target,sizeof(s->control));
+    s->grove.seed=s->random;
+    s->grove.nextBird=1.6;
     s->colour[mix->colour]=1;
     s->waves[0]=(ScWave){-1,.74,.96};
     s->waves[1]=(ScWave){3.8,.85,1.14};
     s->waves[2]=(ScWave){11.6,1.03,.96};
-    s->nextStorm=4;s->nextDrip=1.3;s->nextDrop=.2;
+    s->nextDrip=1.3;s->nextDrop=.2;
     s->dripAge=s->rainAge=1;
 }
 static double sc_bell(double t,double rise,double fall){
@@ -164,13 +179,20 @@ static double sc_drop(ScSynth *s,double t,int hall){
     return sc_sine(phase,f)*exp(-6*x)*fmin(1,x*25);
 }
 static void sc_render(ScSynth *s,const SceneMix *mix,float *out,unsigned frames){
-    for(unsigned n=0;n<frames;n++,s->frame++){
+    if(s->program!=mix->program)sc_restart(s,mix);
+    uint64_t limit=(uint64_t)scene_seconds[mix->program]*SC_RATE;
+    for(unsigned n=0;n<frames;n++,s->frame++,s->elapsed++){
+        if(limit && s->elapsed>=limit){
+            memset(out,0,2*(frames-n)*sizeof(float));
+            return;
+        }
+        if(s->elapsed%SC_STEP==0)sc_targets(mix,s->elapsed,s->target);
         double t=(double)s->frame/SC_RATE;
         if(s->frame%SC_STEP==0)sc_weather(s,t);
         double *p=s->control;
         for(int i=0;i<SC_COUNT;i++){
-            p[i]+=(mix->value[i]-p[i])*.001;
-            if(fabs(mix->value[i]-p[i])<.00001)p[i]=mix->value[i];
+            p[i]+=(s->target[i]-p[i])*.001;
+            if(fabs(s->target[i]-p[i])<.00001)p[i]=s->target[i];
         }
         for(int i=0;i<3;i++)s->colour[i]+=((mix->colour==i)-s->colour[i])*.001;
         double common=sc_pink(s,s->sharedPink,sc_white(s));
@@ -179,6 +201,9 @@ static void sc_render(ScSynth *s,const SceneMix *mix,float *out,unsigned frames)
         hum+=.36*sin(sc_tau*240*t)+.16*sin(sc_tau*360*t);
         s->thunder+=s->thunderStep;
         double roll=sc_white(s);
+        double grove[2]={0};
+        if(p[SC_WIND] || p[SC_BIRDS] || p[SC_GLASS] || p[SC_SCRATCH])
+            sc_grove(&s->grove,t,p,grove);
         for(int k=0;k<2;k++){
             ScChannel *c=&s->ch[k];
             for(int j=0;j<4;j++)c->env[j]+=c->step[j];
@@ -202,6 +227,7 @@ static void sc_render(ScSynth *s,const SceneMix *mix,float *out,unsigned frames)
             double x=sea*p[SC_OCEAN]/65+.34*noise*p[SC_NOISE]/48+
                      .14*tone*p[SC_TONE]/30+rainBed*p[SC_RAIN]/65+
                      thunder*p[SC_THUNDER]/70+.5*hum*p[SC_HUM]/50+hall*p[SC_HALL]/65;
+            x+=grove[k];
             x*=.078*(p[SC_MASTER]/55)*fmin(1,t/3);
             if(fabs(x)>.65){
                 double excess=fabs(x)-.65;

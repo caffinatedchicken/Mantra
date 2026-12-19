@@ -31,7 +31,7 @@ DWORD WINAPI play_scene(void *context){
     LARGE_INTEGER seedValue;
     QueryPerformanceCounter(&seedValue);
     HANDLE handles[]={p->stop,event};
-    unsigned fade=SC_RATE/20;
+    unsigned fade=SC_RATE/20,revision=0;
     for(;;){
         if(started){
             DWORD wait=stopping?WaitForSingleObject(event,300):WaitForMultipleObjects(2,handles,FALSE,2000);
@@ -44,8 +44,11 @@ DWORD WINAPI play_scene(void *context){
         UINT32 frames=capacity-padding;
         AcquireSRWLockShared(&p->lock);
         SceneMix target=p->mix;
+        unsigned request=p->revision;
         ReleaseSRWLockShared(&p->lock);
         if(!started)sc_init(s,&target,seedValue.LowPart);
+        else if(request!=revision)sc_restart(s,&target);
+        revision=request;
         BYTE *buffer=NULL;
         SC_CHECK(IAudioRenderClient_GetBuffer(render,frames,&buffer));
         float *samples=(float*)buffer;
@@ -61,6 +64,15 @@ DWORD WINAPI play_scene(void *context){
         if(!started){
             SC_CHECK(IAudioClient_Start(client));started=TRUE;
             InterlockedExchange(&p->running,1);
+        }
+        LONG elapsed=(LONG)(s->elapsed/SC_RATE);
+        InterlockedExchange(&p->elapsed,elapsed);
+        if(!stopping && target.program && elapsed>=scene_seconds[target.program]){
+            Sleep(1000*capacity/SC_RATE+2);
+            AcquireSRWLockShared(&p->lock);
+            BOOL finished=p->revision==revision;
+            ReleaseSRWLockShared(&p->lock);
+            if(finished){hr=S_FALSE;break;}
         }
         if(!fade){Sleep(1000*capacity/SC_RATE+2);break;}
     }
