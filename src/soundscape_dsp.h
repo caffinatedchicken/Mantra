@@ -9,6 +9,8 @@
 enum { SC_RATE=48000,SC_STEP=240 };
 static const double sc_tau=6.283185307179586;
 #include "soundscape_grove.h"
+#include "scene_abbey.h"
+#include "scene_effects.h"
 typedef struct {double a,b;} ScMemory;
 typedef struct {double b0,b1,b2,a1,a2;} ScFilter;
 typedef struct {ScMemory section[2];} ScBand;
@@ -64,6 +66,9 @@ typedef struct ScSynth {
     uint32_t random;
     uint64_t frame,elapsed;
     ScGrove grove;
+    ScAbbey abbey;
+    ScSpace space;
+    ScEq eq;
     SceneClip clip;
     SceneClipCursor cursor;
     unsigned clipRevision;
@@ -125,6 +130,8 @@ static void sc_init(ScSynth *s,const SceneMix *mix,uint32_t seedValue){
     sc_restart(s,mix);
     memcpy(s->control,s->target,sizeof(s->control));
     s->grove.seed=s->random;
+    s->abbey.seed=s->random;
+    sc_eq_target(&s->eq,mix,1);
     s->grove.nextBird=1.6;
     s->colour[mix->colour]=1;
     s->waves[0]=(ScWave){-1,.74,.96};
@@ -202,9 +209,12 @@ static void sc_render(ScSynth *s,const SceneMix *mix,float *out,unsigned frames)
             if(s->exportFrames)s->target[SC_MASTER]=mix->value[SC_MASTER];
         }
         double t=(double)s->frame/SC_RATE;
-        if(s->frame%SC_STEP==0)sc_weather(s,t);
+        if(s->frame%SC_STEP==0){
+            sc_weather(s,t);
+            sc_eq_target(&s->eq,mix,0);
+        }
         double *p=s->control;
-        for(int i=0;i<SC_COUNT;i++){
+        for(int i=0;i<SC_SUB;i++){
             p[i]+=(s->target[i]-p[i])*.001;
             if(fabs(s->target[i]-p[i])<.00001)p[i]=s->target[i];
         }
@@ -224,6 +234,9 @@ static void sc_render(ScSynth *s,const SceneMix *mix,float *out,unsigned frames)
         double grove[2]={0};
         if(p[SC_WIND] || p[SC_BIRDS] || p[SC_GLASS] || p[SC_SCRATCH])
             sc_grove(&s->grove,t,p,grove);
+        double music[2]={0},bass=0,pair[2],send[2];
+        if(p[SC_MONK] || p[SC_CHOIR] || p[SC_DEEP] || p[SC_MUSIC])
+            sc_abbey(&s->abbey,p,music,&bass);
         for(int k=0;k<2;k++){
             ScChannel *c=&s->ch[k];
             for(int j=0;j<4;j++)c->env[j]+=c->step[j];
@@ -250,7 +263,17 @@ static void sc_render(ScSynth *s,const SceneMix *mix,float *out,unsigned frames)
             x+=grove[k];
             // Add before master gain, timeline fade and the shared soft limiter.
             if(s->clip.pcm)x+=imported[k]*s->clipRamp*p[SC_CLIP]/10;
-            x*=.078*(p[SC_MASTER]/55)*(s->exportFrames?1:fmin(1,t/3));
+            // Keep the binaural pair out of the cross-channel sends and
+            // the sub-bass centred. Each dry path still reaches the EQ.
+            send[k]=x-.14*tone*p[SC_TONE]/30+music[k];
+            pair[k]=x+music[k]+bass;
+        }
+        sc_space(&s->space,p,send,pair);
+        double gain=.078*(p[SC_MASTER]/55)*(s->exportFrames?1:fmin(1,t/3));
+        pair[0]*=gain;pair[1]*=gain;
+        sc_eq_tick(&s->eq,pair);
+        for(int k=0;k<2;k++){
+            double x=pair[k];
             if(fabs(x)>.65){
                 double excess=fabs(x)-.65;
                 x=copysign(.65+.25*excess/(.25+excess),x);

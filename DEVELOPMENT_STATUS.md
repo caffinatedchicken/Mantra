@@ -2,6 +2,14 @@
 
 Based on 0.57. The test ZIP retains the released build number. Open **Windows → Soundscapes** and press **Start**. At Anchor mixes a changing stereo sea, pink noise and 200/206 Hz tones. Use stereo headphones for binaural tones. The left channel plays the base frequency and the right plays the base plus the difference. Select Stone Hall for a warm hum and echoing drops. Type a new mix name in the preset field and select **Save mix** to store the settings locally. Opening the window always starts silent.
 
+### The Sunken Abbey and Music & EQ
+
+Choose **The Sunken Abbey** from **Mix** and press **Start**. Open **Music & EQ…** to adjust Monk hum, Choir, Deep bass and Ambient separately, or add them to any other soundscape. The local synthesizer creates staggered vowel sounds, slowly overlapping chords, bass swells and occasional chimes. Each playback varies. These are synthesized voices with no lyrics or recorded samples.
+
+**Reverb** and **Echo** add space to the environmental, vocal, pad and clip layers. The binaural tones and deep bass stay dry. The six Soundscapes EQ bands range from −12 to +12 dB. **Bass boost** sets Sub bass to +4 dB and Bass to +6 dB. **Flat EQ** resets all six gains without changing the mix or the music player's EQ. The new panel follows the active mix and can stay open during playback.
+
+**Save mix** stores these settings. Older presets open with all new layers and effects off and the EQ flat. Both playback and FLAC export use the same generator, effects, dedicated EQ and final peak control. Live snapshots retain the current chord, synth phases and effect tails.
+
 ### Soundscapes FLAC export
 
 Choose **Export FLAC…** while playing to capture the current mix from that point forward. The levels of automated layers stay at their current balance while waves, weather, tones and the selected local clip keep moving. To export a whole timeline instead, stop Soundscapes first. The timeline then fits the requested length without changing the pitch. There is no recording history.

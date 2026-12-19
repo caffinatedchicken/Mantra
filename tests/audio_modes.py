@@ -374,6 +374,42 @@ def check_export(h):
             else:winreg.SetValueEx(key,"Adapter",0,old[1],old[0])
     print("PASS FLAC live snapshot under Proxy Lock, 24-bit stereo, clip, fades, music isolation, cancel and no overwrite")
 
+def check_music_panel(h,owner):
+    title="MANTRA · Soundscapes · Music & EQ"
+    choose_mix(h,3)
+    assert scene_text(h,5702)=="The Sunken Abbey"
+    post(h,273,5754,0)
+    panel=until(lambda:find("#32770",title))
+    until(lambda:scene_text(panel,5930)=="53%")
+    assert scene_text(panel,5931)=="48%" and scene_text(panel,5932)=="50%"
+    assert scene_text(panel,5933)=="46%" and scene_text(panel,5934)=="64%"
+    assert scene_text(panel,5935)=="18%"
+    def adjust(id,v):
+        slider=get_item(panel,id)
+        send(slider,0x405,1,v)
+        send(panel,0x114,0,slider)
+    adjust(5921,-3)
+    adjust(5914,79)
+    send(panel,273,5950,0)
+    assert scene_text(panel,5936)=="+4 dB" and scene_text(panel,5937)=="+6 dB"
+    assert scene_text(panel,5941)=="-3 dB"
+    verify(owner,"Shared",False)
+    name=c.create_unicode_buffer("Evening chant")
+    send(get_item(h,5702),12,0,c.addressof(name))
+    send(h,273,5703,0)
+    send(panel,273,5951,0)
+    assert all(scene_text(panel,i)=="0 dB" for i in range(5936,5942))
+    choose_mix(h,0)
+    assert all(scene_text(panel,i)=="0%" for i in range(5930,5936))
+    row=send(get_item(h,5702),0x158,-1,c.addressof(name)) # CB_FINDSTRINGEXACT
+    assert row>=4
+    choose_mix(h,row)
+    assert scene_text(panel,5934)=="79%" and scene_text(panel,5941)=="-3 dB"
+    assert scene_text(panel,5937)=="+6 dB" and scene_text(h,5701)=="Stop"
+    close_scene(h)
+    until(lambda:not find("#32770",title))
+    print("PASS Abbey mix, separate six-band EQ, live bass boost, flat, effects, preset recall and window lifetime")
+
 def check_scene(owner):
     h=open_scene(owner)
     assert scene_text(h,5734)=="200 Hz" and scene_text(h,5735)=="6.00 Hz"
@@ -402,7 +438,7 @@ def check_scene(owner):
     until(lambda:"01:30" in scene_text(h,5705))
     until(lambda:"00:01" in scene_text(h,5705))
     send(h,273,5701,0)
-    choose_mix(h,3)
+    choose_mix(h,4)
     assert scene_text(h,5750)==clip_name
     assert send(timeline,0x147,0,0)==0
     assert scene_text(h,5735)=="7.83 Hz"
@@ -413,7 +449,7 @@ def check_scene(owner):
     play(owner)
     verify(owner,"Shared",False)
     check_export(h)
-    close_scene(h)
+    check_music_panel(h,owner)
     verify(owner,"Shared",False)
     clip_path.unlink()
     print("PASS Soundscapes local preset, frequency edit, independent play, stop and close")

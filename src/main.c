@@ -1186,7 +1186,8 @@ int WINAPI wWinMain(HINSTANCE instance,HINSTANCE previous,LPWSTR cmd,int show){
             SendMessageW(win,WM_COMMAND,MENU_FIRST,0);
             continue;
         }
-        if(!(scene_window && IsDialogMessageW(scene_window,&m)) && !forge_key(&m) && !metadata_key(&m) && !rabbit_dialog_key(&m) && !(roulette_window && IsDialogMessageW(roulette_window,&m)) &&
+        if(!(scene_music_window && IsDialogMessageW(scene_music_window,&m)) &&
+           !(scene_window && IsDialogMessageW(scene_window,&m)) && !forge_key(&m) && !metadata_key(&m) && !rabbit_dialog_key(&m) && !(roulette_window && IsDialogMessageW(roulette_window,&m)) &&
            !(floats[0] && IsDialogMessageW(floats[0],&m)) &&
            !(floats[1] && IsDialogMessageW(floats[1],&m)) && !IsDialogMessageW(h,&m)){
             TranslateMessage(&m);DispatchMessageW(&m);

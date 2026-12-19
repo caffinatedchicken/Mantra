@@ -154,7 +154,64 @@ static void check_export(void){
     assert(render_second(&mix)>0 && a.target[SC_THUNDER]>0 && a.target[SC_BIRDS]==0);
     puts("PASS Soundscapes export snapshot, clip, stereo PCM24, fade endpoints and timeline modes");
 }
+static void check_abbey(void){
+    SceneClipMixV1 legacy={{55,65,48,30,200,600,0,0,0,0,0,0,0,0,50,35,10},SC_PINK,SC_STEADY,L"Rain"};
+    SceneMix m;
+    assert(scene_decode(&m,&legacy,sizeof(legacy)) && !wcscmp(m.clip,L"Rain"));
+    for(int i=SC_MONK;i<SC_COUNT;i++)assert(!m.value[i]);
+    m.value[SC_AIR]=-13;assert(!scene_valid(&m));
+    m.value[SC_AIR]=13;assert(!scene_valid(&m));
+    for(int i=SC_MONK;i<=SC_MUSIC;i++){
+        m=sunken_abbey;
+        for(int j=SC_MONK;j<=SC_ECHO;j++)if(j!=i)m.value[j]=0;
+        sc_init(&a,&m,11);
+        for(int j=0;j<4;j++)render_second(&m);
+        assert(render_second(&m)>.003);
+        if(i==SC_DEEP)for(int j=0;j<SC_RATE;j++)assert(samples[2*j]==samples[2*j+1]);
+    }
+    m=sunken_abbey;
+    m.value[SC_SUB]=4;m.value[SC_BASS]=6;m.value[SC_AIR]=-3;
+    sc_init(&a,&m,1);
+    assert(eq_response_db(&a.eq.current,62.5,SC_RATE)>5.9);
+    assert(eq_response_db(&a.eq.current,16000,SC_RATE)<-2.9);
+    b=a;
+    for(int j=0;j<21;j++){
+        assert(render_second(&m)>.002);
+        sc_render(&b,&m,copy,1237);
+        sc_render(&b,&m,copy+2474,SC_RATE-1237);
+        assert(!memcmp(samples,copy,sizeof(samples)));
+    }
+    assert(a.abbey.step==3);
+    static unsigned char pcm[SC_RATE*SC_BYTES];
+    sc_prepare_export(&b,&m,1,SC_RATE);
+    render_second(&m);
+    sc_pcm24(&b,&m,0,0,copy,pcm,SC_RATE);
+    assert(!memcmp(samples,copy,sizeof(samples)));
+    // A flat EQ after the edit ramp must match a renderer that never used it.
+    b=a;
+    for(int i=SC_SUB;i<SC_COUNT;i++)m.value[i]=0;
+    sc_eq_target(&b.eq,&m,1);
+    render_second(&m);sc_render(&b,&m,copy,SC_RATE);
+    assert(!a.eq.remaining && !memcmp(samples+SC_BLEND*2,copy+SC_BLEND*2,sizeof(samples)-SC_BLEND*2*sizeof(float)));
+    // Verify a discrete echo and a sustained, decaying room tail.
+    for(int fx=SC_ROOM;fx<=SC_ECHO;fx++){
+        memset(&a.space,0,sizeof(a.space));
+        double levels[SC_COUNT]={0},early=0,late=0;
+        levels[fx]=100;
+        for(int i=0;i<5*SC_RATE;i++){
+            double send[2]={i==0?1.:0.,0},pair[2]={0};
+            sc_space(&a.space,levels,send,pair);
+            if(fx==SC_ECHO && i==44496)assert(pair[1]>.1);
+            double power=pair[0]*pair[0]+pair[1]*pair[1];
+            if(i<SC_RATE)early+=power;
+            if(i>=4*SC_RATE)late+=power;
+        }
+        assert(early>late && late>0);
+    }
+    puts("PASS Abbey layers, preset migration, EQ boost, bypass, room tail, echo and FLAC parity");
+}
 int main(void){
+    check_abbey();
     check_export();
     check_clips();
     check_grove();

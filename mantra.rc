@@ -484,8 +484,59 @@ BEGIN
     LTEXT "Loop fade", -1, 285, 315, 70, 13
     CONTROL "Loop fade", 5726, "msctls_trackbar32", 0x50010010, 356, 313, 126, 17
     RTEXT "", 5746, 483, 315, 42, 13
-    CTEXT "Stopped  ·  Uses the selected audio output in Shared mode", 5705, 9, 345, 434, 13
+    PUSHBUTTON "Music && EQ…", 5754, 9, 342, 84, 18
+    CTEXT "Stopped  ·  Uses the selected audio output in Shared mode", 5705, 97, 345, 348, 13
     PUSHBUTTON "Export FLAC…", 5753, 450, 342, 84, 18
+END
+
+5900 DIALOGEX 0, 0, 544, 226
+STYLE 0x80ca00c0
+CAPTION "MANTRA · Soundscapes · Music & EQ"
+FONT 9, "Segoe UI"
+BEGIN
+    GROUPBOX "Ambient music", -1, 9, 7, 260, 103
+    GROUPBOX "Space", -1, 9, 114, 260, 62
+    GROUPBOX "Simple EQ  ·  Soundscapes only", -1, 275, 7, 260, 169
+    LTEXT "Monk hum", -1, 19, 24, 65, 13
+    CONTROL "Monk hum", 5910, "msctls_trackbar32", 0x50010010, 85, 22, 129, 17
+    RTEXT "", 5930, 215, 24, 45, 13
+    LTEXT "Choir", -1, 19, 46, 65, 13
+    CONTROL "Choir", 5911, "msctls_trackbar32", 0x50010010, 85, 44, 129, 17
+    RTEXT "", 5931, 215, 46, 45, 13
+    LTEXT "Deep bass", -1, 19, 68, 65, 13
+    CONTROL "Deep bass", 5912, "msctls_trackbar32", 0x50010010, 85, 66, 129, 17
+    RTEXT "", 5932, 215, 68, 45, 13
+    LTEXT "Ambient", -1, 19, 90, 65, 13
+    CONTROL "Ambient", 5913, "msctls_trackbar32", 0x50010010, 85, 88, 129, 17
+    RTEXT "", 5933, 215, 90, 45, 13
+    LTEXT "Reverb", -1, 19, 131, 65, 13
+    CONTROL "Reverb", 5914, "msctls_trackbar32", 0x50010010, 85, 129, 129, 17
+    RTEXT "", 5934, 215, 131, 45, 13
+    LTEXT "Echo", -1, 19, 153, 65, 13
+    CONTROL "Echo", 5915, "msctls_trackbar32", 0x50010010, 85, 151, 129, 17
+    RTEXT "", 5935, 215, 153, 45, 13
+    LTEXT "Sub bass", -1, 285, 24, 65, 13
+    CONTROL "Sub bass", 5916, "msctls_trackbar32", 0x50010010, 351, 22, 129, 17
+    RTEXT "", 5936, 481, 24, 45, 13
+    LTEXT "Bass", -1, 285, 46, 65, 13
+    CONTROL "Bass", 5917, "msctls_trackbar32", 0x50010010, 351, 44, 129, 17
+    RTEXT "", 5937, 481, 46, 45, 13
+    LTEXT "Warmth", -1, 285, 68, 65, 13
+    CONTROL "Warmth", 5918, "msctls_trackbar32", 0x50010010, 351, 66, 129, 17
+    RTEXT "", 5938, 481, 68, 45, 13
+    LTEXT "Clarity", -1, 285, 90, 65, 13
+    CONTROL "Clarity", 5919, "msctls_trackbar32", 0x50010010, 351, 88, 129, 17
+    RTEXT "", 5939, 481, 90, 45, 13
+    LTEXT "Treble", -1, 285, 112, 65, 13
+    CONTROL "Treble", 5920, "msctls_trackbar32", 0x50010010, 351, 110, 129, 17
+    RTEXT "", 5940, 481, 112, 45, 13
+    LTEXT "Air", -1, 285, 134, 65, 13
+    CONTROL "Air", 5921, "msctls_trackbar32", 0x50010010, 351, 132, 129, 17
+    RTEXT "", 5941, 481, 134, 45, 13
+    PUSHBUTTON "Bass boost", 5950, 285, 151, 77, 17
+    PUSHBUTTON "Flat EQ", 5951, 370, 151, 68, 17
+    LTEXT "Ambient adds slowly changing chords and chimes. Use Save mix in Soundscapes to keep these settings.", -1, 13, 187, 374, 28
+    DEFPUSHBUTTON "Close", 2, 450, 189, 84, 18
 END
 
 5800 DIALOGEX 0, 0, 366, 202

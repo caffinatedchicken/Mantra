@@ -3,12 +3,22 @@
 #include "soundscape.h"
 #include "scene_clip_dialog.h"
 
-static HWND scene_window;
+static HWND scene_window,scene_music_window;
 static ScenePlayer scene_player;
 static HANDLE scene_thread;
 static LONG scene_last_second;
 static const wchar_t scene_key[]=L"Software\\MANTRA\\Soundscapes\\MixesV1";
 static void scene_status(HWND h,const wchar_t *message){SetDlgItemTextW(h,5705,message);}
+static void scene_music_display(const SceneMix *mix){
+    if(!scene_music_window)return;
+    for(int i=SC_MONK;i<SC_COUNT;i++){
+        int id=5910+i-SC_MONK,v=mix->value[i];
+        SendDlgItemMessageW(scene_music_window,id,TBM_SETPOS,TRUE,v);
+        wchar_t value[24];
+        swprintf(value,24,i<SC_SUB?L"%d%%":v>0?L"+%d dB":L"%d dB",v);
+        SetDlgItemTextW(scene_music_window,id+20,value);
+    }
+}
 static void scene_controls(HWND h,SceneMix mix,BOOL restart){
     SceneClip replacement={0};
     BOOL change=wcscmp(mix.clip,scene_player.mix.clip)!=0;
@@ -38,7 +48,8 @@ static void scene_controls(HWND h,SceneMix mix,BOOL restart){
     scene_player.mix=mix;
     ReleaseSRWLockExclusive(&scene_player.lock);
     free(old);
-    for(int i=0;i<SC_COUNT;i++){
+    scene_music_display(&mix);
+    for(int i=0;i<SC_MONK;i++){
         int v=mix.value[i];
         SendDlgItemMessageW(h,5710+i,TBM_SETPOS,TRUE,v);
         wchar_t value[32];
@@ -59,7 +70,8 @@ static BOOL scene_read(const wchar_t *name,SceneMix *mix){
 }
 static BOOL scene_name(const wchar_t *name){
     size_t n=wcslen(name);
-    if(!n || n>48 || name[0]==' ' || name[n-1]==' ' || !_wcsicmp(name,L"At Anchor") || !_wcsicmp(name,L"Stone Hall"))return FALSE;
+    if(!n || n>48 || name[0]==' ' || name[n-1]==' ' || !_wcsicmp(name,L"At Anchor") || !_wcsicmp(name,L"Stone Hall") ||
+       !_wcsicmp(name,L"The Sacred Grove") || !_wcsicmp(name,L"The Sunken Abbey"))return FALSE;
     for(size_t i=0;i<n;i++)if(name[i]<32)return FALSE;
     return TRUE;
 }
@@ -70,7 +82,6 @@ static void scene_save(HWND h,HWND combo){
         MessageBoxW(h,L"Type a custom name in the preset field first.",L"Soundscapes",MB_OK);SetFocus(combo);return;
     }
     int row=(int)SendMessageW(combo,CB_FINDSTRINGEXACT,-1,(LPARAM)name);
-    if(row==2){MessageBoxW(h,L"Choose a new name for your mix.",L"Soundscapes",MB_OK);return;}
     if(row>=0 && MessageBoxW(h,L"Replace this local mix?",L"Soundscapes",MB_YESNO|MB_DEFBUTTON2)!=IDYES)return;
     SceneMix mix=scene_player.mix;
     if(RegSetKeyValueW(HKEY_CURRENT_USER,scene_key,name,REG_BINARY,&mix,sizeof(mix))!=ERROR_SUCCESS){
@@ -111,6 +122,39 @@ static void scene_start(HWND h){
     SetDlgItemTextW(h,5701,L"Stop");
     scene_status(h,L"Opening selected output…");
 }
+static INT_PTR CALLBACK scene_music_dialog(HWND h,UINT msg,WPARAM wp,LPARAM lp){
+    if(msg==WM_INITDIALOG){
+        scene_music_window=h;
+        theme_dialog(h);
+        for(int i=SC_MONK;i<SC_COUNT;i++)
+            SendDlgItemMessageW(h,5910+i-SC_MONK,TBM_SETRANGE,FALSE,MAKELONG(scene_min(i),scene_max(i)));
+        scene_music_display(&scene_player.mix);
+        return TRUE;
+    }
+    if(msg==WM_NOTIFY){
+        NMHDR *note=(NMHDR*)lp;
+        if(note->code==NM_CUSTOMDRAW && note->idFrom>=5910 && note->idFrom<5910+SC_COUNT-SC_MONK)
+            return eq_draw_slider(h,(NMCUSTOMDRAW*)lp);
+    }
+    if(msg==WM_HSCROLL && lp){
+        int i=SC_MONK+GetDlgCtrlID((HWND)lp)-5910;
+        if(i<SC_MONK || i>=SC_COUNT)return FALSE;
+        SceneMix mix=scene_player.mix;
+        mix.value[i]=(int)SendMessageW((HWND)lp,TBM_GETPOS,0,0);
+        if(scene_valid(&mix))scene_controls(scene_window,mix,FALSE);
+        return TRUE;
+    }
+    if(msg==WM_COMMAND && (LOWORD(wp)==5950 || LOWORD(wp)==5951)){
+        SceneMix mix=scene_player.mix;
+        if(LOWORD(wp)==5950){mix.value[SC_SUB]=4;mix.value[SC_BASS]=6;}
+        else for(int i=SC_SUB;i<SC_COUNT;i++)mix.value[i]=0;
+        scene_controls(scene_window,mix,FALSE);
+        return TRUE;
+    }
+    if(msg==WM_CLOSE || (msg==WM_COMMAND && LOWORD(wp)==IDCANCEL)){DestroyWindow(h);return TRUE;}
+    if(msg==WM_DESTROY)scene_music_window=NULL;
+    return FALSE;
+}
 static INT_PTR CALLBACK scene_dialog(HWND h,UINT msg,WPARAM wp,LPARAM lp){
     HWND combo=GetDlgItem(h,5702);
     switch(msg){
@@ -121,6 +165,7 @@ static INT_PTR CALLBACK scene_dialog(HWND h,UINT msg,WPARAM wp,LPARAM lp){
         SendMessageW(combo,CB_ADDSTRING,0,(LPARAM)L"At Anchor");
         SendMessageW(combo,CB_ADDSTRING,0,(LPARAM)L"Stone Hall");
         SendMessageW(combo,CB_ADDSTRING,0,(LPARAM)L"The Sacred Grove");
+        SendMessageW(combo,CB_ADDSTRING,0,(LPARAM)L"The Sunken Abbey");
         SendDlgItemMessageW(h,5706,CB_ADDSTRING,0,(LPARAM)L"Steady");
         SendDlgItemMessageW(h,5706,CB_ADDSTRING,0,(LPARAM)L"Forest to rain  ·  45 min");
         SendDlgItemMessageW(h,5706,CB_ADDSTRING,0,(LPARAM)L"Forest to rain  ·  90 s preview");
@@ -137,7 +182,7 @@ static INT_PTR CALLBACK scene_dialog(HWND h,UINT msg,WPARAM wp,LPARAM lp){
             RegCloseKey(key);
         }
         SendMessageW(combo,CB_SETCURSEL,0,0);
-        for(int i=0;i<SC_COUNT;i++)
+        for(int i=0;i<SC_MONK;i++)
             SendDlgItemMessageW(h,5710+i,TBM_SETRANGE,FALSE,MAKELONG(scene_min(i),scene_max(i)));
         SendDlgItemMessageW(h,5704,CB_ADDSTRING,0,(LPARAM)L"Pink");
         SendDlgItemMessageW(h,5704,CB_ADDSTRING,0,(LPARAM)L"Brown");
@@ -175,14 +220,14 @@ static INT_PTR CALLBACK scene_dialog(HWND h,UINT msg,WPARAM wp,LPARAM lp){
         return TRUE;
     case WM_NOTIFY:{
         NMHDR *note=(NMHDR*)lp;
-        if(note->code==NM_CUSTOMDRAW && note->idFrom>=5710 && note->idFrom<5710+SC_COUNT)
+        if(note->code==NM_CUSTOMDRAW && note->idFrom>=5710 && note->idFrom<5710+SC_MONK)
             return eq_draw_slider(h,(NMCUSTOMDRAW*)lp);
         break;
     }
     case WM_HSCROLL:
         if(lp){
             int i=GetDlgCtrlID((HWND)lp)-5710;
-            if(i<0 || i>=SC_COUNT)return FALSE;
+            if(i<0 || i>=SC_MONK)return FALSE;
             SceneMix mix=scene_player.mix;
             mix.value[i]=(int)SendMessageW((HWND)lp,TBM_GETPOS,0,0);
             if(scene_valid(&mix))scene_controls(h,mix,FALSE);
@@ -190,6 +235,13 @@ static INT_PTR CALLBACK scene_dialog(HWND h,UINT msg,WPARAM wp,LPARAM lp){
         }
         break;
     case WM_COMMAND:
+        if(LOWORD(wp)==5754){
+            HWND panel=scene_music_window;
+            if(!panel)panel=CreateDialogParamW(GetModuleHandleW(NULL),MAKEINTRESOURCEW(5900),h,scene_music_dialog,0);
+            if(panel){ShowWindow(panel,SW_RESTORE);SetForegroundWindow(panel);}
+            else MessageBoxW(h,L"Could not open Music & EQ.",L"Soundscapes",MB_OK);
+            return TRUE;
+        }
         if(LOWORD(wp)==5753){scene_export_open(h,&scene_player);return TRUE;}
         if(LOWORD(wp)==5751){
             ClipDialog d={0};
@@ -228,8 +280,8 @@ static INT_PTR CALLBACK scene_dialog(HWND h,UINT msg,WPARAM wp,LPARAM lp){
         if(LOWORD(wp)==5702 && HIWORD(wp)==CBN_SELCHANGE){
             int row=(int)SendMessageW(combo,CB_GETCURSEL,0,0);
             if(row==CB_ERR)return FALSE;
-            SceneMix mix=row==0?at_anchor:row==1?stone_hall:sacred_grove;
-            if(row>=3){
+            SceneMix mix=row==0?at_anchor:row==1?stone_hall:row==2?sacred_grove:sunken_abbey;
+            if(row>=4){
                 wchar_t name[50];
                 SendMessageW(combo,CB_GETLBTEXT,row,(LPARAM)name);
                 if(!scene_read(name,&mix)){MessageBoxW(h,L"Invalid or missing mix.",L"Soundscapes",MB_OK);return TRUE;}
