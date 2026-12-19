@@ -170,6 +170,61 @@ def choose_mix(h,index):
     assert send(get_item(h,5702),0x14e,index,0)==index # CB_SETCURSEL
     send(h,273,5702|(1<<16),get_item(h,5702))
 
+def protected_browse(d,source,edit):
+    # Point the saved entry at the parent so this works on localized desktops.
+    parent=source.parent.parent
+    (source.parent/"unrelated.txt").write_text("filtered out")
+    junction=parent/"link"
+    subprocess.run(["cmd.exe","/d","/c","mklink","/J",str(junction),str(source.parent)],check=True)
+    def row(box,id,name):
+        text=c.create_unicode_buffer(name)
+        return send(get_item(box,id),0x1a2,-1,c.addressof(text)) # LB_FINDSTRINGEXACT
+    def open_row(box,id,name):
+        index=row(box,id,name)
+        assert index>=0,name
+        listing=get_item(box,id)
+        assert send(listing,0x186,index,0)==index # LB_SETCURSEL
+        send(box,273,id|(2<<16),listing) # LBN_DBLCLK
+    def browse():
+        post(d,273,5762,0)
+        box=until(lambda:find("#32770","Choose local audio or video"))
+        until(lambda:get_item(box,5788))
+        return box
+    with winreg.CreateKeyEx(winreg.HKEY_CURRENT_USER,r"Software\MANTRA\ChickenShield",0,winreg.KEY_READ|winreg.KEY_WRITE) as key:
+        try:old=winreg.QueryValueEx(key,"Adapter")
+        except FileNotFoundError:old=None
+        try:
+            for kind,value in [(winreg.REG_SZ,"CLUCKIFY-v1"),(winreg.REG_BINARY,bytes(range(16)))]:
+                winreg.SetValueEx(key,"Adapter",0,kind,value)
+                saved=parent/"prior.wav"
+                edit(d,5761,saved)
+                box=browse()
+                assert Path(scene_text(box,5787))==parent
+                assert row(box,5788,"link")==-1
+                for invalid in [r"\\fixture.invalid\share\sound.wav",junction/source.name]:
+                    edit(box,2881,invalid)
+                    send(box,273,1,0)
+                    assert "blocked" in scene_text(box,2882)
+                open_row(box,5788,source.parent.name)
+                assert Path(scene_text(box,5787))==source.parent
+                assert row(box,5789,"unrelated.txt")==-1
+                send(box,273,5783,0)
+                assert Path(scene_text(box,5787))==parent
+                send(box,273,5782,0)
+                assert Path(scene_text(box,5787))==source.parent
+                send(box,273,2,0)
+                until(lambda:not find("#32770","Choose local audio or video"))
+                assert Path(scene_text(d,5761))==saved
+                box=browse()
+                open_row(box,5788,source.parent.name)
+                open_row(box,5789,source.name)
+                until(lambda:Path(scene_text(d,5761))==source)
+        finally:
+            if old is None:winreg.DeleteValue(key,"Adapter")
+            else:winreg.SetValueEx(key,"Adapter",0,old[1],old[0])
+            junction.rmdir()
+    print("PASS local clip browser, CLUCKIFY and adapter, file filter, cancel, Up, Back, blocked UNC and junction")
+
 def check_import(h):
     import os
     import hashlib
@@ -191,7 +246,8 @@ def check_import(h):
             time.sleep(.05)
         raise AssertionError((prefix,label))
     with tempfile.TemporaryDirectory() as folder:
-        source=Path(folder)/"test clip.mp4"
+        source=Path(folder)/"Fugle og regn ÆØÅ"/"test clip.mp4"
+        source.parent.mkdir()
         subprocess.run([imageio_ffmpeg.get_ffmpeg_exe(),"-nostdin","-v","error",
                         "-f","lavfi","-i","color=size=128x72:rate=5",
                         "-f","lavfi","-i","aevalsrc=0.1*sin(440*2*PI*t)|0.1*sin(660*2*PI*t):s=44100",
@@ -202,7 +258,7 @@ def check_import(h):
         edit(d,5761,"https://fixture.invalid/sample.mp4")
         post(d,273,5766,0)
         expect(d,"Choose a local file")
-        edit(d,5761,source)
+        protected_browse(d,source,edit)
         edit(d,5763,"00:00:02")
         edit(d,5764,"00:00:01")
         post(d,273,5767,0)

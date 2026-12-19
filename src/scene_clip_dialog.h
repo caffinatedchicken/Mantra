@@ -122,12 +122,14 @@ static INT_PTR CALLBACK clip_dialog(HWND h,UINT msg,WPARAM wp,LPARAM lp){
     switch(LOWORD(wp)){
     case 5762:{
         WCHAR path[MAX_PATH]={0};
+        GetDlgItemTextW(h,5761,path,MAX_PATH);
+        if(!shield_plain_local(path))path[0]=0;
         OPENFILENAMEW picker={0};picker.lStructSize=sizeof(picker);picker.hwndOwner=h;
         picker.lpstrFilter=L"Audio or video\0*.mp4;*.m4a;*.webm;*.mkv;*.flac;*.mp3;*.wav\0";
         picker.lpstrTitle=L"Choose local audio or video";
         picker.lpstrFile=path;picker.nMaxFile=MAX_PATH;
         picker.Flags=OFN_NOCHANGEDIR|OFN_FILEMUSTEXIST|OFN_DONTADDTORECENT;
-        if(shield_file_picker(&picker,FALSE,FALSE))SetDlgItemTextW(h,5761,path);
+        if(shield_file_picker_mode(&picker,FALSE,FALSE,TRUE))SetDlgItemTextW(h,5761,path);
         return TRUE;
     }
     case 5766:

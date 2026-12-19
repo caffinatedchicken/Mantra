@@ -429,3 +429,4 @@ extern "C" void forge_close(){if(auto h=rabbit::mix_export::window)DestroyWindow
 #include "vault_ui.inc"
 
 #include "scene_import.inc"
+#include "shield_local_picker.inc"
