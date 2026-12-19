@@ -408,3 +408,242 @@ BEGIN
     PUSHBUTTON "Close",2,311,263,72,18
     LTEXT "",5442,12,288,371,29,0x80
 END
+
+5700 DIALOGEX 0, 0, 544, 366
+STYLE 0x80ca00c0
+CAPTION "MANTRA · Soundscapes"
+FONT 9, "Segoe UI"
+BEGIN
+    LTEXT "Mix", -1, 14, 14, 40, 12
+    COMBOBOX 5702, 60, 11, 124, 135, 0x50210042
+    PUSHBUTTON "Save mix", 5703, 191, 10, 65, 16
+    LTEXT "Timeline", -1, 277, 14, 45, 12
+    COMBOBOX 5706, 324, 11, 142, 73, 0x50210003
+    DEFPUSHBUTTON "Start", 5701, 473, 10, 60, 16
+    LTEXT "Edit the mix name to save a local preset.", -1, 14, 31, 243, 12
+    LTEXT "", 5707, 277, 31, 258, 12
+    GROUPBOX "Landscape", -1, 9, 48, 260, 222
+    GROUPBOX "Texture", -1, 275, 48, 260, 108
+    GROUPBOX "Binaural tones  ·  use stereo headphones", -1, 275, 162, 260, 108
+    LTEXT "Master", -1, 19, 65, 70, 13
+    CONTROL "Master", 5710, "msctls_trackbar32", 0x50010010, 90, 63, 126, 17
+    RTEXT "", 5730, 217, 65, 42, 13
+    LTEXT "Forest wind", -1, 19, 87, 70, 13
+    CONTROL "Forest wind", 5720, "msctls_trackbar32", 0x50010010, 90, 85, 126, 17
+    RTEXT "", 5740, 217, 87, 42, 13
+    LTEXT "Birdsong", -1, 19, 109, 70, 13
+    CONTROL "Birdsong", 5721, "msctls_trackbar32", 0x50010010, 90, 107, 126, 17
+    RTEXT "", 5741, 217, 109, 42, 13
+    LTEXT "Ocean", -1, 19, 131, 70, 13
+    CONTROL "Ocean", 5711, "msctls_trackbar32", 0x50010010, 90, 129, 126, 17
+    RTEXT "", 5731, 217, 131, 42, 13
+    LTEXT "Rain", -1, 19, 153, 70, 13
+    CONTROL "Rain", 5716, "msctls_trackbar32", 0x50010010, 90, 151, 126, 17
+    RTEXT "", 5736, 217, 153, 42, 13
+    LTEXT "Window rain", -1, 19, 175, 70, 13
+    CONTROL "Window rain", 5722, "msctls_trackbar32", 0x50010010, 90, 173, 126, 17
+    RTEXT "", 5742, 217, 175, 42, 13
+    LTEXT "Distant thunder", -1, 19, 197, 70, 13
+    CONTROL "Distant thunder", 5717, "msctls_trackbar32", 0x50010010, 90, 195, 126, 17
+    RTEXT "", 5737, 217, 197, 42, 13
+    LTEXT "Castle drips", -1, 19, 219, 70, 13
+    CONTROL "Castle drips", 5719, "msctls_trackbar32", 0x50010010, 90, 217, 126, 17
+    RTEXT "", 5739, 217, 219, 42, 13
+    LTEXT "Activity", -1, 19, 241, 70, 13
+    CONTROL "Activity", 5724, "msctls_trackbar32", 0x50010010, 90, 239, 126, 17
+    RTEXT "", 5744, 217, 241, 42, 13
+    LTEXT "Activity sets the pace of birds, taps and scratches.", -1, 19, 249, 242, 12
+    LTEXT "Hair scratch", -1, 285, 65, 70, 13
+    CONTROL "Hair scratch", 5723, "msctls_trackbar32", 0x50010010, 356, 63, 126, 17
+    RTEXT "", 5743, 483, 65, 42, 13
+    LTEXT "Cluck Tuning", -1, 285, 87, 70, 13
+    CONTROL "Cluck Tuning", 5718, "msctls_trackbar32", 0x50010010, 356, 85, 126, 17
+    RTEXT "", 5738, 483, 87, 42, 13
+    LTEXT "Noise", -1, 285, 109, 70, 13
+    CONTROL "Noise", 5712, "msctls_trackbar32", 0x50010010, 356, 107, 126, 17
+    RTEXT "", 5732, 483, 109, 42, 13
+    LTEXT "Noise colour", -1, 285, 132, 70, 13
+    COMBOBOX 5704, 358, 129, 121, 65, 0x50210003
+    LTEXT "Tone level", -1, 285, 181, 70, 13
+    CONTROL "Tone level", 5713, "msctls_trackbar32", 0x50010010, 356, 179, 126, 17
+    RTEXT "", 5733, 483, 181, 42, 13
+    LTEXT "Base frequency", -1, 285, 204, 70, 13
+    CONTROL "Base frequency", 5714, "msctls_trackbar32", 0x50010010, 356, 202, 126, 17
+    RTEXT "", 5734, 483, 204, 42, 13
+    LTEXT "Difference", -1, 285, 227, 70, 13
+    CONTROL "Difference", 5715, "msctls_trackbar32", 0x50010010, 356, 225, 126, 17
+    RTEXT "", 5735, 483, 227, 42, 13
+    LTEXT "Left ear plays the base. Right ear adds the difference.", -1, 285, 249, 242, 12
+    GROUPBOX "ASMR  ·  Local clip", -1, 9, 275, 526, 62
+    COMBOBOX 5750, 19, 292, 153, 94, 0x50210003
+    PUSHBUTTON "Import clip…", 5751, 180, 291, 78, 16
+    LTEXT "Choose a saved clip to loop it with this mix.", 5752, 19, 315, 240, 13
+    LTEXT "Clip level", -1, 285, 292, 70, 13
+    CONTROL "Clip level", 5725, "msctls_trackbar32", 0x50010010, 356, 290, 126, 17
+    RTEXT "", 5745, 483, 292, 42, 13
+    LTEXT "Loop fade", -1, 285, 315, 70, 13
+    CONTROL "Loop fade", 5726, "msctls_trackbar32", 0x50010010, 356, 313, 126, 17
+    RTEXT "", 5746, 483, 315, 42, 13
+    PUSHBUTTON "Music && EQ…", 5754, 9, 342, 84, 18
+    PUSHBUTTON "Mantras…", 5755, 99, 342, 70, 18
+    CTEXT "Stopped  ·  WASAPI Shared", 5705, 172, 345, 274, 13
+    PUSHBUTTON "Export FLAC…", 5753, 450, 342, 84, 18
+END
+
+6000 DIALOGEX 0, 0, 408, 294
+STYLE 0x80ca00c0
+CAPTION "MANTRA · Soundscapes · Mantras"
+FONT 9, "Segoe UI"
+BEGIN
+    LTEXT "Mantra", -1, 14, 14, 60, 12
+    COMBOBOX 6001, 81, 11, 115, 145, 0x50210003
+    LTEXT "Voice", -1, 211, 14, 58, 12
+    COMBOBOX 6002, 275, 11, 119, 90, 0x50210003
+    LTEXT "Repetitions", -1, 14, 38, 66, 12
+    COMBOBOX 6003, 81, 35, 115, 110, 0x50210003
+    LTEXT "Crown", -1, 211, 38, 58, 12
+    COMBOBOX 6004, 275, 35, 119, 90, 0x50210003
+    GROUPBOX "Voice", -1, 10, 58, 388, 121
+    LTEXT "Level", -1, 21, 75, 70, 12
+    CONTROL "Level", 6010, "msctls_trackbar32", 0x50010010, 97, 73, 221, 17
+    RTEXT "", 6030, 321, 75, 64, 12
+    LTEXT "Base pitch", -1, 21, 96, 70, 12
+    CONTROL "Base pitch", 6011, "msctls_trackbar32", 0x50010010, 97, 94, 221, 17
+    RTEXT "", 6031, 321, 96, 64, 12
+    LTEXT "Chant length", -1, 21, 117, 70, 12
+    CONTROL "Chant length", 6012, "msctls_trackbar32", 0x50010010, 97, 115, 221, 17
+    RTEXT "", 6032, 321, 117, 64, 12
+    LTEXT "M ending", -1, 21, 138, 70, 12
+    CONTROL "M ending", 6013, "msctls_trackbar32", 0x50010010, 97, 136, 221, 17
+    RTEXT "", 6033, 321, 138, 64, 12
+    LTEXT "Resonance", -1, 21, 159, 70, 12
+    CONTROL "Resonance", 6014, "msctls_trackbar32", 0x50010010, 97, 157, 221, 17
+    RTEXT "", 6034, 321, 159, 64, 12
+    CONTROL "Singing bowl at transitions", 6005, "Button", 0x50010003, 15, 188, 175, 14
+    CONTROL "Loop the round", 6006, "Button", 0x50010003, 212, 188, 180, 14
+    LTEXT "Repetitions apply to each chakra. Each chant has 2 extra seconds for a breath and a pause. Other layers continue when the chanting ends.", -1, 15, 209, 378, 27
+    CTEXT "", 6040, 12, 241, 384, 13
+    LTEXT "Use Save mix in Soundscapes to keep these settings.", -1, 15, 268, 284, 13
+    DEFPUSHBUTTON "Close", 2, 314, 264, 80, 18
+END
+
+5900 DIALOGEX 0, 0, 544, 226
+STYLE 0x80ca00c0
+CAPTION "MANTRA · Soundscapes · Music & EQ"
+FONT 9, "Segoe UI"
+BEGIN
+    GROUPBOX "Ambient music", -1, 9, 7, 260, 103
+    GROUPBOX "Space", -1, 9, 114, 260, 62
+    GROUPBOX "Simple EQ  ·  Soundscapes only", -1, 275, 7, 260, 169
+    LTEXT "Monk hum", -1, 19, 24, 65, 13
+    CONTROL "Monk hum", 5910, "msctls_trackbar32", 0x50010010, 85, 22, 129, 17
+    RTEXT "", 5930, 215, 24, 45, 13
+    LTEXT "Choir", -1, 19, 46, 65, 13
+    CONTROL "Choir", 5911, "msctls_trackbar32", 0x50010010, 85, 44, 129, 17
+    RTEXT "", 5931, 215, 46, 45, 13
+    LTEXT "Deep bass", -1, 19, 68, 65, 13
+    CONTROL "Deep bass", 5912, "msctls_trackbar32", 0x50010010, 85, 66, 129, 17
+    RTEXT "", 5932, 215, 68, 45, 13
+    LTEXT "Ambient", -1, 19, 90, 65, 13
+    CONTROL "Ambient", 5913, "msctls_trackbar32", 0x50010010, 85, 88, 129, 17
+    RTEXT "", 5933, 215, 90, 45, 13
+    LTEXT "Reverb", -1, 19, 131, 65, 13
+    CONTROL "Reverb", 5914, "msctls_trackbar32", 0x50010010, 85, 129, 129, 17
+    RTEXT "", 5934, 215, 131, 45, 13
+    LTEXT "Echo", -1, 19, 153, 65, 13
+    CONTROL "Echo", 5915, "msctls_trackbar32", 0x50010010, 85, 151, 129, 17
+    RTEXT "", 5935, 215, 153, 45, 13
+    LTEXT "Sub bass", -1, 285, 24, 65, 13
+    CONTROL "Sub bass", 5916, "msctls_trackbar32", 0x50010010, 351, 22, 129, 17
+    RTEXT "", 5936, 481, 24, 45, 13
+    LTEXT "Bass", -1, 285, 46, 65, 13
+    CONTROL "Bass", 5917, "msctls_trackbar32", 0x50010010, 351, 44, 129, 17
+    RTEXT "", 5937, 481, 46, 45, 13
+    LTEXT "Warmth", -1, 285, 68, 65, 13
+    CONTROL "Warmth", 5918, "msctls_trackbar32", 0x50010010, 351, 66, 129, 17
+    RTEXT "", 5938, 481, 68, 45, 13
+    LTEXT "Clarity", -1, 285, 90, 65, 13
+    CONTROL "Clarity", 5919, "msctls_trackbar32", 0x50010010, 351, 88, 129, 17
+    RTEXT "", 5939, 481, 90, 45, 13
+    LTEXT "Treble", -1, 285, 112, 65, 13
+    CONTROL "Treble", 5920, "msctls_trackbar32", 0x50010010, 351, 110, 129, 17
+    RTEXT "", 5940, 481, 112, 45, 13
+    LTEXT "Air", -1, 285, 134, 65, 13
+    CONTROL "Air", 5921, "msctls_trackbar32", 0x50010010, 351, 132, 129, 17
+    RTEXT "", 5941, 481, 134, 45, 13
+    PUSHBUTTON "Bass boost", 5950, 285, 151, 77, 17
+    PUSHBUTTON "Flat EQ", 5951, 370, 151, 68, 17
+    LTEXT "Ambient adds slowly changing chords and chimes. Use Save mix in Soundscapes to keep these settings.", -1, 13, 187, 374, 28
+    DEFPUSHBUTTON "Close", 2, 450, 189, 84, 18
+END
+
+5800 DIALOGEX 0, 0, 366, 202
+STYLE 0x80ca00c0
+CAPTION "MANTRA · Export Soundscapes"
+FONT 9, "Segoe UI"
+BEGIN
+    LTEXT "", 5808, 12, 9, 342, 23
+    LTEXT "Minutes   (1–180)", -1, 12, 35, 96, 12
+    EDITTEXT 5801, 12, 48, 96, 16, 0x50012080
+    LTEXT "Fade in   (seconds)", -1, 130, 35, 99, 12
+    EDITTEXT 5802, 130, 48, 96, 16, 0x50012080
+    LTEXT "Fade out   (seconds)", -1, 248, 35, 106, 12
+    EDITTEXT 5803, 248, 48, 106, 16, 0x50012080
+    LTEXT "File name", -1, 12, 79, 48, 12
+    EDITTEXT 5804, 65, 76, 254, 16, 0x50010080
+    LTEXT ".flac", -1, 324, 79, 30, 12
+    LTEXT "Folder", -1, 12, 103, 48, 12
+    EDITTEXT 5805, 65, 100, 220, 16, 0x50010080
+    PUSHBUTTON "Browse…", 5806, 291, 99, 63, 18
+    LTEXT "Soundscapes only  ·  48 kHz stereo  ·  24-bit FLAC  ·  Set a fade to 0 to skip it.", -1, 12, 125, 342, 13
+    LTEXT "", 5807, 12, 142, 342, 26
+    DEFPUSHBUTTON "Export", 1, 185, 174, 80, 18
+    PUSHBUTTON "Cancel", 2, 274, 174, 80, 18
+END
+
+5760 DIALOGEX 0, 0, 361, 194
+STYLE 0x80ca00c0
+CAPTION "MANTRA · ASMR Forge"
+FONT 9, "Segoe UI"
+BEGIN
+    LTEXT "Local audio or video  ·  MP4, M4A, MKV, WebM, WAV, FLAC or MP3  ·  up to 2 GB", -1, 12, 10, 337, 13
+    EDITTEXT 5761, 12, 27, 269, 15, 0x50010080
+    PUSHBUTTON "Browse…", 5762, 288, 26, 61, 17
+    LTEXT "Start", -1, 12, 55, 33, 12
+    EDITTEXT 5763, 47, 52, 74, 15, 0x50010080
+    LTEXT "End", -1, 138, 55, 25, 12
+    EDITTEXT 5764, 163, 52, 74, 15, 0x50010080
+    LTEXT "HH:MM:SS  ·  max 2 min", -1, 247, 55, 104, 13
+    LTEXT "Clip name", -1, 12, 82, 50, 12
+    EDITTEXT 5765, 67, 79, 282, 15, 0x50010080
+    LTEXT "Preview plays just the selected interval once. Import saves a private stereo FLAC in MANTRA and selects it for this mix.", -1, 12, 104, 337, 26
+    LTEXT "Ready", 5768, 12, 132, 337, 26
+    PUSHBUTTON "Preview", 5766, 12, 164, 90, 18
+    DEFPUSHBUTTON "Import", 5767, 171, 164, 86, 18
+    PUSHBUTTON "Cancel", 2, 263, 164, 86, 18
+END
+
+5780 DIALOGEX 0, 0, 424, 286
+STYLE 0x80ca00c0
+CAPTION "MANTRA · Open local file"
+FONT 9, "Segoe UI"
+BEGIN
+    PUSHBUTTON "Back", 5782, 10, 10, 43, 16, 0x08000000
+    PUSHBUTTON "Up", 5783, 57, 10, 36, 16, 0x08000000
+    COMBOBOX 5781, 100, 10, 51, 104, 0x50210003
+    PUSHBUTTON "Desktop", 5784, 179, 10, 71, 16
+    PUSHBUTTON "Downloads", 5785, 255, 10, 83, 16
+    PUSHBUTTON "Music", 5786, 343, 10, 71, 16
+    LTEXT "", 5787, 11, 34, 403, 13, 0x00008080
+    LTEXT "Folders", -1, 11, 52, 164, 12
+    LTEXT "Files", -1, 182, 52, 31, 12
+    RTEXT "", 5790, 214, 52, 200, 12, 0x00004080
+    LISTBOX 5788, 10, 66, 164, 138, 0x50a10103
+    LISTBOX 5789, 181, 66, 233, 138, 0x50a10103
+    LTEXT "Path", -1, 11, 215, 30, 12
+    EDITTEXT 2881, 41, 212, 373, 15, 0x50810080
+    LTEXT "", 2882, 11, 234, 403, 14
+    LTEXT "ChickenShield  ·  Local and USB drives only", -1, 11, 260, 231, 12
+    DEFPUSHBUTTON "Open", 1, 278, 256, 65, 18
+    PUSHBUTTON "Cancel", 2, 349, 256, 65, 18
+END

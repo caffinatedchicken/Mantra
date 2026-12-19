@@ -1,3 +1,61 @@
+# MANTRA 0.58 development · Soundscapes
+
+Based on 0.57. The test ZIP retains the released build number. Open **Windows → Soundscapes** and press **Start**. At Anchor mixes a changing stereo sea, pink noise and 200/206 Hz tones. Use stereo headphones for binaural tones. The left channel plays the base frequency and the right plays the base plus the difference. Select Stone Hall for a warm hum and echoing drops. Type a new mix name in the preset field and select **Save mix** to store the settings locally. Opening the window always starts silent.
+
+### Chakra Meditation and individual mantras
+
+Select **Windows → Soundscapes → Chakra Meditation → Start** for a round with a low synthesized voice, quiet ambient music and reverb. **Mantras…** opens the live controls. You can also add this layer to any other mix. Earlier presets load with the layer off.
+
+Choose a single syllable or **Seven chakras**. The round proceeds through LAM, VAM, RAM, YAM, HAM and OM. The crown can repeat OM, sing AH or pause the mantra layer. Set 1, 3, 9, 27, 54 or 108 repetitions per stage. A chant lasts 3–14 seconds plus two seconds of space for breathing. The default round lasts 56 seconds and repeats. Clear **Loop the round** to finish the vocal layer while leaving other sounds playing. A finite environment timeline can still end the whole mix.
+
+Use **Deep**, **High** (one octave up) or **Choir** (three staggered voices). Adjust level, base pitch, resonance and the proportion of each chant spent on the closing M. AH has no M. The optional bowl marks the start of each audible stage. Changing voice, sequence, repetition count, timing, crown or loop restarts just the chant. **Save mix** includes these settings. Live FLAC export continues at the current syllable, while stopped export begins a fresh round. File length and fades remain independent of the mantra timer. All voices, breaths and bowls are synthesized locally.
+
+### The Sunken Abbey and Music & EQ
+
+Choose **The Sunken Abbey** from **Mix** and press **Start**. Open **Music & EQ…** to adjust Monk hum, Choir, Deep bass and Ambient separately, or add them to any other soundscape. The local synthesizer creates staggered vowel sounds, slowly overlapping chords, bass swells and occasional chimes. Each playback varies. These are synthesized voices with no lyrics or recorded samples.
+
+**Reverb** and **Echo** add space to the environmental, vocal, pad and clip layers. The binaural tones and deep bass stay dry. The six Soundscapes EQ bands range from −12 to +12 dB. **Bass boost** sets Sub bass to +4 dB and Bass to +6 dB. **Flat EQ** resets all six gains without changing the mix or the music player's EQ. The new panel follows the active mix and can stay open during playback.
+
+**Save mix** stores these settings. Older presets open with all new layers and effects off and the EQ flat. Both playback and FLAC export use the same generator, effects, dedicated EQ and final peak control. Live snapshots retain the current chord, synth phases and effect tails.
+
+### Soundscapes FLAC export
+
+Choose **Export FLAC…** while playing to capture the current mix from that point forward. The levels of automated layers stay at their current balance while waves, weather, tones and the selected local clip keep moving. To export a whole timeline instead, stop Soundscapes first. The timeline then fits the requested length without changing the pitch. There is no recording history.
+
+Choose 1–180 whole minutes, fade in and fade out in whole seconds (zero disables each), a name and a local folder. Both fades fit inside the duration and replace the normal start and end fades. The export uses the Soundscapes master level. Music playback, system audio and the microphone are outside this renderer. **Save mix** still saves a preset.
+
+The private renderer writes 48 kHz stereo PCM for the bundled offline encoder. Allow about 2.1 GB of temporary space per hour plus room for the 24-bit FLAC. The destination must be local and new. Cancel discards the in-progress export. The file contains the mixed sound, with no source paths or clip tags.
+
+### Living Environments preview
+
+Choose **The Sacred Grove** in **Mix**. **Forest to rain** runs for 45 minutes. Choose **90 s preview** for the same transitions with natural-speed sound events. In **Steady**, all layers play continuously at the selected levels. Use this mode to audition individual sounds or layer forest ambience under music indefinitely.
+
+| Time | Change |
+| --- | --- |
+| 0 min | Forest wind and scattered birdsong |
+| Around 10 min | Birds recede as the rain comes in |
+| Around 20 min | Distant thunder and synthetic hair scratching enter |
+| Around 30 min | Window taps and brown noise come forward |
+| 40–45 min | All Soundscapes layers fade to silence and the independent output stops |
+
+Layer sliders set maximum levels during automation. Activity changes the spacing of bird phrases, window taps and scratches. Change a slider without restarting. Choosing a mix or a different timeline starts the sequence from the beginning. Save mix stores the timeline and controls, never the playback position. Older MixesV1 presets open in Steady with the new sounds muted. The timeline is fixed in this preview. Hair scratch uses filtered noise and small random bursts, with no microphone or recordings.
+
+### ASMR Forge preview
+
+Under **Windows → Soundscapes → Import clip**, choose a local file up to 2 GB. Select a 1–120 second interval in whole seconds, MM:SS or HH:MM:SS. Preview plays the first audio stream once on the selected shared output. Enter a unique name and import to keep the clip. Sources include MP4/M4A with AAC, WebM/MKV with Opus or Vorbis, PCM WAV, MP3 and FLAC. Codec support varies. Network paths and URLs are excluded.
+
+When a ChickenShield adapter or CLUCKIFY Proxy Lock is selected, **Browse** in ASMR Forge opens a native local file list. Double-click folders and files, use Back and Up, or paste a full local path. Desktop, Downloads and Music use local Windows locations only. The picker skips network drives and reparse points, filters by supported extension and checks the chosen path again. The standard Windows dialog remains available in ordinary mode.
+
+The bundled file-only FFmpeg runs inside a temporary AppContainer without network capabilities. Staging needs local space for a copy of the input. MANTRA leaves the original alone and writes a stereo 48 kHz, 16-bit FLAC under `%LOCALAPPDATA%\MANTRA\Soundscapes\Clips`. Importing compressed audio preserves the source's quality limits. No original path is saved in the mix. A preview is held in memory until a different selection is prepared or the import dialog closes.
+
+Choose one clip per mix. Clip level and Loop fade control the loop independently. Overlap is limited to half the clip duration. Use **No clip** to disconnect it. **Save mix** stores the local name and controls. Earlier presets load without a clip. The layer follows master level and the timeline fade. Stop, close or change the output to end playback. Direct video URLs and multi-clip arrangements remain outside this preview.
+
+Soundscapes has its own WASAPI Shared worker. It can start with no track loaded, including when the idle music preference is Exclusive. For simultaneous music select **Audio → Output mode → WASAPI Shared**. Starting either source while the other needs the same endpoint exclusively shows a message and leaves the existing stream alone. Stopping music leaves the soundscape running. Stop, close, output changes and shutdown release the soundscape device. No web runtime, files, service login or network requests are required by the generator.
+
+The DSP runs at 48 kHz stereo. The independent implementation uses the At Anchor listening demo as a reference and adapts ideas from [CluckingSleep 0.2.0](https://github.com/caffinatedchicken/CluckingSleep/tree/474cc00ef620aaf3e786b763f8554e0e353bf60e) for the hum, falling drops, rain and rolling thunder. Filter coefficients are built in. There are no recording loops or runtime downloads. Presets contain validated controls and an optional local clip name. Music EQ, pitch and the spectrum feed remain independent.
+
+**Checks** — Run the native synthesis tests via tools/test-discovery.sh and the packaged Windows audio tests. Listen on the selected DAC with a game, check long-term level balance and try switching between presets. Audiobookshelf, voice processing and a common music mixer are separate follow-ups.
+
 # MANTRA 0.57 · Living Lyrics, Metadata Forge and ChickenShield Gateway
 
 The [0.57 release notes](releases/0.57.md) cover the changes since [0.55](https://github.com/caffinatedchicken/Mantra/releases/tag/v0.55). The 0.56 milestone is included here. Manual metadata lookup and local imports are available. Background enrichment remains off.
