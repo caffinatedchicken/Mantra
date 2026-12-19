@@ -63,7 +63,7 @@ DWORD WINAPI play_scene(void *context){
             }
         }else{
             if(s->clipRevision!=p->clip_revision){
-                s->cursor=(ClipCursor){0};s->clipRamp=0;
+                s->cursor=(SceneClipCursor){0};s->clipRamp=0;
                 s->clipRevision=p->clip_revision;
             }
             s->clip=p->clip;

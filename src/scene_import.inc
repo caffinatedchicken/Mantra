@@ -80,8 +80,12 @@ static const wchar_t *convert(ClipImport &job){
         staged.close();
         if(!staged)return L"Cannot finish staging the file.";
     }
+    // A direct MP3 seek can start with an empty bit reservoir. Decode up
+    // to one second of preroll, discarding it before the output interval.
+    int preroll=std::min(job.start,1);
     wstring cmd=L"ffmpeg.exe -nostdin -v error -xerror -n -protocol_whitelist file -f "+format+
-        L" -ss "+std::to_wstring(job.start)+L" -i source.media -t "+std::to_wstring(job.end-job.start)+
+        L" -ss "+std::to_wstring(job.start-preroll)+L" -i source.media -ss "+std::to_wstring(preroll)+
+        L" -t "+std::to_wstring(job.end-job.start)+
         L" -map 0:a:0 -vn -sn -dn -map_metadata -1 -map_metadata:s:a -1 -map_chapters -1"
         L" -ac 2 -ar 48000 -c:a flac -sample_fmt s16 clip.flac";
     PROCESS_INFORMATION pi{};

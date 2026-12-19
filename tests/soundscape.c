@@ -93,7 +93,7 @@ static void check_clips(void){
     int16_t pcm[16]={800,-800,1000,-1000,1200,-1200,1400,-1400,1600,-1600,1800,-1800,2000,-2000,2200,-2200};
     SceneClip clip={pcm,8};
     double frame[2];
-    ClipCursor c={0};
+    SceneClipCursor c={0};
     for(int i=0;i<8;i++){
         clip_next(&c,&clip,2,frame);
         assert(frame[0]==-frame[1]);

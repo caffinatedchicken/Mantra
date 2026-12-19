@@ -30,10 +30,10 @@ static int clip_seconds(const wchar_t *s){
     }
     return -1;
 }
-typedef struct { unsigned pos,overlap; } ClipCursor;
+typedef struct { unsigned pos,overlap; } SceneClipCursor;
 // Overlap the end with the beginning, then skip the already heard prefix.
 // Latch the fade once per pass so a slider edit cannot move the playhead.
-static void clip_next(ClipCursor *c,const SceneClip *clip,unsigned fade,double out[2]){
+static void clip_next(SceneClipCursor *c,const SceneClip *clip,unsigned fade,double out[2]){
     unsigned frames=clip->frames;
     if(!c->pos || c->pos==c->overlap)
         c->overlap=fade>frames/2?frames/2:fade;

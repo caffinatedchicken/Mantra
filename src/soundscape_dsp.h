@@ -63,7 +63,7 @@ typedef struct {
     uint64_t frame,elapsed;
     ScGrove grove;
     SceneClip clip;
-    ClipCursor cursor;
+    SceneClipCursor cursor;
     unsigned clipRevision;
     double clipRamp;
     double target[SC_COUNT];
@@ -107,7 +107,7 @@ static double sc_pink(ScSynth *s,double *memory,double noise){
 static void sc_restart(ScSynth *s,const SceneMix *mix){
     s->program=mix->program;
     s->elapsed=0;
-    s->cursor=(ClipCursor){0};
+    s->cursor=(SceneClipCursor){0};
     s->clipRamp=0;
     sc_targets(mix,0,s->target);
     if(mix->program!=SC_STEADY)
