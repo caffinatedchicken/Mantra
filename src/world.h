@@ -61,15 +61,21 @@ static void world_profile(WorldMix *m,int id,int weight){
         {W_TEMPLE,W_BOWL,W_CHANT},{W_FOREST,W_CRYSTAL,W_SPRITE},{W_RIVER,W_LEAVES,W_BIRD},
         {W_MARKET,W_HOOF,W_FORGE},{0}
     };
-    static const int levels[]={59,40,26,34},pan[]={-14,32,-40,48};
+    // Mix for each scene, independently of slot order. Leave headroom for
+    // overlapping chapters and keep short details above the room noise.
+    static const int levels[WP_COUNT][4]={
+        {62,39,48},{52,55,43},{46,46},{48,35,36},{49,48,31},{54,50,54},
+        {45,32,55},{55,34,32,44},{52,39,34},{47,40,28},{59,37,48},
+        {48,29,44},{51,38,32},{0}
+    },pan[]={-14,32,-40,48};
     world_enable(m);
     if((unsigned)id>=WP_COUNT)return;
     for(int j=0;j<4 && sounds[id][j];j++){
-        int i=world_add(m,sounds[id][j],levels[j]*weight/100,pan[j]);
+        int i=world_add(m,sounds[id][j],levels[id][j]*weight/100,pan[j]);
         if(i<0)break;
         WorldLayer *l=&m->layer[i];
         if(id==WP_CRYPT || id==WP_TEMPLE)l->v[W_REVERB]=76;
-        if(world_event(l->kind) && l->kind!=W_TRAIL){l->v[W_ACTIVITY]=25;l->v[W_DISTANCE]=52;}
+        if(world_event(l->kind) && l->kind!=W_TRAIL){l->v[W_ACTIVITY]=46;l->v[W_DISTANCE]=32;}
         if(l->kind==W_WHISPER || l->kind==W_CART)l->v[W_ACTIVITY]=9;
     }
 }

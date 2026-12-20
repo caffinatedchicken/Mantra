@@ -613,6 +613,19 @@ def check_book(owner,scene):
 def check_scene(owner):
     h=open_scene(owner)
     assert scene_text(h,5734)=="200 Hz" and scene_text(h,5735)=="6.00 Hz"
+    post(h,273,5756,0)
+    forge=until(lambda:find("#32770","MANTRA · World Forge"))
+    def bed():
+        return [scene_text(h,i) for i in (5731,5732,5733)]
+    assert bed()==["65%","48%","30%"]
+    send(forge,273,6305,0)
+    assert bed()==["0%"]*3 and scene_text(h,5730)=="55%"
+    choose_mix(h,0)
+    send(forge,273,6307,0)
+    assert bed()==["65%","48%","30%"]
+    choose_mix(h,0)
+    send(forge,16,0,0)
+    print("PASS World Forge clears startup bed only, preserves selected mix")
     start_scene(h)
     slider=get_item(h,5715)
     send(slider,0x405,1,783)

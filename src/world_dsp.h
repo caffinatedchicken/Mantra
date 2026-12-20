@@ -7,6 +7,8 @@ typedef struct {
     uint32_t seed;
     double gain,goal,step,pan,level,pitch,age,length,next,cycle,move;
     double a,b,c,low,mid,air,filter,force;
+    double bass,body,soft,gust,target,detail;
+    unsigned hold;
 } WorldVoice;
 typedef struct {
     WorldVoice voice[WF_SLOTS][2];
@@ -49,6 +51,20 @@ static void wf_trigger(WorldVoice *v){
     else if(gap==1)gap=.08+.72*(1-activity);
     v->next=length+gap*(1+variation*(wf_rand(v)-.5));
 }
+// Static calibration keeps silence between cues. Do not ride the gain
+// during quiet passages or normalise each block of a live mix.
+static double wf_trim(int kind){
+    switch(kind){
+    case W_FIRE:case W_LEAVES:return 1.62;
+    case W_FOREST:case W_RIVER:case W_ROAR:return 1.45;
+    case W_WOOD:case W_DOOR:case W_CART:case W_SPRITE:return 1.36;
+    case W_RUIN:case W_LIGHT:case W_VENT:case W_DRAGON:return 1.19;
+    case W_TEMPLE:case W_CHANT:case W_FORGE:case W_DRUM:return .63;
+    case W_MARKET:case W_STORM:case W_CRYSTAL:return .78;
+    case W_TAVERN:case W_PORTAL:case W_ALIEN:case W_FALLS:return .88;
+    default:return 1;
+    }
+}
 // Beds use slowly evolving filtered noise. Short gestures use paired impacts,
 // falling resonances or inharmonic partials. No recorded speech or samples.
 static double wf_sound(WorldVoice *v){
@@ -63,16 +79,41 @@ static double wf_sound(WorldVoice *v){
     v->low+=.012*(white-v->low);
     v->mid+=(.084+.10*drive)*(white-v->mid);
     v->air+=.48*(white-v->air);
-    double rumble=v->low*15,wind=(v->mid-v->low)*5,edge=(v->air-v->mid)*3;
-    double motion=wf_osc(&v->cycle,.045+.0016*v->spec.v[W_ACTIVITY]);
-    double wave=.58+.24*motion+.16*sin(2*sc_tau*v->cycle);
+    // A one-pole noise source leaks treble even from the "rumble" path.
+    // Keep the bands separate and reserve bright attacks for short details.
+    v->bass+=.023*(v->low-v->bass);
+    v->body+=.107*(v->mid-v->body);
+    v->soft+=.29*(v->air-v->soft);
+    double rumble=v->bass*18,wind=(v->body-v->bass)*6,edge=(v->soft-v->body)*4;
+    // Independent, irregular swells rather than a fixed noise floor.
+    double activity=.01*v->spec.v[W_ACTIVITY],variation=.01*v->spec.v[W_VARIATION];
+    if(!v->hold){
+        v->hold=1+(unsigned)(SC_RATE*(.18+1.6*wf_rand(v))/(.75+activity));
+        v->target=2*wf_rand(v)-1;
+    }
+    --v->hold;
+    v->gust+=.00014*(v->target-v->gust);
+    double drift=variation*v->gust;
+    double motion=wf_osc(&v->cycle,(.045+.16*activity)*(1+.45*drift));
+    double wave=.58+.24*motion+.13*sin(2*sc_tau*v->cycle)+.17*drift;
+    double swell=1+.64*drift;
     double hit=wf_swell(t,.005,.09),tail=wf_swell(t,.015,.6),x=0;
     switch(k){
-    case W_WIND:x=wave*(rumble+.35*wind+.42*wf_osc(&v->a,270+110*wave));break;
-    case W_RIVER:x=.48*wind+.26*edge+.27*rumble+.18*wf_osc(&v->a,560+380*wave+120*wind)*wave;break;
-    case W_FALLS:x=.68*rumble+.67*wind+.45*edge;break;
-    case W_FOREST:x=wave*(.76*rumble+.42*wind+.16*edge);break;
-    case W_LEAVES:x=(.25+wave*wave)*(.66*edge+.38*wind)*(.6+.4*sin(5*sc_tau*v->cycle+rumble));break;
+    case W_WIND:x=wave*(rumble+.20*wind+.40*wave*wf_osc(&v->a,235+125*wave+15*drift));break;
+    case W_RIVER:{
+        // Soft current, scattered rising bubbles with changing pitch.
+        if(white>.99988-.00034*activity){v->b=1;v->c=340+610*wf_rand(v);v->a=0;}
+        v->b*=.9992;
+        x=.32*wind+.07*edge*wave+.39*rumble+1.65*v->b*(1-v->b)*wf_osc(&v->a,v->c*(1.34-.34*v->b));break;
+    }
+    case W_FALLS:x=.57*rumble+.32*wind+.085*edge*wave;break;
+    case W_FOREST:x=wave*(.85*rumble+.23*wind+.045*edge*wave);break;
+    case W_LEAVES:{
+        if(white>.99996-.00028*activity*wave)v->detail=.35+.65*wf_rand(v);
+        v->detail*=.99965;
+        x=(.12+wave*wave)*(.31*edge+.50*wind)*(.42+.33*sin(5*sc_tau*v->cycle)+v->detail);
+        break;
+    }
     case W_TRAIL:case W_STONE:case W_HOOF:{
         double second=wf_swell(t-(k==W_HOOF?.103:.062),.004,.04);
         double knock=wf_osc(&v->a,f*(k==W_HOOF?330:k==W_STONE?175:87)*(1+.25*hit));
@@ -81,22 +122,35 @@ static double wf_sound(WorldVoice *v){
         if(k==W_STONE)x+=.63*hit*wf_osc(&v->b,926*f);
         break;
     }
-    case W_STORM:x=.32*wind+.24*edge+rumble*(.6+1.9*pow(wave,6));break;
-    case W_SEA:x=.69*rumble*(.45+wave)+wave*wave*(wind+.41*edge);break;
+    case W_STORM:x=.16*wind+.055*edge*wave+rumble*(.55+1.18*pow(wave,6));break;
+    case W_SEA:x=.63*rumble*(.45+wave)+wave*wave*(.45*wind+.12*edge);break;
     case W_BIRD:case W_SPRITE:{
         double a=wf_swell(t,.065,.09)+wf_swell(t-.29,.046,.09);
         x=1.5*a*wf_osc(&v->a,f*(k==W_BIRD?1770+970*a:790+400*sin(23*t)));break;
     }
-    case W_TAVERN:case W_MARKET:case W_CITY:{
-        double crowd=wf_osc(&v->a,117+38*wave+4*wind)+.7*wf_osc(&v->b,205+35*motion+11*wind);
-        x=.55*rumble+.27*wind+.28*wave*crowd+.13*edge*(k==W_MARKET?2:1);
-        if(k==W_CITY)x+=.26*wf_osc(&v->c,360+120*motion)*wave;
+    case W_CITY:x=.47*rumble+.11*wind+.37*wf_osc(&v->a,255+95*motion)*wave;break;
+    case W_TAVERN:case W_MARKET:{
+        // A low room bed with independently phrased, muffled voices.
+        double murmur=0;
+        for(int j=0;j<3;j++){
+            double phrase=sin(sc_tau*(v->cycle*(3+j)+.31*j)+drift);
+            double syllable=sin(sc_tau*(v->cycle*(27+6*j)+.14*j)+2*phrase);
+            double hz=(109+36*j)*f*(1+.1*phrase+.035*syllable+.02*wind);
+            double *phase=j==0?&v->a:j==1?&v->b:&v->c;
+            double tone=wf_osc(phase,hz);
+            murmur+=(.54+.46*phrase)*(.64+.36*syllable)*
+                (tone+.46*sin(sc_tau*3*(*phase))+.23*sin(sc_tau*5*(*phase)));
+        }
+        x=.38*rumble+.105*wind+(k==W_MARKET?.62:.49)*murmur;
         break;
     }
     case W_FIRE:{
-        if(white>.99955-.00055*drive)v->b=1;
-        v->b*=.991;
-        x=.44*rumble+.19*wind+v->b*(edge+1.2*wf_osc(&v->a,540+900*v->b));break;
+        if(white>.99988-.00046*drive*(.25+activity)*wave){
+            v->b=.30+.70*wf_rand(v);
+            v->c=320+920*wf_rand(v);
+        }
+        v->b*=.993;
+        x=(.48*rumble+.096*wind)*(.62+.48*wave)+v->b*(1.04*edge+.74*wf_osc(&v->a,v->c*(.7+v->b)));break;
     }
     case W_FORGE:case W_CHAIN:case W_CRYSTAL:case W_BELL:case W_BOWL:{
         double hz=f*(k==W_FORGE?692:k==W_CHAIN?1140:k==W_CRYSTAL?860:k==W_BOWL?194:369);
@@ -115,13 +169,13 @@ static double wf_sound(WorldVoice *v){
     }
     case W_DRAGON:case W_ROAR:case W_DRONE:case W_RUIN:{
         double p=wf_osc(&v->a,f*(k==W_DRONE?46:63+14*motion+2*wind));
-        x=(.54*rumble+.32*wind+.64*p+.26*wf_osc(&v->b,94* f+wave))*(.42+.6*wave);
+        x=(.50*rumble+.10*wind+.64*p+.26*wf_osc(&v->b,94* f+wave))*(.42+.6*wave);
         if(k==W_ROAR)x*=1.8*wf_swell(t,.81,2.8)*(1+.38*wind);
-        if(k==W_DRAGON)x=wave*(wind+.54*rumble+.40*p);
-        if(k==W_RUIN)x=.45*rumble+.26*wind+.27*wf_osc(&v->c,242+14*wave)*wave;
+        if(k==W_DRAGON)x=wave*(.44*wind+.66*rumble+.40*p);
+        if(k==W_RUIN)x=.52*rumble+.11*wind+.27*wf_osc(&v->c,242+14*wave)*wave;
         break;
     }
-    case W_PORTAL:case W_ALIEN:x=wave*(.32*wind+.62*wf_osc(&v->a,99+wave*56)+
+    case W_PORTAL:case W_ALIEN:x=wave*(.10*wind+.62*wf_osc(&v->a,99+wave*56)+
         .51*wf_osc(&v->b,(k==W_ALIEN?430:211)+102*wf_osc(&v->c,1.3+wave)));break;
     case W_WHISPER:x=wf_swell(t,.37,1.0)*(.68*edge+.52*wind)*(1+.65*sin(17*t+sin(13*t)));break;
     case W_HEART:case W_DRUM:x=(hit+(k==W_HEART?.7*wf_swell(t-.20,.014,.076):.42*tail))*
@@ -129,9 +183,9 @@ static double wf_sound(WorldVoice *v){
     case W_SHIP:case W_REACTOR:case W_MACHINE:case W_FRIDGE:case W_LIGHT:case W_VENT:{
         double hz=k==W_SHIP?42:k==W_REACTOR?59:k==W_MACHINE?81:k==W_FRIDGE?50:k==W_LIGHT?100:36;
         double motor=wf_osc(&v->a,hz+.38*motion)+.29*wf_osc(&v->b,2*hz+.64*wave);
-        x=.47*rumble+.19*wind+.51*motor;
-        if(k==W_VENT)x=.56*wind+.43*rumble;
-        if(k==W_LIGHT)x=.35*motor+.18*wf_osc(&v->c,600)+.13*edge;
+        x=.29*rumble+.054*wind+.60*motor;
+        if(k==W_VENT)x=.14*wind+.47*rumble+.17*motor;
+        if(k==W_LIGHT)x=.35*motor+.18*wf_osc(&v->c,600)+.022*edge;
         if(k==W_MACHINE)x*=.73+.42*sin(65*sc_tau*v->cycle);
         if(k==W_REACTOR || k==W_FRIDGE)x*=.45+.62*wave;
         break;
@@ -142,7 +196,7 @@ static double wf_sound(WorldVoice *v){
     case W_DRIP:x=1.38*hit*wf_osc(&v->a,1620*f/(1+10*t));break;
     }
     if(gesture || v->spec.intermittent)x*=fmin(1,t/.004)*fmin(1,(v->length-t)/(gesture?.065:.8));
-    return x*(.48+drive)*v->level;
+    return x*(.48+drive)*v->level*(gesture?1:swell);
 }
 static void wf_target(WorldState *w,const WorldMix *m){
     w->count=0;
@@ -159,7 +213,8 @@ static void wf_target(WorldState *w,const WorldMix *m){
                 v->force=l->v[W_INTENSITY]*.01;
                 v->cycle=wf_rand(v);
                 wf_trigger(v);
-                if(world_event(l->kind))v->age=-.15-.85*wf_rand(v);
+                // Do not lose the first short cue in a multi-second fade-in.
+                if(world_event(l->kind))v->age=-.15-.85*wf_rand(v)-.075*l->v[W_FADE_IN];
             }
         }
         v->spec=*l;
@@ -200,7 +255,7 @@ static void wf_render(WorldState *w,const WorldMix *mix,double *pair){
         double distance=s[W_DISTANCE]*.01,cut=1-.94*distance;
         v->filter+=cut*cut*(x-v->filter);
         v->pan+=.001*(fmax(-1,fmin(1,s[W_PAN]*.01+v->move))-v->pan);
-        double sample=1.65*v->filter*v->gain/(1+3.0*distance);
+        double sample=3.45*wf_trim(k)*v->filter*v->gain/(1+3.0*distance);
         for(int ch=0;ch<2;ch++){
             double channel=sample*sqrt(.5+(ch?.5:-.5)*v->pan);
             pair[ch]+=channel;

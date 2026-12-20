@@ -71,7 +71,17 @@ static void wf_display(void){
     wf_put(9,m.atmos);wf_put(10,m.effects);wf_put(11,m.score);wf_put(12,m.duck);
     SetDlgItemTextW(h,6303,wf.status[0]?wf.status:L"Manual  ·  Choose a world or add layers");
     SetDlgItemTextW(h,6360,count==WF_SLOTS?L"12 layers in use. Remove a layer to make space.":
+        scene_startup_mix?L"Your first world or layer fades out the startup ocean, noise and tones.":
         L"Start and Save mix in Soundscapes. Editing a layer switches to Manual.");
+}
+// Do this only for an actual scene choice. Opening the panel or waiting
+// for a matching chapter must leave the startup mix playing as before.
+static void wf_begin(void){
+    if(!scene_startup_mix)return;
+    SceneMix mix=scene_player.mix;
+    mix.value[SC_OCEAN]=mix.value[SC_NOISE]=mix.value[SC_TONE]=0;
+    scene_controls(scene_window,mix,FALSE);
+    SetDlgItemTextW(scene_window,5702,L"");
 }
 static void wf_set(WorldMix m){
     if(!world_valid(&m))return;
@@ -93,6 +103,7 @@ static void wf_apply(WorldMatch hit){
     wf.current=hit;
     WorldMix m=wf.manual;
     if(hit.first>=0){
+        wf_begin();
         memset(m.layer,0,sizeof(m.layer));
         world_profile(&m,hit.first,hit.weight);
         if(hit.second>=0)world_profile(&m,hit.second,hit.blend);
@@ -254,6 +265,7 @@ static INT_PTR CALLBACK world_dialog(HWND h,UINT msg,WPARAM wp,LPARAM lp){
         }
         if(id==6305 || (id==6304 && HIWORD(wp)==CBN_SELCHANGE && wf.mode==WF_GENRE)){
             if(wf.mode==WF_GENRE){wf_mode(WF_GENRE);return TRUE;}
+            wf_begin();
             int profile=(int)SendDlgItemMessageW(h,6304,CB_GETCURSEL,0,0);
             memset(m.layer,0,sizeof(m.layer));world_profile(&m,profile,100);wf.slot=-1;
             wf_manual(m);return TRUE;
@@ -270,6 +282,7 @@ static INT_PTR CALLBACK world_dialog(HWND h,UINT msg,WPARAM wp,LPARAM lp){
             int kind=(int)SendDlgItemMessageW(h,6306,CB_GETCURSEL,0,0)+1;
             int slot=world_add(&m,kind,55,0);
             if(slot>=0){
+                wf_begin();
                 if(id==6310)m.layer[slot]=m.layer[wf.slot];
                 wf.slot=slot;wf_manual(m);
             }

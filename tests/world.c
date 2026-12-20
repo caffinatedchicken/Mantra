@@ -13,7 +13,47 @@ static SceneMix blank(void){
     mix.value[SC_OCEAN]=mix.value[SC_TONE]=mix.value[SC_NOISE]=0;
     return mix;
 }
+// Render actual presets through the live path. First differences weight
+// broadband hiss more than low notes. They catch a noisy bed even if its
+// volume is turned down. Exclude the startup ramp from the RMS window.
+static void check_balance(void){
+    for(int id=0;id<WP_COUNT;id++){
+        SceneMix mix=blank();
+        world_profile(&mix.world,id,100);
+        sc_init(&a,&mix,590012);
+        double energy=0,brightness=0;
+        for(int second=0;second<10;second++){
+            sc_render(&a,&mix,samples,SC_RATE);
+            if(second<3)continue;
+            for(unsigned i=0;i<2*SC_RATE;i++){
+                double x=samples[i],d=i>=2?x-samples[i-2]:0;
+                energy+=x*x;
+                brightness+=d*d;
+                assert(fabs(x)<.35);
+            }
+        }
+        if(id==WP_SILENCE){assert(energy==0);continue;}
+        double rms=sqrt(energy/(14*SC_RATE));
+        assert(rms>.010 && rms<.040);
+        assert(brightness<.025*energy);
+    }
+    SceneMix mix=blank();
+    world_profile(&mix.world,WP_FOREST,100);
+    mix.world.atmos=0; // Hear only the first bird call.
+    sc_init(&a,&mix,590012);
+    double peak=0;
+    for(int second=0;second<4;second++){
+        sc_render(&a,&mix,samples,SC_RATE);
+        for(unsigned i=0;i<2*SC_RATE;i++){
+            if(second<2)assert(samples[i]==0);
+            peak=fmax(peak,fabs(samples[i]));
+        }
+    }
+    assert(peak>.008 && peak<.15);
+    puts("PASS World Forge preset balance, background brightness, first cue and silence");
+}
 int main(void){
+    check_balance();
     WorldRules r;
     assert(wf_parse(&r,world_defaults,0));
     WorldMatch m=wf_match(&r,L"The Haunted Forest");
