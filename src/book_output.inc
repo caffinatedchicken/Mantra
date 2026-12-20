@@ -64,7 +64,7 @@ DWORD WINAPI book_render(void *context){
                 active=p->next;p->next=(SceneClip){0};last=p->last;
                 p->state=BOOK_PLAYING;SetEvent(p->wake);
             }
-            if(p->paused || !active.pcm){
+            if(p->paused || p->hold || !active.pcm){
                 if(!active.pcm)p->state=BOOK_WAITING;
                 ReleaseSRWLockExclusive(&p->lock);
                 break;
@@ -72,7 +72,7 @@ DWORD WINAPI book_render(void *context){
             VoiceTone tone=p->tone;
             double target=p->volume/100.0;
             unsigned n=min(frames-done,active.frames-cursor);
-            played+=n;
+            played+=n;p->listened+=n;
             unsigned now=base+book_elapsed(played,CLIP_RATE,p->speed);
             p->position=min(now,p->duration-1);
             ReleaseSRWLockExclusive(&p->lock);

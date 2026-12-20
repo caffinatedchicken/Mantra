@@ -28,6 +28,7 @@ const (
 	Amp   = 2
 	Last  = 3
 	Share = 4
+	Shelf = 5
 	// Version 1 fixes the KDF parameters and the byte encoding of secrets.
 	magic    = "MANTREG1"
 	saltSize = 16
@@ -51,6 +52,10 @@ func (id Identity) valid() bool {
 		return false
 	}
 	switch id.Service {
+	case Shelf:
+		u, err := url.Parse(id.Destination)
+		return err == nil && u.Scheme == "https" && u.Hostname() != "" && u.User == nil &&
+			!strings.ContainsAny(id.Destination, "?#\\%") && strings.HasPrefix(id.ID, "shelf/") && len(id.ID) == 44
 	case Nav, Amp:
 		u, err := url.Parse(id.Destination)
 		return err == nil && u.Scheme == "https" && u.Hostname() != "" && u.User == nil && !strings.ContainsAny(id.Destination, "?#\\") && strings.HasPrefix(id.ID, "server/") && len(id.ID) == 45

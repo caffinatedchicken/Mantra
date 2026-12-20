@@ -1100,6 +1100,9 @@ static LRESULT CALLBACK wnd(HWND h,UINT msg,WPARAM wp,LPARAM lp){
     case WM_AUDIO:{Notice *n=(Notice*)lp;if(n->generation==job.generation){status(n->text);if(detail_status)skin_playing(playing_path);}free(n);return 0;}
     case WM_CLOSE:{
         if(web_shutdown_deadline)return 0;
+        // Final linked-book checkpoint before the normal shutdown vault lock.
+        // Workstation lock still revokes credentials immediately.
+        book_stop();
         egg_tick(TRUE);
         DWORD level=job.volume;
         RegSetKeyValueW(HKEY_CURRENT_USER,queue_key,L"Volume",REG_DWORD,&level,sizeof(level));

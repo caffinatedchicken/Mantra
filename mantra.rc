@@ -648,7 +648,7 @@ BEGIN
     PUSHBUTTON "Cancel", 2, 349, 256, 65, 18
 END
 
-6100 DIALOGEX 0, 0, 438, 339
+6100 DIALOGEX 0, 0, 438, 367
 STYLE 0x80ca00c0
 CAPTION "MANTRA · Audiobooks"
 FONT 9, "Segoe UI"
@@ -695,4 +695,34 @@ BEGIN
     CONTROL "Treble", 6113, "msctls_trackbar32", 0x50010010, 78, 289, 293, 16
     RTEXT "", 6118, 373, 292, 45, 12
     LTEXT "Choose a local M4B or M4A. Reopen the same book to resume.", 6120, 12, 317, 414, 18
+    PUSHBUTTON "Audiobookshelf…", 6133, 12, 338, 97, 19
+    LTEXT "Local playback", 6134, 116, 337, 236, 26
+    PUSHBUTTON "Sync", 6135, 356, 338, 70, 19
+END
+
+6200 DIALOGEX 0, 0, 416, 274
+STYLE 0x80ca00c0
+CAPTION "MANTRA · Audiobookshelf"
+FONT 9, "Segoe UI"
+BEGIN
+    LTEXT "HTTPS server", -1, 12, 12, 70, 13
+    EDITTEXT 6201, 86, 9, 318, 16, 0x50810080
+    LTEXT "Username", -1, 12, 35, 68, 13
+    EDITTEXT 6202, 86, 32, 113, 16, 0x50810080
+    LTEXT "Password", -1, 210, 35, 54, 13
+    EDITTEXT 6203, 265, 32, 139, 16, 0x508100a0
+    PUSHBUTTON "Egg Vault…", 6204, 12, 55, 75, 18
+    DEFPUSHBUTTON "Save login and connect", 6205, 93, 55, 130, 18
+    LTEXT "Use Only  ·  local login via Egg Vault", -1, 231, 58, 173, 13
+    LTEXT "Continue Listening", -1, 12, 83, 390, 12
+    COMBOBOX 6206, 12, 97, 392, 156, 0x50210003
+    LTEXT "Library item ID", -1, 12, 122, 78, 13
+    EDITTEXT 6207, 92, 119, 312, 16, 0x50810080
+    LTEXT "Use the file in Storyteller to link. Verification reads the entire server copy once. Only single M4B / M4A editions with download permission are supported.", -1, 12, 142, 392, 28
+    PUSHBUTTON "Link file and play", 6208, 12, 175, 118, 19
+    PUSHBUTTON "Open linked", 6209, 135, 175, 105, 19
+    PUSHBUTTON "Download and play…", 6210, 245, 175, 159, 19
+    LTEXT "Linked books sync progress, completion, listening time and bookmarks. Local books stay independent.", 6211, 12, 201, 392, 36
+    PUSHBUTTON "Unlink selected file…", 6212, 12, 244, 115, 18
+    PUSHBUTTON "Close", 2, 328, 244, 76, 18
 END

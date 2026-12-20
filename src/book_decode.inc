@@ -32,7 +32,7 @@ static std::vector<book_index::Chapter> read_chapters(BookPlayer &p,EncoderSandb
     in.close();DeleteFileW(file.c_str());
     return book_index::chapters(data,duration);
 }
-static const wchar_t *prepare(BookPlayer &p,EncoderSandbox &sandbox,WCHAR *bookmark){
+static const wchar_t *prepare(BookPlayer &p,EncoderSandbox &sandbox,WCHAR *bookmark,shelf::Worker &worker){
     fs::path path(p.path);
     auto ext=path.extension().wstring();
     if((_wcsicmp(ext.c_str(),L".m4b") && _wcsicmp(ext.c_str(),L".m4a")) ||
@@ -70,6 +70,7 @@ static const wchar_t *prepare(BookPlayer &p,EncoderSandbox &sandbox,WCHAR *bookm
     if(!index.seconds)return L"Cannot read the book duration. Choose an unprotected M4B or M4A.";
     auto chapters=read_chapters(p,sandbox,index.duration);
     DWORD start=book_identity(&info,bookmark)?book_load_position(bookmark):0;
+    worker.attach(bookmark,index.duration);
     AcquireSRWLockExclusive(&p.lock);
     wcscpy(p.identity,bookmark);
     p.duration=index.duration;p.position=p.target=book_resume(start,index.duration,p.rewind_seconds);
@@ -143,8 +144,10 @@ static const WCHAR *run(BookPlayer &p){
     wstring reason;
     EncoderSandbox sandbox(reason);
     WCHAR bookmark[80]={};
-    auto error=prepare(p,sandbox,bookmark);
+    shelf::Worker worker(p);
+    auto error=prepare(p,sandbox,bookmark,worker);
     if(error || WaitForSingleObject(p.stop,0)!=WAIT_TIMEOUT)return error;
+    worker.start();
     HANDLE output=CreateThread(nullptr,0,book_render,&p,0,nullptr);
     if(!output)return L"Cannot start shared audio.";
     try{error=produce(p,sandbox);}catch(...){error=L"Cannot prepare this book.";}

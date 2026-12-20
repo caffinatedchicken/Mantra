@@ -431,4 +431,8 @@ extern "C" void forge_close(){if(auto h=rabbit::mix_export::window)DestroyWindow
 #include "scene_import.inc"
 #include "shield_local_picker.inc"
 #include "scene_export.inc"
+#include "shelf_api.inc"
+#include "shelf_store.inc"
+#include "shelf_dialog.inc"
+#include "shelf_worker.inc"
 #include "book_decode.inc"

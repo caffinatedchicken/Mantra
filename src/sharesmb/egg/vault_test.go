@@ -317,3 +317,26 @@ func TestSessionTimerCompatibility(t *testing.T) {
 		t.Fatal("disabling auto-lock left a deadline or changed reveal timing")
 	}
 }
+
+func TestShelfDestination(t *testing.T) {
+	v := New(filepath.Join(t.TempDir(), "vault"))
+	defer v.Lock()
+	check(t, v.Open(bytes.Repeat([]byte{80, 0}, 20), true))
+	id := Identity{Shelf, "shelf/{00000000-0000-0000-0000-000000000000}", "test", "https://books.invalid/abs"}
+	secret := []byte{88, 0, 89, 0}
+	check(t, v.Put(id, secret, -1, nil, false))
+	check(t, v.Check(id))
+	_, err := v.Reveal(id, nil)
+	reject(t, err)
+	for _, other := range []Identity{
+		{Nav, id.ID, id.Account, id.Destination},
+		{Shelf, id.ID, "different", id.Destination},
+		{Shelf, id.ID, id.Account, "https://elsewhere.invalid"},
+		{Shelf, id.ID, id.Account, "http://books.invalid"},
+	} {
+		_, err = v.Use(other)
+		reject(t, err)
+	}
+	v.Lock()
+	reject(t, v.Check(id))
+}

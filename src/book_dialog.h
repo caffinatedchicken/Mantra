@@ -27,9 +27,10 @@ static void book_enable(HWND h,int id,BOOL on){
     if(!!IsWindowEnabled(control)!=!!on)EnableWindow(control,on);
 }
 static void book_busy(HWND h,BOOL busy){
+    book_enable(h,6133,!busy);book_enable(h,6135,FALSE);
     book_enable(h,6101,!busy);book_enable(h,6102,!busy);book_enable(h,6104,busy);
     if(!busy){
-        book_ready=FALSE;
+        book_ready=FALSE;book_enable(h,6103,TRUE);
         SetDlgItemTextW(h,6103,L"Play");
         const int disabled[]={6105,6106,6107,6108,6121,6123,6124,6128,6129,6130,6131,6132};
         for(unsigned i=0;i<ARRAYSIZE(disabled);i++)book_enable(h,disabled[i],FALSE);
@@ -52,7 +53,10 @@ static void book_checkpoint(unsigned at,int state,BOOL force){
         book_remembered=TRUE;
         book_recall_failed=!book_remember(book.path,book.identity,book.duration);
     }
-    if(!book.duration || (book_saved==UINT32_MAX && book.revision==1 && at==book.target && state!=BOOK_FINISHED))return;
+    AcquireSRWLockShared(&book.lock);
+    BOOL untouched=!book.duration || (book_saved==UINT32_MAX && book.revision==1 && at==book.target && state!=BOOK_FINISHED);
+    ReleaseSRWLockShared(&book.lock);
+    if(untouched)return;
     ULONGLONG now=GetTickCount64();
     if(!force && now<book_due)return;
     book_due=now+5000;
@@ -60,14 +64,31 @@ static void book_checkpoint(unsigned at,int state,BOOL force){
     book_save_failed=!book_save_position(book.identity,at,state==BOOK_FINISHED);
     if(!book_save_failed)book_saved=at/1000;
 }
+static void shelf_status(HWND h,int state,BOOL hold){
+    static const WCHAR *const labels[]={
+        L"Local playback",L"Checking Audiobookshelf…",L"Audiobookshelf  ·  Synced",
+        L"Offline  ·  Saved locally. Retry or check login.",
+        L"Unlock Egg Vault to sync. Saved locally.",
+        L"Changes on both devices. Choose a position.",
+        L"Edition changed. Sync blocked. Check the link.",
+        L"Finished on Audiobookshelf. Play to restart.",
+        L"Sync storage failed. Local progress only.",
+        L"Check duplicate or long bookmarks. Progress sync only.",
+        L"Already open in another player. Local only."};
+    book_label(h,6134,labels[state]);
+    book_label(h,6135,state==SHELF_CONFLICT?L"Resolve…":L"Sync");
+    book_enable(h,6135,book_thread && !hold && state!=SHELF_NONE && state!=SHELF_BUSY);
+    book_enable(h,6103,!hold && state!=SHELF_CONFLICT);
+}
 static void book_stop(void){
     if(!book_thread)return;
     SetEvent(book.stop);
     WaitForSingleObject(book_thread,INFINITE);
     CloseHandle(book_thread);book_thread=NULL;
-    CloseHandle(book.stop);CloseHandle(book.wake);
+    CloseHandle(book.stop);CloseHandle(book.wake);CloseHandle(book.shelfEvent);
     KillTimer(book_window,1);
     book_checkpoint(book.position,book.state,TRUE);
+    shelf_status(book_window,book.shelf,FALSE);
     book_busy(book_window,FALSE);
     SetDlgItemTextW(book_window,6120,book.failure?book.failure:book_save_failed?L"Stopped. Could not save progress.":
         book.state==BOOK_FINISHED?L"Finished  ·  Play again from the beginning.":L"Stopped");
@@ -104,11 +125,18 @@ static void book_edit_mark(HWND h,BOOL add){
         --mark_count;
         memmove(marks+row,marks+row+1,(mark_count-row)*sizeof(*marks));
     }
-    if(!book_save_marks(book.identity,marks,mark_count)){
+    AcquireSRWLockExclusive(&book.markLock);
+    AcquireSRWLockShared(&book.lock);
+    BOOL stale=book.refreshMarks;
+    ReleaseSRWLockShared(&book.lock);
+    BOOL saved=!stale && book_save_marks(book.identity,marks,mark_count);
+    ReleaseSRWLockExclusive(&book.markLock);
+    if(!saved){
         mark_count=book_load_marks(book.identity,marks,book.duration);
         MessageBoxW(h,L"Could not save your bookmarks.",L"Storyteller",MB_OK|MB_ICONWARNING);
     }else if(add)SetDlgItemTextW(h,6128,L"");
     book_marks(h,row);
+    if(saved)SetEvent(book.shelfEvent);
 }
 static void book_range_set(HWND bar,unsigned length){
     SendMessageW(bar,TBM_SETRANGEMAX,TRUE,length);
@@ -165,18 +193,32 @@ static void book_progress(HWND h,unsigned at,unsigned total){
 }
 static void book_update(HWND h){
     if(!book_thread)return;
-    AcquireSRWLockShared(&book.lock);
+    AcquireSRWLockExclusive(&book.lock);
     unsigned total=book.duration,at=book.position;
-    int state=book.state,paused=book.paused;
-    ReleaseSRWLockShared(&book.lock);
+    int state=book.state,paused=book.paused,sync=book.shelf;
+    BOOL hold=book.hold,refresh=book.refreshMarks;
+    book.refreshMarks=FALSE;
+    ReleaseSRWLockExclusive(&book.lock);
+    shelf_status(h,sync,hold);
+    if(refresh && book_ready){
+        mark_count=book_load_marks(book.identity,marks,book.duration);
+        book_marks(h,0);
+    }
     if(total){
         if(!book_ready)book_populate(h);
         book_progress(h,at,total);
-        book_checkpoint(at,state,FALSE);
+        if(!hold)book_checkpoint(at,state,FALSE);
+        if(sync && sync!=SHELF_BUSY){
+            BOOL enabled=!hold && sync!=SHELF_CONFLICT && sync!=SHELF_DONE;
+            for(int i=6105;i<=6107;i++)book_enable(h,i,enabled);
+            book_enable(h,6108,enabled && book.count);book_enable(h,6121,enabled && book.count);
+            if(!enabled){book_enable(h,6123,FALSE);book_enable(h,6124,FALSE);}
+            book_enable(h,6131,enabled && mark_count>0);
+        }
     }
     if(WaitForSingleObject(book_thread,0)==WAIT_OBJECT_0){book_stop();return;}
-    book_label(h,6103,paused?L"Resume":L"Pause");
-    book_label(h,6120,book_save_failed?L"Progress could not be saved on this device.":
+    book_label(h,6103,sync==SHELF_DONE?L"Restart":paused?L"Resume":L"Pause");
+    book_label(h,6120,hold?L"Checking the latest listening position…":book_save_failed?L"Progress could not be saved on this device.":
         book_recall_failed?L"Could not remember the book for next time.":
         paused?L"Paused  ·  Music and Soundscapes are independent.":
         state==BOOK_LOADING?L"Preparing a temporary local copy…":
@@ -186,14 +228,14 @@ static void book_seek(HWND h,int ms,BOOL relative){
     if(!book_thread)return;
     AcquireSRWLockExclusive(&book.lock);
     book.speed=book_rate;
-    if(book.duration && book.state<BOOK_FINISHED && WaitForSingleObject(book.stop,0)==WAIT_TIMEOUT){
+    if(!book.hold && book.shelf!=SHELF_CONFLICT && book.shelf!=SHELF_DONE && book.duration && book.state<BOOK_FINISHED && WaitForSingleObject(book.stop,0)==WAIT_TIMEOUT){
         // Leave enough audio for an AAC frame when dragging all the way right.
         unsigned target=book_target(ms+(relative?(int)book.position:0),book.duration);
         book.target=book.position=min(target,book.duration>100?book.duration-100:0);
-        book.revision++;
+        book.revision++;book.navigation++;
         free(book.next.pcm);book.next=(SceneClip){0};
         book.state=BOOK_WAITING;
-        SetEvent(book.wake);
+        SetEvent(book.wake);SetEvent(book.shelfEvent);
     }
     ReleaseSRWLockExclusive(&book.lock);
     book_due=0;
@@ -225,11 +267,13 @@ static void book_start(HWND h){
     book_label(h,6109,L"--:--:--  /  --:--:--");
     book.stop=CreateEventW(NULL,TRUE,FALSE,NULL);
     book.wake=CreateEventW(NULL,FALSE,FALSE,NULL);
-    if(book.stop && book.wake && SetTimer(h,1,150,NULL))
+    book.shelfEvent=CreateEventW(NULL,FALSE,FALSE,NULL);
+    if(book.stop && book.wake && book.shelfEvent && SetTimer(h,1,150,NULL))
         book_thread=CreateThread(NULL,0,book_decode,&book,0,NULL);
     if(!book_thread){
         if(book.stop)CloseHandle(book.stop);
         if(book.wake)CloseHandle(book.wake);
+        if(book.shelfEvent)CloseHandle(book.shelfEvent);
         KillTimer(h,1);book_label(h,6120,L"Cannot start the audiobook worker.");return;
     }
     book_busy(h,TRUE);book_update(h);
@@ -360,10 +404,50 @@ static INT_PTR CALLBACK book_dialog(HWND h,UINT msg,WPARAM wp,LPARAM lp){
         if(shield_file_picker_mode(&picker,FALSE,FALSE,TRUE))SetDlgItemTextW(h,6101,path);
         return TRUE;
     }
+    case 6133:{
+        if(book_thread)return TRUE;
+        WCHAR path[MAX_PATH];
+        GetDlgItemTextW(h,6101,path,MAX_PATH);
+        if(shelf_browser(h,path)){
+            SetDlgItemTextW(h,6101,path);
+            book_start(h);
+        }
+        return TRUE;
+    }
+    case 6135:{
+        if(!book_thread)return TRUE;
+        AcquireSRWLockShared(&book.lock);
+        int conflict=book.shelf==SHELF_CONFLICT;
+        unsigned server=book.remoteMs,local=book.localMs;
+        ReleaseSRWLockShared(&book.lock);
+        if(conflict){
+            WCHAR pc[24],phone[24],question[370];
+            book_time(pc,local/1000);book_time(phone,server/1000);
+            swprintf(question,370,L"Storyteller: %ls    Audiobookshelf: %ls\n\nYes — keep this PC and update the server.\nNo — use the server and discard unsent local progress.\nCancel — stay paused.\n\nThis also chooses between conflicting bookmarks.",pc,phone);
+            int answer=MessageBoxW(h,question,L"Audiobookshelf conflict",MB_YESNOCANCEL|MB_DEFBUTTON3|MB_ICONWARNING);
+            if(answer==IDCANCEL || !book_thread)return TRUE;
+            AcquireSRWLockExclusive(&book.lock);
+            if(book.shelf==SHELF_CONFLICT && book.remoteMs==server && book.localMs==local){
+                book.decision=answer==IDYES?SYNC_PC:SYNC_PHONE;book.hold=TRUE;
+            }
+            ReleaseSRWLockExclusive(&book.lock);
+        }
+        SetEvent(book.shelfEvent);
+        return TRUE;
+    }
     case 6103:
         if(!book_thread)book_start(h);
         else{
-            AcquireSRWLockExclusive(&book.lock);book.paused=!book.paused;ReleaseSRWLockExclusive(&book.lock);
+            AcquireSRWLockExclusive(&book.lock);
+            if(!book.hold && book.shelf!=SHELF_CONFLICT){
+                if(book.paused && book.shelf!=SHELF_NONE && book.shelf!=SHELF_BUSY){
+                    book.hold=TRUE;
+                    book.decision=book.shelf==SHELF_DONE?SYNC_RESTART:SYNC_RESUME;
+                }
+                book.paused=!book.paused;
+                SetEvent(book.shelfEvent);
+            }
+            ReleaseSRWLockExclusive(&book.lock);
             book_due=0;book_update(h);
         }
         return TRUE;

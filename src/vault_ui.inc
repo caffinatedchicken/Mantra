@@ -14,6 +14,7 @@ static const wchar_t *service_name(int service){
     case EGG_NAV:return L"Navidrome";
     case EGG_AMP:return L"Ampache";
     case EGG_LAST:return L"Last.fm";
+    case EGG_SHELF:return L"Audiobookshelf";
     case EGG_SHARE:return L"Network share";
     default:return L"Unknown";
     }

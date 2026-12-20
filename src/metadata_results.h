@@ -51,8 +51,8 @@ inline string query(Provider p,bool artist,const string &credit,const string &ti
 }
 
 // picojson is recursive. Bound nesting before passing any provider body to it.
-inline bool bounded_json(const string &body,Json &doc){
-    if(body.empty() || body.size()>1024*1024)return false;
+inline bool bounded_json(const string &body,Json &doc,size_t limit=1024*1024){
+    if(body.empty() || body.size()>limit)return false;
     unsigned depth=0;bool quoted=false,escape=false;
     for(char c:body){
         if(escape){escape=false;continue;}
