@@ -1,6 +1,10 @@
-# MANTRA 0.58 development · Soundscapes
+# MANTRA 0.58 · Storyteller and Soundscapes
 
-Based on 0.57. The test ZIP retains the released build number. Open **Windows → Soundscapes** and press **Start**. At Anchor mixes a changing stereo sea, pink noise and 200/206 Hz tones. Use stereo headphones for binaural tones. The left channel plays the base frequency and the right plays the base plus the difference. Select Stone Hall for a warm hum and echoing drops. Type a new mix name in the preset field and select **Save mix** to store the settings locally. Opening the window always starts silent.
+[Release notes and upgrade guidance](releases/0.58.md)
+
+### Soundscapes
+
+Open **Windows → Soundscapes** and press **Start**. At Anchor mixes a changing stereo sea, pink noise and 200/206 Hz tones. Use stereo headphones for binaural tones. The left channel plays the base frequency and the right plays the base plus the difference. Select Stone Hall for a warm hum and echoing drops. Type a new mix name in the preset field and select **Save mix** to store the settings locally. Opening the window always starts silent.
 
 ### Storyteller · Local audiobooks and Voice EQ
 
@@ -28,7 +32,7 @@ Play and Resume check the latest position before narration starts. During playba
 
 A server revision change concurrent with local listening pauses playback for **Resolve…**. Choose the PC or server explicitly, even when the newer position is earlier. Bookmarks merge at whole-second precision, with conflicting edits requiring a choice. Synchronization checks progress again before writing and reads back the result. The [session API](https://api.audiobookshelf.org/) provides no documented atomic revision check. Pause one device before switching to avoid a simultaneous write. A changed server edition blocks sync.
 
-Regression coverage includes tests/shelf.cpp and the packaged Windows tests/shelf_windows.py scenario with synthetic HTTPS, login expiry, CLUCKIFY, multi-file streaming and seeking with a different local file selected, a mismatched edition, offline replay, two-device conflicts, intentional rewind, bookmarks, completion and session accounting. Real phone handoff on the target server remains a manual check.
+Regression coverage includes tests/shelf.cpp and the packaged Windows tests/shelf_windows.py scenario with synthetic HTTPS, login expiry, CLUCKIFY, multi-file streaming and seeking with a different local file selected, a mismatched edition, offline replay, two-device conflicts, intentional rewind, bookmarks, completion and session accounting. In a manual handoff, the web client showed MANTRA’s saved position. After further listening on the phone, MANTRA resumed at the new position. Intentional mobile rewind is covered by the synthetic tests.
 
 ### Chakra Meditation and individual mantras
 
@@ -82,7 +86,7 @@ Soundscapes has its own WASAPI Shared worker. It can start with no track loaded,
 
 The DSP runs at 48 kHz stereo. The independent implementation uses the At Anchor listening demo as a reference and adapts ideas from [CluckingSleep 0.2.0](https://github.com/caffinatedchicken/CluckingSleep/tree/474cc00ef620aaf3e786b763f8554e0e353bf60e) for the hum, falling drops, rain and rolling thunder. Filter coefficients are built in. There are no recording loops or runtime downloads. Presets contain validated controls and an optional local clip name. Music EQ, pitch and the spectrum feed remain independent.
 
-**Checks** — Run the native synthesis tests via tools/test-discovery.sh and the packaged Windows audio tests. Listen on the selected DAC with a game, check long-term level balance and try switching between presets. Audiobookshelf, advanced voice processing and a common music mixer are separate follow-ups.
+**Checks** — Run the native synthesis tests via tools/test-discovery.sh and the packaged Windows audio tests. Listen on the selected DAC with a game, check long-term level balance and try switching between presets. Audiobookshelf sync belongs to Storyteller. Soundscapes runs independently.
 
 # MANTRA 0.57 · Living Lyrics, Metadata Forge and ChickenShield Gateway
 

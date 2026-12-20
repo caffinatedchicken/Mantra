@@ -1,13 +1,18 @@
 # MANTRA
 
-When ListenBrainz rankings are unavailable, Mix Lab labels its fallback selection of official MusicBrainz singles.
-
-
 ![MANTRA copper knot and record grooves](assets/mantra-logo.png)
 
-**Windows 11 x64 portable preview** · [Download MANTRA 0.57](https://github.com/caffinatedchicken/Mantra/releases/download/v0.57/MANTRA-0.57-Windows-x64.zip) · [Release notes](https://github.com/caffinatedchicken/Mantra/releases/tag/v0.57)
+**Windows 11 x64 portable preview** · [Download MANTRA 0.58](https://github.com/caffinatedchicken/Mantra/releases/download/v0.58/MANTRA-0.58-Windows-x64.zip) · [Release notes](https://github.com/caffinatedchicken/Mantra/releases/tag/v0.58)
 
 Under **Audio → Output mode**, choose **WASAPI Shared** to listen alongside other apps. Exclusive is the default. Changing modes stops playback and keeps your selected device. Shared uses the Windows mixer format shown in Signal Path. **Audio → Equalizer** provides ten bands, preamp, linked peak protection and named presets. Use A/B to hear the untreated signal, or double-click a slider to centre it. The response graph includes preamp gain. Imported Skin Forge colours and typography apply to the EQ without a skin format change.
+
+### Storyteller and Soundscapes
+
+Open **Windows → Audiobooks…** for chapter navigation, personal bookmarks, Voice EQ and playback speed. **Browse…** opens a local, unprotected M4B or M4A without signing in. Press **Play** to resume the last local book.
+
+**Back up Egg Vault before saving your first Audiobookshelf login.** Older versions may reject a vault containing this account type. To continue from your phone, open **Audiobookshelf…**, connect to the same account over HTTPS and choose **Stream and play**. Streaming requires server transcoding. For offline listening, link a matching single-file edition or download a copy. Both operations read the entire server file. Pause before switching devices. [See the sync and conflict guide](DEVELOPMENT_STATUS.md#storyteller--optional-audiobookshelf-sync-preview).
+
+Open **Windows → Soundscapes** and press **Start** to try At Anchor. Mix weather, birds, noise, tones, chants and a local clip. **Save mix** stores your settings. **Export FLAC…** renders only the soundscape, including the selected clip. To play music, narration and ambience together on the same device, select **WASAPI Shared** first. Each has independent volume and EQ.
 
 ### Now Playing Quick Actions
 
@@ -173,6 +178,8 @@ Album Roulette now draws from every mounted Navidrome catalog and local folder, 
 Open **Windows → Psychedelic Mode** during playback. In ordinary mode, Butterchurn renders four Geiss MilkDrop presets using WebView2 and WebGL 2. With a selected adapter or CLUCKIFY Proxy Lock, MANTRA automatically opens **Offline** with three built-in scenes. Use the arrow keys to switch between Silk Orbit, Prism Bloom and Deep Current. Press R to rotate every 30 seconds. F11 or a double-click toggles fullscreen.
 
 ChickenShield starts the offline renderer in a separate Windows AppContainer without network capabilities. The renderer receives frequency levels and display settings and returns pixels. If startup or verification fails, the visualizer stays closed. Leave the lock enabled.
+
+When ListenBrainz rankings are unavailable, Mix Lab labels its fallback selection of official MusicBrainz singles.
 
 In Rabbit Hole, open **Mix Lab**, select **Rabbit Hole Mix**, then choose seed tracks, related artists and tracks per artist. Generate a preview and Ctrl-click tracks to deselect them. **Save playlist** writes a small M3U8 referencing the tracks in your MANTRA libraries.
 

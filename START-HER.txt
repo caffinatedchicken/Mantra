@@ -1,4 +1,12 @@
-MANTRA · Windows x64 · 0.57
+MANTRA · Windows x64 · 0.58
+
+Vil du høre musik, lydbog og baggrundslyde samtidig på samme enhed? Vælg Audio → Output mode → WASAPI Shared først. Hvert vindue har sin egen lydstyrke og EQ.
+
+Windows → Audiobooks… åbner Storyteller. Vælg Browse… for at afspille en lokal M4B eller M4A. Den øverste bjælke viser hele bogen, den nederste det aktuelle kapitel. Næste gang kan du fortsætte med Play.
+
+Tag en sikkerhedskopi af Egg Vault, før du tilføjer en Audiobookshelf-konto. Ældre versioner kan afvise boksen efter ændringen. Vælg Audiobookshelf… og brug din HTTPS-adresse og samme konto som på mobilen. Vælg en bog under Continue Listening og tryk Stream and play. Sæt afspilningen på pause, før du skifter enhed. Ved konflikt kan du vælge position med Resolve….
+
+Windows → Soundscapes åbner den lokale lydmixer. Vælg et mix og tryk Start. Save mix gemmer indstillingerne. Export FLAC… gemmer kun lyden fra Soundscapes, også når du hører musik eller lydbog samtidig.
 
 Højreklik på titel, kunstner eller album for at åbne hurtigmenuen. Vælg Artist Information eller Album Information for at se oplysninger fra biblioteket. Med Fetch Metadata kan du gennemgå søgeordene og vælge en ekstern tjeneste. The Archive gemmer tekst og JPEG-billeder lokalt uden at ændre musikfilerne.
 
