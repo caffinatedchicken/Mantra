@@ -38,7 +38,7 @@ def exercise(main, get_item, text_of, enabled, action):
     token=secrets.token_hex(32)
     progress=dict(libraryItemId="book",duration=75,currentTime=12,lastUpdate=100,isFinished=False)
     marks={6:"On phone"}
-    state=dict(expire=True,logins=0,offline=False,plays=0,closes=0,downloads=0,seconds=0,errors=0)
+    state=dict(forbid=True,expire=True,logins=0,offline=False,plays=0,closes=0,downloads=0,seconds=0,errors=0)
     def advance(t,finished=False):
         progress.update(currentTime=t,lastUpdate=progress["lastUpdate"]+1,isFinished=finished)
     class Peer(Service):
@@ -65,6 +65,9 @@ def exercise(main, get_item, text_of, enabled, action):
                 return self.json({"libraryItems":[item]})
             if path=="items/book?expanded=1":return self.json(item)
             if path=="items/book/file/77/download":
+                if state["forbid"]:
+                    state["forbid"]=False
+                    return self.send_error(403)
                 state["downloads"]+=1
                 self.send_response(200)
                 self.send_header("Content-Length",str(len(audio)))
@@ -124,73 +127,89 @@ def exercise(main, get_item, text_of, enabled, action):
         audio=path.read_bytes()
         item={"id":"book","mediaType":"book","media":{"metadata":{"title":"Night flight","authorName":"Pilot"},
               "audioFiles":[{"ino":"77","duration":75,"metadata":{"size":len(audio),"mtimeMs":100,"ext":".m4b"}}]}}
-        h=opening()
-        put(h,6101,path)
-        action(h,6133)
-        box=until(lambda:find("#32770","MANTRA · Audiobookshelf"))
-        put(box,6201,"https://"+host+"/abs")
-        put(box,6202,"reader")
-        assert send(get_item(box,6203),0xd2,0,0)
-        put(box,6203,password)
-        action(box,6205)
-        try:until(lambda:"Night flight" in field(box,6206))
-        except RuntimeError:
-            print("Shelf login",field(box,6211),state,flush=True)
-            raise
-        action(box,6208)
-        until(lambda:"Link failed" in field(box,6211))
-        assert not state["plays"] and path.read_bytes()==audio
-        action(box,6208)
-        try:until(lambda:not is_window(box))
-        except RuntimeError:
-            print("Shelf link",field(box,6211),state,flush=True)
-            raise
-        wait(listening)
-        assert 12<=int(field(h,6109)[6:8])<19 and state["logins"]>=3
-        wait(lambda:"On phone" in field(h,6130))
-        action(h,6103)
-        wait(lambda:field(h,6103)=="Resume" and state["seconds"]>0)
-        seek(23000)
-        wait(lambda:progress["currentTime"]==23)
-        put(h,6128,"From PC")
-        action(h,6129)
-        wait(lambda:marks.get(23)=="From PC")
-        action(h,6132)
-        wait(lambda:23 not in marks)
-        seek(8000)
-        wait(lambda:progress["currentTime"]==8)
-        state["offline"]=True
-        seek(33000)
-        wait(lambda:"Offline" in field(h,6134))
-        send(h,16,0,0)
-        assert progress["currentTime"]==8
-        state["offline"]=False
+        previous=Path(work)/"Other book.m4b"
+        previous.write_bytes(audio[:-1])
         with locked_proxy(host):
             h=opening()
-            wait(lambda:field(h,6101)==str(path))
-            action(h,6103)
+            put(h,6101,previous)
+            action(h,6133)
+            box=until(lambda:find("#32770","MANTRA · Audiobookshelf"))
+            put(box,6201,"https://"+host+"/abs")
+            put(box,6202,"reader")
+            assert send(get_item(box,6203),0xd2,0,0)
+            put(box,6203,password)
+            action(box,6205)
+            try:until(lambda:"Night flight" in field(box,6206) and enabled(get_item(box,6208)))
+            except RuntimeError:
+                print("Shelf login",field(box,6211),state,flush=True)
+                raise
+            action(box,6208)
+            until(lambda:"Different file sizes" in field(box,6211))
+            assert field(box,6213)==previous.name and state["forbid"] and not state["downloads"]
+            action(box,6214)
+            picker=until(lambda:find("#32770","Choose the matching local audiobook"))
+            until(lambda:get_item(picker,2881))
+            put(picker,2881,path)
+            action(picker,1)
+            until(lambda:field(box,6213)==path.name)
+            action(box,6208)
+            until(lambda:"HTTP 403 on download" in field(box,6211))
+            assert not state["downloads"] and not state["plays"]
+            action(box,6205)
+            until(lambda:enabled(get_item(box,6208)) and "Night flight" in field(box,6206))
+            action(box,6208)
+            until(lambda:"File contents differ" in field(box,6211))
+            assert not state["plays"] and path.read_bytes()==audio
+            action(box,6208)
+            try:until(lambda:not is_window(box))
+            except RuntimeError:
+                print("Shelf link",field(box,6211),state,flush=True)
+                raise
             wait(listening)
-            wait(lambda:33<=progress["currentTime"]<39)
+            assert 12<=int(field(h,6109)[6:8])<19 and state["logins"]>=4
+            wait(lambda:"On phone" in field(h,6130))
             action(h,6103)
-            wait(lambda:field(h,6103)=="Resume")
+            wait(lambda:field(h,6103)=="Resume" and state["seconds"]>0)
+            seek(23000)
+            wait(lambda:progress["currentTime"]==23)
+            put(h,6128,"From PC")
+            action(h,6129)
+            wait(lambda:marks.get(23)=="From PC")
+            action(h,6132)
+            wait(lambda:23 not in marks)
+            seek(8000)
+            wait(lambda:progress["currentTime"]==8)
             state["offline"]=True
-            seek(41000)
+            seek(33000)
             wait(lambda:"Offline" in field(h,6134))
-            advance(15) # mobile rewind while PC was offline
-            state["offline"]=False
-            action(h,6135)
-            wait(lambda:field(h,6135).startswith("Resolve"))
-            assert progress["currentTime"]==15
-            action(h,6135)
-            prompt=until(lambda:find("#32770","Audiobookshelf conflict"))
-            action(prompt,7) # server wins explicitly
-            wait(lambda:"Synced" in field(h,6134) and field(h,6109).startswith("00:00:15"))
-            seek(74000)
-            wait(lambda:progress["currentTime"]==74)
-            action(h,6103)
-            wait(lambda:field(h,6103)=="Play" and progress["isFinished"])
             send(h,16,0,0)
+            assert progress["currentTime"]==8
+            state["offline"]=False
+        h=opening()
+        wait(lambda:field(h,6101)==str(path))
+        action(h,6103)
+        wait(listening)
+        wait(lambda:33<=progress["currentTime"]<39)
+        action(h,6103)
+        wait(lambda:field(h,6103)=="Resume")
+        state["offline"]=True
+        seek(41000)
+        wait(lambda:"Offline" in field(h,6134))
+        advance(15) # mobile rewind while PC was offline
+        state["offline"]=False
+        action(h,6135)
+        wait(lambda:field(h,6135).startswith("Resolve"))
+        assert progress["currentTime"]==15
+        action(h,6135)
+        prompt=until(lambda:find("#32770","Audiobookshelf conflict"))
+        action(prompt,7) # server wins explicitly
+        wait(lambda:"Synced" in field(h,6134) and field(h,6109).startswith("00:00:15"))
+        seek(74000)
+        wait(lambda:progress["currentTime"]==74)
+        action(h,6103)
+        wait(lambda:field(h,6103)=="Play" and progress["isFinished"])
+        send(h,16,0,0)
         assert path.read_bytes()==audio and state["downloads"]==2
         assert state["errors"]==0 and state["plays"]>=2 and state["closes"]>=1 and 0<state["seconds"]<20,state
-    print("PASS Audiobookshelf HTTPS, CLUCKIFY, token renewal, wrong edition rejected, verified local edition, sessions, offline restart, phone conflict, rewind, bookmarks, completion")
+    print("PASS Audiobookshelf HTTPS, CLUCKIFY, local Browse, size mismatch, HTTP 403, token renewal, wrong edition rejected, verified local edition, sessions, offline restart, phone conflict, rewind, bookmarks, completion")
     return password,token

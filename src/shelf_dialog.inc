@@ -10,7 +10,24 @@ struct Browser {
     bool connected=false,ok=false,fresh=false;
     const WCHAR *error=nullptr;
     string id;
-    wstring path;
+    wstring path,destination;
+    std::atomic<int> percent{-1};
+    void localFile(HWND h){
+        const WCHAR *name=wcsrchr(path.c_str(),L'\\');
+        SetDlgItemTextW(h,6213,path.empty()?L"No local file selected":name?name+1:path.c_str());
+    }
+    void browse(HWND h){
+        WCHAR file[MAX_PATH]={};
+        if(!path.empty() && path.size()<MAX_PATH && shield_plain_local(path.c_str()))wcscpy(file,path.c_str());
+        OPENFILENAMEW p{};p.lStructSize=sizeof(p);p.hwndOwner=h;p.lpstrFile=file;p.nMaxFile=MAX_PATH;
+        p.lpstrTitle=L"Choose the matching local audiobook";
+        p.lpstrFilter=L"Audiobooks\0*.m4b;*.m4a\0";
+        p.Flags=OFN_NOCHANGEDIR|OFN_FILEMUSTEXIST|OFN_DONTADDTORECENT|OFN_NODEREFERENCELINKS;
+        if(!shield_file_picker_mode(&p,FALSE,FALSE,TRUE))return;
+        if(!shield_plain_local(file)){note(h,blockedPath);return;}
+        path=file;localFile(h);
+        note(h,L"Check the selected book above, then choose Link file and play.");
+    }
     bool connect(){
         if(!api.setup(profile) || !api.login(fresh?login.q:nullptr))return false;
         if(fresh){
@@ -34,19 +51,21 @@ struct Browser {
     }
     bool open(){
         LocalStorageAccess access;
-        if(access.status!=ERROR_SUCCESS || !api.allowed())return false;
+        if(access.status!=ERROR_SUCCESS){error=L"Cannot verify ChickenShield settings.";return false;}
+        if(!api.allowed()){error=L"Unlock Egg Vault and reconnect.";return false;}
         Link link;
         if(findLink(api,id,link)){
             if(existing(link)){path=link.path;return true;}
             error=L"Linked file missing or changed. Restore it before using this edition.";return false;
         }
         if(action==6209){error=L"No verified copy. Link the selected local file or download a new copy.";return false;}
-        link.accountId=api.a.id;link.user=api.user;link.path=path;
+        link.accountId=api.a.id;link.user=api.user;link.path=action==6210?destination:path;
         if(!api.describe(id,link.ed))return false;
         Transfer transfer;
-        if(transfer.run(api,link,action==6210))return true;
-        error=L"Link failed. Check permission, edition, duration, file extension and free space. Existing files are never replaced.";
-        return false;
+        error=transfer.run(api,link,action==6210,percent);
+        if(error)return false;
+        path=link.path;
+        return true;
     }
     static DWORD WINAPI run(void *ptr){
         auto &self=*static_cast<Browser*>(ptr);
@@ -59,6 +78,7 @@ struct Browser {
     void buttons(HWND h){
         for(int i=6201;i<=6212;i++)if(i!=6211)
             EnableWindow(GetDlgItem(h,i),!thread && (i<6206 || i==6212 || connected));
+        EnableWindow(GetDlgItem(h,6214),!thread);
         SetDlgItemTextW(h,IDCANCEL,thread?L"Cancel":L"Close");
         for(int i=6201;i<=6203;i++)EnableWindow(GetDlgItem(h,i),!thread && !connected && profile.id.empty());
         SetDlgItemTextW(h,6205,connected?L"Refresh":profile.id.empty()?L"Save login and connect":L"Connect");
@@ -93,25 +113,35 @@ struct Browser {
             if(!connected)return;
             WCHAR key[102];GetDlgItemTextW(h,6207,key,102);id=utf8(key);
             if(!identifier(id)){note(h,L"Choose a book or enter its library item ID.");return;}
-            if(cmd==6208 && path.empty()){note(h,L"Use Browse in Storyteller first to choose the local copy.");return;}
+            if(cmd==6208 && path.empty()){note(h,L"Choose the matching local file with Browse first.");return;}
             if(cmd==6210){
                 WCHAR dest[MAX_PATH]={};
                 OPENFILENAMEW p{};p.lStructSize=sizeof(p);p.hwndOwner=h;p.lpstrFile=dest;p.nMaxFile=MAX_PATH;
                 p.lpstrTitle=L"Save a NEW file with the same M4B or M4A extension";
                 p.lpstrFilter=L"Audiobooks\0*.m4b;*.m4a\0";p.Flags=OFN_NOCHANGEDIR|OFN_DONTADDTORECENT|OFN_PATHMUSTEXIST;
                 if(!shield_file_picker(&p,TRUE,FALSE))return;
-                path=dest;
+                destination=dest;
             }
         }
-        error=nullptr;ok=false;action=cmd;api.policy.cancelled=false;
+        percent=-1;error=nullptr;ok=false;action=cmd;api.policy.cancelled=false;
         if(SetTimer(h,2,100,nullptr))thread=CreateThread(nullptr,0,run,this,0,nullptr);
         if(!thread){KillTimer(h,2);note(h,L"Cannot start the sync worker.");return;}
         buttons(h);note(h,cmd==6205?L"Contacting Audiobookshelf…":L"Checking the edition and local copy…");
     }
     void done(HWND h){
-        if(!thread || WaitForSingleObject(thread,0)!=WAIT_OBJECT_0)return;
+        if(!thread)return;
+        if(WaitForSingleObject(thread,0)!=WAIT_OBJECT_0){
+            int n=percent.exchange(-1);
+            if(n>=0){
+                WCHAR status[96];
+                swprintf(status,96,L"%ls  ·  %d%%",action==6210?L"Downloading book":L"Comparing local and server audio",n);
+                note(h,status);
+            }
+            return;
+        }
         CloseHandle(thread);thread=nullptr;KillTimer(h,2);
         if(ok && action!=6205){EndDialog(h,IDOK);return;}
+        if(!api.authenticated)connected=false;
         if(action==6205){
             connected=ok;
             SendDlgItemMessageW(h,6206,CB_RESETCONTENT,0,0);
@@ -142,7 +172,7 @@ static INT_PTR CALLBACK browserDialog(HWND h,UINT m,WPARAM w,LPARAM l){
         SendDlgItemMessageW(h,6202,EM_SETLIMITTEXT,256,0);
         SendDlgItemMessageW(h,6203,EM_SETLIMITTEXT,2048,0);
         SendDlgItemMessageW(h,6207,EM_SETLIMITTEXT,100,0);
-        b->show(h);return TRUE;
+        b->localFile(h);b->show(h);return TRUE;
     }
     if(!b)return FALSE;
     if(m==WM_DESTROY){b->cancel();return TRUE;}
@@ -152,6 +182,7 @@ static INT_PTR CALLBACK browserDialog(HWND h,UINT m,WPARAM w,LPARAM l){
     if(m==WM_TIMER){b->done(h);return TRUE;}
     if(m!=WM_COMMAND || b->thread)return FALSE;
     int cmd=LOWORD(w);
+    if(cmd==6214){b->browse(h);return TRUE;}
     if(cmd==6204){egg_panel(h);b->show(h);return TRUE;}
     if(cmd==6206 && HIWORD(w)==CBN_SELCHANGE){
         size_t row=(size_t)SendDlgItemMessageW(h,6206,CB_GETCURSEL,0,0);
