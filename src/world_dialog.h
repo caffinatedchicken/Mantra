@@ -32,6 +32,13 @@ static void wf_put(int id,int n){
     SendDlgItemMessageW(world_window,6320+id,TBM_SETPOS,TRUE,n);
     SetDlgItemTextW(world_window,6340+id,label);
 }
+static const int wf_levels[][4]={{65,0,0,60},{52,28,40,58},{74,55,62,46},{86,74,80,40}};
+static void wf_levels_show(const WorldMix *m){
+    int i=0;
+    for(;i<4;i++)if(m->atmos==wf_levels[i][0] && m->effects==wf_levels[i][1] &&
+        m->score==wf_levels[i][2] && m->duck==wf_levels[i][3])break;
+    SendDlgItemMessageW(world_window,6361,CB_SETCURSEL,i,0);
+}
 static void wf_display(void){
     HWND h=world_window;
     if(!h)return;
@@ -60,6 +67,7 @@ static void wf_display(void){
         EnableWindow(GetDlgItem(h,6320+i),wf.slot>=0);
         wf_put(i,l->v[i]);
     }
+    wf_levels_show(&m);
     wf_put(9,m.atmos);wf_put(10,m.effects);wf_put(11,m.score);wf_put(12,m.duck);
     SetDlgItemTextW(h,6303,wf.status[0]?wf.status:L"Manual  ·  Choose a world or add layers");
     SetDlgItemTextW(h,6360,count==WF_SLOTS?L"12 layers in use. Remove a layer to make space.":
@@ -179,6 +187,8 @@ static void wf_mode(int mode){
 static INT_PTR CALLBACK world_dialog(HWND h,UINT msg,WPARAM wp,LPARAM lp){
     if(msg==WM_INITDIALOG){
         world_window=h;theme_dialog(h);
+        const WCHAR *levels[]={L"Atmosphere only",L"Subtle immersion",L"Balanced immersion",L"Cinematic immersion",L"Custom"};
+        for(int i=0;i<5;i++)SendDlgItemMessageW(h,6361,CB_ADDSTRING,0,(LPARAM)levels[i]);
         const WCHAR *modes[]={L"Manual",L"Smart Chapter",L"Custom Timeline",L"Genre preset"};
         for(int i=0;i<4;i++)SendDlgItemMessageW(h,6301,CB_ADDSTRING,0,(LPARAM)modes[i]);
         for(int i=0;i<WP_COUNT;i++)SendDlgItemMessageW(h,6304,CB_ADDSTRING,0,(LPARAM)world_names[i]);
@@ -212,11 +222,21 @@ static INT_PTR CALLBACK world_dialog(HWND h,UINT msg,WPARAM wp,LPARAM lp){
             wf.manual.enabled=1;wf.manual.atmos=m.atmos;wf.manual.effects=m.effects;
             wf.manual.score=m.score;wf.manual.duck=m.duck;
         }
-        wf_set(m);wf_put(i,n);return TRUE;
+        wf_levels_show(&m);wf_set(m);wf_put(i,n);return TRUE;
     }
     if(msg==WM_COMMAND){
         int id=LOWORD(wp);
         WorldMix m=scene_player.mix.world;
+        if(id==6361 && HIWORD(wp)==CBN_SELCHANGE){
+            int i=(int)SendDlgItemMessageW(h,6361,CB_GETCURSEL,0,0);
+            if((unsigned)i<4){
+                world_enable(&m);world_enable(&wf.manual);
+                m.atmos=wf.manual.atmos=wf_levels[i][0];m.effects=wf.manual.effects=wf_levels[i][1];
+                m.score=wf.manual.score=wf_levels[i][2];m.duck=wf.manual.duck=wf_levels[i][3];
+                wf_set(m);wf_display();
+            }
+            return TRUE;
+        }
         if(id==6301 && HIWORD(wp)==CBN_SELCHANGE){
             wf_mode((int)SendDlgItemMessageW(h,6301,CB_GETCURSEL,0,0));return TRUE;
         }

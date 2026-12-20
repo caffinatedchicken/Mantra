@@ -794,7 +794,8 @@ BEGIN
     CONTROL "Ducking", 6332, "msctls_trackbar32", 0x50010010, 330, 281, 124, 16
     RTEXT "", 6352, 456, 282, 38, 12
 
-    LTEXT "Start playback and save the current mix in Soundscapes.", 6360, 12, 315, 410, 14
+    COMBOBOX 6361, 10, 310, 111, 90, 0x50210003
+    LTEXT "Start playback and save the current mix in Soundscapes.", 6360, 130, 314, 308, 19
     PUSHBUTTON "Close", 2, 449, 310, 66, 18
 END
 

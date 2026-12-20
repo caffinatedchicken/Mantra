@@ -5,7 +5,7 @@
 typedef struct {
     WorldLayer spec;
     uint32_t seed;
-    double gain,pan,level,pitch,age,length,next,cycle,move;
+    double gain,goal,step,pan,level,pitch,age,length,next,cycle,move;
     double a,b,c,low,mid,air,filter,force;
 } WorldVoice;
 typedef struct {
@@ -188,16 +188,19 @@ static void wf_render(WorldState *w,const WorldMix *mix,double *pair){
         const int *s=v->spec.v;
         int bus=world_event(k)?mix->effects:mix->atmos;
         double goal=side?0:s[W_LEVEL]*bus*.0001;
-        double step=1.0/(SC_RATE*(.02+.1*s[goal>v->gain?W_FADE_IN:W_FADE_OUT]));
-        if(fabs(goal-v->gain)<=step)v->gain=goal;
-        else v->gain+=goal>v->gain?step:-step;
+        if(goal!=v->goal){
+            double fade=goal && v->gain?.04:.02+.1*s[goal>v->gain?W_FADE_IN:W_FADE_OUT];
+            v->goal=goal;v->step=(goal-v->gain)/(SC_RATE*fade);
+        }
+        if(fabs(goal-v->gain)<=fabs(v->step))v->gain=goal;
+        else v->gain+=v->step;
         if(!v->gain){if(side)v->spec.kind=0;continue;}
         v->force+=.001*(s[W_INTENSITY]*.01-v->force);
         double x=wf_sound(v);
-        double far=s[W_DISTANCE]*.01,cut=1-.94*far;
+        double distance=s[W_DISTANCE]*.01,cut=1-.94*distance;
         v->filter+=cut*cut*(x-v->filter);
         v->pan+=.001*(fmax(-1,fmin(1,s[W_PAN]*.01+v->move))-v->pan);
-        double sample=1.65*v->filter*v->gain/(1+3.0*far);
+        double sample=1.65*v->filter*v->gain/(1+3.0*distance);
         for(int ch=0;ch<2;ch++){
             double channel=sample*sqrt(.5+(ch?.5:-.5)*v->pan);
             pair[ch]+=channel;
