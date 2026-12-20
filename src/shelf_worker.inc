@@ -17,7 +17,7 @@ struct Worker {
     Marks offeredMarks;
     uint64_t heard=0;
     unsigned nav=0;
-    explicit Worker(BookPlayer &player):p(player){}
+    explicit Worker(BookPlayer &player):p(player){api.stop=p.stop;}
     ~Worker(){
         if(thread){SetEvent(p.stop);WaitForSingleObject(thread,INFINITE);CloseHandle(thread);}
         if(exclusive)CloseHandle(exclusive);
@@ -111,20 +111,26 @@ struct Worker {
         offered=remote;conflicted=true;
         return SHELF_CONFLICT;
     }
-    int transmit(Progress remote,bool closing){
+    int transmit(Progress remote){
         auto &j=link.journal;
         if(session.empty() && !api.start(link.ed,session))return SHELF_OFFLINE;
         Progress check;
         if(!api.read(link.ed,check))return SHELF_OFFLINE;
         if(!(check==remote))return conflict(check);
         // Keep a durable intent until the server confirms the exact source position.
-        j.sending=true;
-        if(!persist(link))return SHELF_STORAGE;
-        if(!api.sync(session,link.ed,j)){
-            if(api.status==404){session.clear();j.sending=false;persist(link);}
+        // The session endpoint adds a delta. Never resend listening time after
+        // a lost reply. Restore the delta only on a definite rejection.
+        Journal attempt=j;
+        j.sending=true;j.frames=0;
+        if(!persist(link)){j=attempt;return SHELF_STORAGE;}
+        if(!api.sync(session,link.ed,attempt)){
+            if(api.status==401 || api.status==403 || api.status==404 || api.status==429){
+                if(api.status==404)session.clear();
+                j=attempt;
+                if(!persist(link))return SHELF_STORAGE;
+            }
             return SHELF_OFFLINE;
         }
-        j.frames=0;
         if(!api.read(link.ed,check))return SHELF_OFFLINE;
         if(std::abs((int)check.ms-(int)j.local.ms)>2)return conflict(check);
         if(check.finished!=j.local.finished && (j.local.finished || remote.finished)){
@@ -138,9 +144,11 @@ struct Worker {
     int reconcile(int choice,bool closing){
         auto &j=link.journal;
         if(conflicted && choice!=SYNC_PC && choice!=SYNC_PHONE)return SHELF_CONFLICT;
+        if(choice==SYNC_RETRY)api.denied=false;
+        if(api.denied)return SHELF_OFFLINE;
         if(!connect())return EggVault(EGG_STATE,nullptr)==EGG_OPEN?SHELF_OFFLINE:SHELF_LOCKED;
         Edition current;
-        if(!api.describe(link.ed.item,current))return SHELF_OFFLINE;
+        if(!api.describe(link.ed.item,current))return api.status==200?SHELF_CHANGED:SHELF_OFFLINE;
         if(!link.ed.same(current))return SHELF_CHANGED;
         Progress remote;
         if(!api.read(link.ed,remote))return SHELF_OFFLINE;
@@ -160,12 +168,14 @@ struct Worker {
             }
             j.accept(remote);
         }
-        if(resolving && choice==SYNC_PC){j.base=remote;j.dirty=true;j.sending=false;}
+        if(resolving && choice==SYNC_PC){
+            j.base=remote;j.dirty=true;j.sending=false;
+        }
         conflicted=false;
         link.initial=false;
         if(!persist(link))return SHELF_STORAGE;
         if(plan==Plan::Push){
-            int result=transmit(remote,closing);
+            int result=transmit(remote);
             if(result!=SHELF_ONLINE)return result;
         }
         int marks=syncMarks(choice);

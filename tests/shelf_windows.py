@@ -4,11 +4,32 @@ import json
 import secrets
 import subprocess
 import tempfile
-import time
+import winreg
+from contextlib import contextmanager
 from pathlib import Path
 import imageio_ffmpeg
 from brainz_package import local_service, Service
 from status_ui import commands, until, send, post, find, is_window
+
+
+@contextmanager
+def locked_proxy(host):
+    from gateway import Proxy, listener, tunnels
+    class ShelfProxy(Proxy):
+        target=host+":443"
+    start=len(tunnels)
+    with winreg.CreateKeyEx(winreg.HKEY_CURRENT_USER,r"Software\MANTRA\ChickenShield",0,winreg.KEY_READ|winreg.KEY_WRITE) as key:
+        try:old=winreg.QueryValueEx(key,"Adapter")
+        except FileNotFoundError:old=None
+        winreg.SetValueEx(key,"Adapter",0,winreg.REG_SZ,"CLUCKIFY-v1")
+        try:
+            with listener(3687,ShelfProxy):
+                yield
+            assert len(tunnels)>start and set(tunnels[start:])=={ShelfProxy.target}
+        finally:
+            del tunnels[start:]
+            if old:winreg.SetValueEx(key,"Adapter",0,old[1],old[0])
+            else:winreg.DeleteValue(key,"Adapter")
 
 
 def exercise(main, get_item, text_of, enabled, action):
@@ -17,7 +38,7 @@ def exercise(main, get_item, text_of, enabled, action):
     token=secrets.token_hex(32)
     progress=dict(libraryItemId="book",duration=75,currentTime=12,lastUpdate=100,isFinished=False)
     marks={6:"On phone"}
-    state=dict(offline=False,plays=0,closes=0,downloads=0,seconds=0,errors=0)
+    state=dict(expire=True,logins=0,offline=False,plays=0,closes=0,downloads=0,seconds=0,errors=0)
     def advance(t,finished=False):
         progress.update(currentTime=t,lastUpdate=progress["lastUpdate"]+1,isFinished=finished)
     class Peer(Service):
@@ -35,6 +56,7 @@ def exercise(main, get_item, text_of, enabled, action):
             if self.path=="/abs/login":
                 if self.command!="POST" or auth or body!={"username":"reader","password":password}:
                     return self.fail()
+                state["logins"]+=1
                 return self.json({"user":{"id":"fixture","username":"reader","accessToken":token}})
             if auth!="Bearer "+token or not self.path.startswith("/abs/api/"):
                 return self.fail()
@@ -47,9 +69,12 @@ def exercise(main, get_item, text_of, enabled, action):
                 self.send_response(200)
                 self.send_header("Content-Length",str(len(audio)))
                 self.end_headers()
-                self.wfile.write(audio)
+                self.wfile.write(audio[:-1]+bytes([audio[-1]^1]) if state["downloads"]==1 else audio)
                 return
             if path=="me/progress/book":
+                if state["expire"]:
+                    state["expire"]=False
+                    return self.send_error(401)
                 if self.command=="PATCH":advance(body["currentTime"],body["isFinished"])
                 return self.json(progress.copy())
             if path=="me/bookmarks/book":
@@ -113,12 +138,15 @@ def exercise(main, get_item, text_of, enabled, action):
             print("Shelf login",field(box,6211),state,flush=True)
             raise
         action(box,6208)
+        until(lambda:"Link failed" in field(box,6211))
+        assert not state["plays"] and path.read_bytes()==audio
+        action(box,6208)
         try:until(lambda:not is_window(box))
         except RuntimeError:
             print("Shelf link",field(box,6211),state,flush=True)
             raise
         wait(listening)
-        assert 12<=int(field(h,6109)[6:8])<19
+        assert 12<=int(field(h,6109)[6:8])<19 and state["logins"]>=3
         wait(lambda:"On phone" in field(h,6130))
         action(h,6103)
         wait(lambda:field(h,6103)=="Resume" and state["seconds"]>0)
@@ -137,31 +165,32 @@ def exercise(main, get_item, text_of, enabled, action):
         send(h,16,0,0)
         assert progress["currentTime"]==8
         state["offline"]=False
-        h=opening()
-        wait(lambda:field(h,6101)==str(path))
-        action(h,6103)
-        wait(listening)
-        wait(lambda:33<=progress["currentTime"]<39)
-        action(h,6103)
-        wait(lambda:field(h,6103)=="Resume")
-        state["offline"]=True
-        seek(41000)
-        wait(lambda:"Offline" in field(h,6134))
-        advance(15) # mobile rewind while PC was offline
-        state["offline"]=False
-        action(h,6135)
-        wait(lambda:field(h,6135).startswith("Resolve"))
-        assert progress["currentTime"]==15
-        action(h,6135)
-        prompt=until(lambda:find("#32770","Audiobookshelf conflict"))
-        action(prompt,7) # server wins explicitly
-        wait(lambda:"Synced" in field(h,6134) and field(h,6109).startswith("00:00:15"))
-        seek(74000)
-        wait(lambda:progress["currentTime"]==74)
-        action(h,6103)
-        wait(lambda:field(h,6103)=="Play" and progress["isFinished"])
-        send(h,16,0,0)
-        assert path.read_bytes()==audio and state["downloads"]==1
+        with locked_proxy(host):
+            h=opening()
+            wait(lambda:field(h,6101)==str(path))
+            action(h,6103)
+            wait(listening)
+            wait(lambda:33<=progress["currentTime"]<39)
+            action(h,6103)
+            wait(lambda:field(h,6103)=="Resume")
+            state["offline"]=True
+            seek(41000)
+            wait(lambda:"Offline" in field(h,6134))
+            advance(15) # mobile rewind while PC was offline
+            state["offline"]=False
+            action(h,6135)
+            wait(lambda:field(h,6135).startswith("Resolve"))
+            assert progress["currentTime"]==15
+            action(h,6135)
+            prompt=until(lambda:find("#32770","Audiobookshelf conflict"))
+            action(prompt,7) # server wins explicitly
+            wait(lambda:"Synced" in field(h,6134) and field(h,6109).startswith("00:00:15"))
+            seek(74000)
+            wait(lambda:progress["currentTime"]==74)
+            action(h,6103)
+            wait(lambda:field(h,6103)=="Play" and progress["isFinished"])
+            send(h,16,0,0)
+        assert path.read_bytes()==audio and state["downloads"]==2
         assert state["errors"]==0 and state["plays"]>=2 and state["closes"]>=1 and 0<state["seconds"]<20,state
-    print("PASS Audiobookshelf HTTPS, verified local edition, sessions, offline restart, phone conflict, rewind, bookmarks, completion")
+    print("PASS Audiobookshelf HTTPS, CLUCKIFY, token renewal, wrong edition rejected, verified local edition, sessions, offline restart, phone conflict, rewind, bookmarks, completion")
     return password,token

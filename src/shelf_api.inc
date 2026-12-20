@@ -41,7 +41,13 @@ struct Api {
     INTERNET_PORT port=0;
     MetadataPolicy policy;
     VaultBuffer token;
-    bool authenticated=false;
+    bool authenticated=false,denied=false;
+    HANDLE stop=nullptr;
+    ULONGLONG deadline=0;
+    bool cancelled(){
+        if(stop && !deadline && WaitForSingleObject(stop,0)==WAIT_OBJECT_0)deadline=GetTickCount64()+4500;
+        return policy.cancelled || (deadline && GetTickCount64()>=deadline);
+    }
     const WCHAR *error=L"Audiobookshelf is offline or blocked.";
     DWORD status=0;
     bool setup(const MusicAccount &acc){
@@ -64,6 +70,7 @@ struct Api {
     }
     bool open(Request &r,const WCHAR *verb,const string &path,string *body,bool login=false){
         status=0;
+        if(cancelled())return false;
         if(!login && (!authenticated || !allowed())){invalidate();error=L"Unlock Egg Vault to sync.";return false;}
         if(login && (EggVault(EGG_STATE,nullptr)!=EGG_OPEN || path!="/login"))return false;
         if(path.empty() || path.front()!='/' || path.find("..")!=string::npos)return false;
@@ -87,7 +94,7 @@ struct Api {
         Sensitive reply;
         char buf[16384];DWORD got;
         for(;;){
-            if(policy.cancelled || !r.read(buf,sizeof(buf),&got) || reply.response.size()+got>8*1024*1024)return false;
+            if(cancelled() || !r.read(buf,sizeof(buf),&got) || reply.response.size()+got>8*1024*1024)return false;
             if(!got)break;
             reply.response.append(buf,got);SecureZeroMemory(buf,got);
         }
@@ -112,7 +119,11 @@ struct Api {
         Json password(raw);wipe(raw);
         data.body="{\"username\":"+Json(utf8(a.user)).serialize()+",\"password\":";
         string quoted=password.serialize();wipe_json(password);data.body+=quoted;wipe(quoted);data.body+='}';
-        if(!exchange(L"POST","/login",&data.body,&data.doc,true))return false;
+        if(!exchange(L"POST","/login",&data.body,&data.doc,true)){
+            denied=status==401 || status==403 || status==429;
+            return false;
+        }
+        denied=false;
         const auto &profile=field(data.doc,"user");
         string who=str(profile,"id");
         if(!identifier(who) || (!user.empty() && user!=who) || _wcsicmp(wide(str(profile,"username")).c_str(),a.user.c_str())){
@@ -129,7 +140,14 @@ struct Api {
         user=who;authenticated=true;
         return true;
     }
-    bool get(const string &path,Json &j){return exchange(L"GET",path,nullptr,&j);}
+    bool get(const string &path,Json &j){
+        if(exchange(L"GET",path,nullptr,&j))return true;
+        // A short-lived token may expire during a pause. Retry only safe reads,
+        // once, before releasing the audio gate. Never replay a session POST.
+        if(status!=401)return false;
+        if(!login()){status=401;return false;}
+        return exchange(L"GET",path,nullptr,&j);
+    }
     bool send(const WCHAR *verb,const string &path,const Object &values,Json *reply=nullptr){
         auto body=Json(values).serialize();
         return exchange(verb,path,&body,reply);

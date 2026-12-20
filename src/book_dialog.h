@@ -79,6 +79,7 @@ static void shelf_status(HWND h,int state,BOOL hold){
     book_label(h,6135,state==SHELF_CONFLICT?L"Resolve…":L"Sync");
     book_enable(h,6135,book_thread && !hold && state!=SHELF_NONE && state!=SHELF_BUSY);
     book_enable(h,6103,!hold && state!=SHELF_CONFLICT);
+    book_enable(h,6125,!book_thread || (!hold && state!=SHELF_CONFLICT && state!=SHELF_DONE));
 }
 static void book_stop(void){
     if(!book_thread)return;
@@ -232,7 +233,8 @@ static void book_seek(HWND h,int ms,BOOL relative){
         // Leave enough audio for an AAC frame when dragging all the way right.
         unsigned target=book_target(ms+(relative?(int)book.position:0),book.duration);
         book.target=book.position=min(target,book.duration>100?book.duration-100:0);
-        book.revision++;book.navigation++;
+        book.revision++;
+        if(!relative || ms)book.navigation++;
         free(book.next.pcm);book.next=(SceneClip){0};
         book.state=BOOK_WAITING;
         SetEvent(book.wake);SetEvent(book.shelfEvent);
@@ -430,6 +432,10 @@ static INT_PTR CALLBACK book_dialog(HWND h,UINT msg,WPARAM wp,LPARAM lp){
             if(book.shelf==SHELF_CONFLICT && book.remoteMs==server && book.localMs==local){
                 book.decision=answer==IDYES?SYNC_PC:SYNC_PHONE;book.hold=TRUE;
             }
+            ReleaseSRWLockExclusive(&book.lock);
+        }else{
+            AcquireSRWLockExclusive(&book.lock);
+            if(!book.decision)book.decision=SYNC_RETRY;
             ReleaseSRWLockExclusive(&book.lock);
         }
         SetEvent(book.shelfEvent);
