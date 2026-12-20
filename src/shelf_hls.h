@@ -9,6 +9,25 @@ namespace shelf {
 constexpr unsigned segmentMs=6000;
 inline unsigned segments(unsigned ms){return (ms+segmentMs-1)/segmentMs;}
 inline string segmentName(unsigned i){return "output-"+std::to_string(i)+".ts";}
+// One recovery budget per decoder input, even if its second segment is
+// missing and the first must be fetched again from a replacement session.
+struct SegmentRetry {
+    static constexpr unsigned limit=45000;
+    bool probed=false,reopened=false;
+    unsigned backoff=0;
+    enum Action { Wait, Probe, Reopen, Stop };
+    Action missing(uint64_t elapsed){
+        if(elapsed>=limit)return Stop;
+        if(!reopened && elapsed>=25000)return Reopen;
+        if(!reopened && !probed && elapsed>=2000){probed=true;return Probe;}
+        return Wait;
+    }
+    unsigned delay(uint64_t elapsed){
+        if(elapsed>=limit)return 0;
+        backoff=std::min(backoff+300u,1500u);
+        return std::min(backoff,limit-(unsigned)elapsed);
+    }
+};
 inline bool playlist(const string &body,unsigned duration){
     if(body.empty() || body.size()>8*1024*1024 || body.find('\0')!=string::npos)return false;
     bool header=false,waiting=false,end=false;

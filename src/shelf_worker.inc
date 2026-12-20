@@ -75,21 +75,60 @@ struct Worker {
         chapters=streamChapters(item,current.duration);
         return nullptr;
     }
-    const WCHAR *segment(unsigned number,unsigned revision,string &bytes){
-        // A seek can restart the server transcoder. Missing segments are
-        // temporarily 404 while it catches up. Do not retry other failures.
-        for(int retry=0;retry<32;retry++){
-            if(WaitForSingleObject(p.stop,retry?400:0)!=WAIT_TIMEOUT)return L"Stream stopped.";
-            Guard access(wire);
+    bool active(unsigned revision){
+        Guard state(p.lock);
+        return p.revision==revision && !p.paused && !p.hold && WaitForSingleObject(p.stop,0)==WAIT_TIMEOUT;
+    }
+    const WCHAR *fetchAudio(unsigned first,unsigned beyond,unsigned revision,string (&parts)[2]){
+        // Fetch a complete decoder input from one session. Never concatenate
+        // packets across a restart, or move the listening position to skip a gap.
+        SegmentRetry retry;
+        ULONGLONG started=GetTickCount64();
+        string source;
+        unsigned i=first;
+        while(i<beyond){
             {
-                Guard state(p.lock);
-                if(p.revision!=revision || p.paused || p.hold)return L"Stream interrupted.";
+                Guard access(wire);
+                if(!active(revision))return L"Stream interrupted.";
+                if(session.empty() || !api.authenticated)return L"Audiobookshelf stream unavailable. Check Egg Vault and server transcoding.";
+                if(source!=session){source=session;i=first;}
+                if(api.media("/hls/"+session+"/"+segmentName(i),parts[i-first],8*1024*1024)){
+                    ++i;
+                    Guard state(p.lock);p.waitingSegment=0;
+                    continue;
+                }
+                if(api.status!=404)return L"Stream interrupted. Check Egg Vault, ChickenShield and the server, then press Play.";
+                {Guard state(p.lock);p.waitingSegment=i+1;}
+                auto action=retry.missing(GetTickCount64()-started);
+                if(action==SegmentRetry::Probe && !api.checkPlaylist(session,link.ed.duration)){
+                    if(api.status!=404)return L"Cannot verify the Audiobookshelf playlist. Check the server and press Play.";
+                    action=SegmentRetry::Reopen;
+                }
+                if(action==SegmentRetry::Reopen && active(revision)){
+                    Edition current;
+                    if(!api.describe(link.ed.item,current,true) || !link.ed.same(current))
+                        return L"Cannot verify the server edition. Reopen Audiobookshelf.";
+                    if(!active(revision))return L"Stream interrupted.";
+                    closeSession();
+                    if(!active(revision) || !api.authenticated || !api.start(link.ed,session))
+                        return L"Cannot reopen the Audiobookshelf stream. Check server transcoding and press Play.";
+                    retry.reopened=true;source.clear();
+                    continue;
+                }
             }
-            if(session.empty() || !api.authenticated)return L"Audiobookshelf stream unavailable. Check Egg Vault and server transcoding.";
-            if(api.media("/hls/"+session+"/"+segmentName(number),bytes,8*1024*1024))return nullptr;
-            if(api.status!=404)return L"Stream interrupted. Check Egg Vault, ChickenShield and the server, then press Play.";
+            // Leave wire free for sync. A seek or pause cancels this wait too.
+            unsigned delay=retry.delay(GetTickCount64()-started);
+            if(!delay){
+                swprintf(p.streamError,144,L"Audiobookshelf audio segment %u still missing (HTTP 404). Check server transcoding and press Play.",i);
+                return p.streamError;
+            }
+            while(delay){
+                unsigned step=std::min(delay,100u);
+                if(WaitForSingleObject(p.stop,step)!=WAIT_TIMEOUT || !active(revision))return L"Stream interrupted.";
+                delay-=step;
+            }
         }
-        return L"Audiobookshelf did not prepare the segment in time. Check server transcoding and press Play.";
+        return nullptr;
     }
     bool localMarks(Marks &m){
         BookMark marks[BOOK_MARKS];

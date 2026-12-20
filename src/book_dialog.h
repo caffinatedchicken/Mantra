@@ -67,7 +67,7 @@ static void book_checkpoint(unsigned at,int state,BOOL force){
 }
 static void shelf_status(HWND h,int state,BOOL hold){
     static const WCHAR *const labels[]={
-        L"Local playback",L"Checking Audiobookshelf…",L"Audiobookshelf  ·  Synced",
+        L"Local playback",L"Checking Audiobookshelf…",L"Audiobookshelf  ·  Synced position",
         L"Offline  ·  Saved locally. Retry or check login.",
         L"Unlock Egg Vault to sync. Saved locally.",
         L"Changes on both devices. Choose a position.",
@@ -196,7 +196,7 @@ static void book_progress(HWND h,unsigned at,unsigned total){
 static void book_update(HWND h){
     if(!book_thread)return;
     AcquireSRWLockExclusive(&book.lock);
-    unsigned total=book.duration,at=book.position;
+    unsigned total=book.duration,at=book.position,waiting=book.waitingSegment;
     int state=book.state,paused=book.paused,sync=book.shelf;
     BOOL hold=book.hold,refresh=book.refreshMarks;
     book.refreshMarks=FALSE;
@@ -220,10 +220,13 @@ static void book_update(HWND h){
     }
     if(WaitForSingleObject(book_thread,0)==WAIT_OBJECT_0){book_stop();return;}
     book_label(h,6103,sync==SHELF_DONE?L"Restart":paused?L"Resume":L"Pause");
+    WCHAR buffering[128];
+    if(waiting)swprintf(buffering,128,L"Waiting for Audiobookshelf audio  ·  segment %u  ·  retrying…",waiting-1);
     book_label(h,6120,hold?L"Checking the latest listening position…":book_save_failed?L"Progress could not be saved on this device.":
         book_recall_failed?L"Could not remember the book for next time.":
         paused?L"Paused  ·  Music and Soundscapes are independent.":
-        state==BOOK_LOADING?L"Preparing a temporary local copy…":
+        waiting && state!=BOOK_PLAYING?buffering:
+        state==BOOK_LOADING?(book.stream[0]?L"Opening Audiobookshelf stream…":L"Preparing a temporary local copy…"):
         state==BOOK_PLAYING?(book.stream[0]?L"Streaming  ·  Audiobookshelf  ·  WASAPI Shared":L"Playing locally  ·  WASAPI Shared"):
         book.stream[0]?L"Buffering Audiobookshelf…":L"Preparing audio…");
 }

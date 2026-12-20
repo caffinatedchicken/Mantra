@@ -85,6 +85,8 @@ struct Request{
         if(!req.h || !WinHttpSetOption(req.h,WINHTTP_OPTION_REDIRECT_POLICY,&redirects,sizeof(redirects)))return false;
         DWORD disabled=WINHTTP_DISABLE_COOKIES|WINHTTP_DISABLE_AUTHENTICATION;
         if((policy || proxy) && !WinHttpSetOption(req.h,WINHTTP_OPTION_DISABLE_FEATURE,&disabled,sizeof(disabled)))return false;
+        if(shelf && !wcscmp(shelf->verb,L"GET") &&
+           !WinHttpAddRequestHeaders(req.h,L"Cache-Control: no-cache",-1L,WINHTTP_ADDREQ_FLAG_ADD))return false;
         if(shelf && *shelf->token){
             std::wstring header=L"Authorization: Bearer ";
             header+=shelf->token;

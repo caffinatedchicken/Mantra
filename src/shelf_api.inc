@@ -209,6 +209,10 @@ struct Api {
         }
         return !bytes.empty() && (r.length<0 || (uint64_t)r.length==bytes.size()) && allowed();
     }
+    bool checkPlaylist(const string &id,unsigned duration){
+        string body;
+        return media("/hls/"+id+"/output.m3u8",body,8*1024*1024) && playlist(body,duration);
+    }
     bool start(const Edition &ed,string &id){
         Json reply;
         Object device{{"deviceId",Json(utf8(a.id))},{"clientName",Json("MANTRA Storyteller")},{"model",Json("Windows")}};
@@ -219,9 +223,9 @@ struct Api {
         if(!identifier(key) || str(reply,"libraryItemId")!=ed.item)return false;
         if(hls){
             auto &tracks=array(reply,"audioTracks");
-            string path="/hls/"+key+"/output.m3u8",body;
+            string path="/hls/"+key+"/output.m3u8";
             if(tracks.size()!=1 || str(tracks[0],"contentUrl")!=path ||
-               !media(path,body,8*1024*1024) || !playlist(body,ed.duration)){
+               !checkPlaylist(key,ed.duration)){
                 if(authenticated)send(L"POST","/api/session/"+key+"/close",{});
                 return false;
             }

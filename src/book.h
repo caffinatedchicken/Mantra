@@ -20,7 +20,8 @@ typedef struct {
     unsigned duration,position,chapter[BOOK_CHAPTERS],count;
     WCHAR title[BOOK_CHAPTERS][BOOK_TITLE],identity[80];
     unsigned speed,rewind_seconds;
-    unsigned revision,target;
+    unsigned revision,target,waitingSegment;
+    WCHAR streamError[144];
     int state,volume,paused;
     VoiceTone tone;
     SceneClip next;

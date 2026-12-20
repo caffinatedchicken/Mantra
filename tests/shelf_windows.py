@@ -39,7 +39,7 @@ def exercise(main, get_item, text_of, enabled, action):
     progress=dict(libraryItemId="book",duration=75,currentTime=12,lastUpdate=100,isFinished=False)
     marks={6:"On phone"}
     requested=[]
-    state=dict(forbid=True,expire=True,logins=0,offline=False,plays=0,closes=0,downloads=0,seconds=0,errors=0)
+    state=dict(streams=0,forbid=True,expire=True,logins=0,offline=False,plays=0,closes=0,downloads=0,seconds=0,errors=0)
     def advance(t,finished=False):
         progress.update(currentTime=t,lastUpdate=progress["lastUpdate"]+1,isFinished=finished)
     class Peer(Service):
@@ -60,13 +60,18 @@ def exercise(main, get_item, text_of, enabled, action):
                 state["logins"]+=1
                 return self.json({"user":{"id":"fixture","username":"reader","accessToken":token}})
             if auth!="Bearer "+token:return self.fail()
-            if self.path.startswith("/abs/hls/session1/"):
+            if self.path.startswith(f"/abs/hls/session{state['streams']}/"):
+                if self.headers.get("Cache-Control")!="no-cache":return self.fail()
                 name=self.path.split("/")[-1]
                 requested.append(name)
+                # Lose session 1 after the first packet. A second request for
+                # its playlist now returns 404. The replacement needs a moment.
+                if state["streams"]==1 and "output-351.ts" in requested:return self.send_error(404)
+                if name=="output-500.ts":return self.send_error(404)
                 if name=="output.m3u8":
                     data=playlist
                 elif name in packets:
-                    if name=="output-2.ts" and requested.count(name)==1:return self.send_error(404)
+                    if name=="output-350.ts" and requested.count(name)==2:return self.send_error(404)
                     data=packets[name]
                 else:return self.fail()
                 self.send_response(200)
@@ -97,6 +102,7 @@ def exercise(main, get_item, text_of, enabled, action):
                 if self.command=="PATCH":advance(body["currentTime"],body["isFinished"])
                 return self.json(progress.copy())
             if path=="me/bookmarks/book":
+                state["verified"]=progress["currentTime"]
                 return self.json({"bookmarks":[dict(time=t,title=v,libraryItemId="book") for t,v in marks.items()]})
             if path=="me/item/book/bookmark" and self.command in ("POST","PATCH"):
                 marks[body["time"]]=body["title"]
@@ -106,15 +112,17 @@ def exercise(main, get_item, text_of, enabled, action):
                 return self.json({})
             if path=="items/book/play" and body.get("forceTranscode") and not body.get("forceDirectPlay"):
                 state["plays"]+=1
-                return self.json({"id":"session1","libraryItemId":"book","audioTracks":[{"contentUrl":"/hls/session1/output.m3u8"}]})
+                state["streams"]+=1
+                sid=f"session{state['streams']}"
+                return self.json({"id":sid,"libraryItemId":"book","audioTracks":[{"contentUrl":f"/hls/{sid}/output.m3u8"}]})
             if path=="items/book/play" and body["forceDirectPlay"]:
                 state["plays"]+=1
                 return self.json({"id":"session1","libraryItemId":"book"})
-            if path=="session/session1/sync":
+            if path==f"session/session{state['streams'] or 1}/sync":
                 state["seconds"]+=body["timeListened"]
                 advance(body["currentTime"])
                 return self.json({})
-            if path=="session/session1/close" and not body:
+            if path==f"session/session{state['streams'] or 1}/close" and not body:
                 state["closes"]+=1
                 return self.json({})
             self.fail()
@@ -197,7 +205,7 @@ def exercise(main, get_item, text_of, enabled, action):
             action(h,6132)
             wait(lambda:23 not in marks)
             seek(8000)
-            wait(lambda:progress["currentTime"]==8)
+            wait(lambda:progress["currentTime"]==state.get("verified")==8)
             state["offline"]=True
             seek(33000)
             wait(lambda:"Offline" in field(h,6134))
@@ -232,18 +240,22 @@ def exercise(main, get_item, text_of, enabled, action):
         assert state["errors"]==0 and state["plays"]>=2 and state["closes"]>=1 and 0<state["seconds"]<20,state
         # A multi-file server book with a different local file still selected.
         # Only the HLS session may be used, even without download permission.
-        advance(13)
+        duration=35098
+        progress["duration"]=duration
+        advance(2101) # 35:01, one second into segment 350
+        prior_seconds=state["seconds"]
         state["forbid"]=True
         media=item["media"]
-        media["duration"]=75
-        media["chapters"]=[{"start":0,"title":"Arrival"},{"start":42,"title":"Departure"}]
-        media["audioFiles"]=[{"ino":"80","duration":42},{"ino":"81","duration":33}]
+        media["duration"]=duration
+        media["chapters"]=[{"start":0,"title":"Arrival"},{"start":42,"title":"Departure"},{"start":495,"title":"In flight"}]
+        media["audioFiles"]=[{"ino":"80","duration":42},{"ino":"81","duration":duration-42}]
         subprocess.run([imageio_ffmpeg.get_ffmpeg_exe(),"-v","error","-i",str(path),"-c:a","copy",
                         "-f","hls","-hls_time","6","-hls_list_size","0","-hls_segment_filename","output-%d.ts","test.m3u8"],cwd=work,check=True)
         packets={part.name:part.read_bytes() for part in Path(work).glob("output-*.ts")}
         assert len(packets)==13
+        packets.update({f"output-{350+i}.ts":packets[f"output-{i}.ts"] for i in range(12)})
         playlist=("#EXTM3U\n#EXT-X-TARGETDURATION:6\n#EXT-X-MEDIA-SEQUENCE:0\n"+
-                  "".join(f"#EXTINF:{min(6,75-6*i)},\noutput-{i}.ts\n" for i in range(13))+"#EXT-X-ENDLIST").encode()
+                  "".join(f"#EXTINF:{min(6,duration-6*i)},\noutput-{i}.ts\n" for i in range((duration+5)//6))+"#EXT-X-ENDLIST").encode()
         with locked_proxy(host):
             h=opening()
             put(h,6101,previous)
@@ -254,16 +266,28 @@ def exercise(main, get_item, text_of, enabled, action):
             until(lambda:enabled(get_item(box,6215)) and "Night flight" in field(box,6206))
             action(box,6215)
             until(lambda:not is_window(box))
+            wait(lambda:"segment 351" in field(h,6120))
+            assert field(h,6109).startswith("00:35:01") and progress["currentTime"]==2101
             wait(lambda:field(h,6120).startswith("Streaming") and "Synced" in field(h,6134))
-            assert "Arrival" in field(h,6108) and "Night flight" in field(h,6101)
-            assert requested[:3]==["output.m3u8","output-2.ts","output-2.ts"] and len(requested)<10,requested
+            assert "In flight" in field(h,6108) and "Night flight" in field(h,6101)
+            assert state["streams"]==2 and state["seconds"]==prior_seconds
+            assert requested[:3]==["output.m3u8","output-350.ts","output-351.ts"],requested
+            assert requested.count("output.m3u8")==3 and requested.count("output-350.ts")==3,requested
+            assert requested[requested.index("output.m3u8",2):][:5]==[
+                "output.m3u8","output.m3u8","output-350.ts","output-350.ts","output-351.ts"],requested
             seek(49000)
             wait(lambda:"output-8.ts" in requested and "Departure" in field(h,6108) and field(h,6120).startswith("Streaming"))
             action(h,6103)
             wait(lambda:field(h,6103)=="Resume" and 49<=progress["currentTime"]<59)
+            seek(3000000)
+            action(h,6103)
+            wait(lambda:"segment 500" in field(h,6120))
+            action(h,6104)
+            wait(lambda:field(h,6103)=="Play" and field(h,6120)=="Stopped")
+            assert state["streams"]==2
             send(h,16,0,0)
             assert state["forbid"] and state["downloads"]==2 and not state["errors"],state
             assert previous.read_bytes()==audio[:-1]
-    print("PASS Storyteller HLS through CLUCKIFY, multi-file chapters, seek, mobile resume, segment retry, unrelated local file untouched, no download")
+    print("PASS Storyteller HLS through CLUCKIFY, multi-file chapters, seek, 35:01 mobile resume, stale session recovery, segment retry, stop while buffering, unrelated local file untouched, no download")
     print("PASS Audiobookshelf HTTPS, CLUCKIFY, local Browse, size mismatch, HTTP 403, token renewal, wrong edition rejected, verified local edition, sessions, offline restart, phone conflict, rewind, bookmarks, completion")
     return password,token

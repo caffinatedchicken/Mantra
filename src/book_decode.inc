@@ -125,11 +125,11 @@ static const WCHAR *streamChunk(BookPlayer &p,EncoderSandbox &sandbox,shelf::Wor
         const fs::path &audio,&part;
         ~Cleanup(){DeleteFileW(audio.c_str());DeleteFileW(part.c_str());}
     } cleanup{audio,part};
+    string parts[2];
+    if(auto error=worker.fetchAudio(first,beyond,revision,parts))return error;
     std::ofstream out(audio,std::ios::binary);
-    for(unsigned i=first;i<beyond;i++){
-        string data;
-        if(auto error=worker.segment(i,revision,data))return error;
-        if(!out.write(data.data(),data.size()))return L"Cannot buffer audio. Check local disk space.";
+    for(unsigned i=0;i<beyond-first;i++){
+        if(!out.write(parts[i].data(),parts[i].size()))return L"Cannot buffer audio. Check local disk space.";
     }
     out.close();
     if(!out)return L"Cannot finish the audio buffer.";
@@ -174,6 +174,7 @@ static const WCHAR *produce(BookPlayer &p,EncoderSandbox &sandbox,shelf::Worker 
             catch(...){free(part.pcm);throw;}
         }
         AcquireSRWLockExclusive(&p.lock);
+        p.waitingSegment=0;
         bool current=serial==p.revision && !(streaming && failure && (p.paused || p.hold));
         if(current && ok){
             p.next=part;p.last=last;part.pcm=nullptr;

@@ -34,6 +34,14 @@ int main(){
     assert(restarted.plan({10000,800,false})==Plan::Accepted); // response lost
     restarted.accept({10000,800,false});
     assert(restarted.frames==0 && restarted.plan({10000,800,false})==Plan::Same);
+    SegmentRetry retry;
+    assert(retry.missing(0)==SegmentRetry::Wait && retry.delay(0)==300);
+    assert(retry.missing(2000)==SegmentRetry::Probe && retry.missing(3000)==SegmentRetry::Wait);
+    assert(retry.missing(14000)==SegmentRetry::Wait && retry.missing(25000)==SegmentRetry::Reopen);
+    retry.reopened=true;
+    assert(retry.missing(26000)==SegmentRetry::Wait && retry.delay(44999)==1);
+    assert(retry.missing(45000)==SegmentRetry::Stop && !retry.delay(45000));
+    assert(2101000/segmentMs==350 && 2101000%segmentMs==1000);
     string manifest="#EXTM3U\n#EXT-X-VERSION:3\n#EXTINF:6,\noutput-0.ts\n#EXTINF:2.5,\noutput-1.ts\n#EXT-X-ENDLIST";
     assert(playlist(manifest,8500) && !playlist(manifest,14000));
     for(auto invalid:{"https://unrelated.invalid/x","../output-1.ts","output-0.ts","output-1.ts?token=x","#EXT-X-KEY:METHOD=AES-128"}){

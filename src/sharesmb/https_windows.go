@@ -124,6 +124,7 @@ func shieldRequest(guid *C.GUID,hostPtr,pathPtr *C.WCHAR,port C.ushort,bodyPtr u
         if (method!="GET" && method!="POST" && method!="PATCH" && method!="DELETE") ||
             ((method=="POST" || method=="PATCH")!=(bodyPtr!=nil)){return 0}
         req.Method=method
+        if method=="GET"{req.Header.Set("Cache-Control","no-cache")}
         if auth:=wide(token);auth!=""{req.Header.Set("Authorization","Bearer "+auth)}
     }
     if bodyPtr!=nil{req.ContentLength=int64(bodySize)}
