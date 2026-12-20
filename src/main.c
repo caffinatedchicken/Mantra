@@ -169,8 +169,14 @@ enum {OUTPUT_BASE=10000,OUTPUT_LIMIT=60000};
 static const wchar_t *selected_endpoint(void){
     return output_index<output_count?outputs[output_index].id:NULL;
 }
+static HWND world_window;
+static void world_open(HWND owner);
+static void world_reset(void);
+static void world_follow(unsigned at);
+static void world_end_book(void);
 #include "soundscape_dialog.h"
 #include "book_dialog.h"
+#include "world_dialog.h"
 static void load_output_policy(void){
     const wchar_t *id=selected_endpoint();
     DWORD value=0, size=sizeof(value);
@@ -1196,7 +1202,8 @@ int WINAPI wWinMain(HINSTANCE instance,HINSTANCE previous,LPWSTR cmd,int show){
             SendMessageW(win,WM_COMMAND,MENU_FIRST,0);
             continue;
         }
-        if(!(chant_window && IsDialogMessageW(chant_window,&m)) &&
+        if(!(world_window && IsDialogMessageW(world_window,&m)) &&
+           !(chant_window && IsDialogMessageW(chant_window,&m)) &&
            !(book_window && IsDialogMessageW(book_window,&m)) &&
            !(scene_music_window && IsDialogMessageW(scene_music_window,&m)) &&
            !(scene_window && IsDialogMessageW(scene_window,&m)) && !forge_key(&m) && !metadata_key(&m) && !rabbit_dialog_key(&m) && !(roulette_window && IsDialogMessageW(roulette_window,&m)) &&

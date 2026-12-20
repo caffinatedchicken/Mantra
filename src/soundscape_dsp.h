@@ -12,6 +12,7 @@ static const double sc_tau=6.283185307179586;
 #include "scene_abbey.h"
 #include "scene_chant.h"
 #include "scene_effects.h"
+#include "world_dsp.h"
 typedef struct {double a,b;} ScMemory;
 typedef struct {double b0,b1,b2,a1,a2;} ScFilter;
 typedef struct {ScMemory section[2];} ScBand;
@@ -69,6 +70,7 @@ typedef struct ScSynth {
     ScGrove grove;
     ScAbbey abbey;
     ScChant chant;
+    WorldState world;
     ScSpace space;
     ScEq eq;
     SceneClip clip;
@@ -132,6 +134,8 @@ static void sc_init(ScSynth *s,const SceneMix *mix,uint32_t seedValue){
     }
     sc_restart(s,mix);
     memcpy(s->control,s->target,sizeof(s->control));
+    s->world.seed=s->random;
+    s->world.score=mix->world.enabled?mix->world.score*.01:1;
     s->grove.seed=s->random;
     s->abbey.seed=s->random;
     s->chant.seed=s->random;
@@ -214,6 +218,7 @@ static void sc_render(ScSynth *s,const SceneMix *mix,float *out,unsigned frames)
         }
         double t=(double)s->frame/SC_RATE;
         if(s->frame%SC_STEP==0){
+            wf_target(&s->world,&mix->world);
             sc_weather(s,t);
             sc_eq_target(&s->eq,mix,0);
         }
@@ -241,6 +246,9 @@ static void sc_render(ScSynth *s,const SceneMix *mix,float *out,unsigned frames)
         double music[2]={0},bass=0,pair[2],send[2];
         if(p[SC_MONK] || p[SC_CHOIR] || p[SC_DEEP] || p[SC_MUSIC])
             sc_abbey(&s->abbey,p,music,&bass);
+        double score=mix->world.enabled?mix->world.score*.01:1;
+        if(score!=s->world.score)s->world.score+=.001*(score-s->world.score);
+        if(s->world.score!=1){music[0]*=s->world.score;music[1]*=s->world.score;bass*=s->world.score;}
         if(mix->chant.mode || s->chant.options.mode)sc_chant(&s->chant,&mix->chant,music);
         for(int k=0;k<2;k++){
             ScChannel *c=&s->ch[k];
@@ -274,6 +282,7 @@ static void sc_render(ScSynth *s,const SceneMix *mix,float *out,unsigned frames)
             pair[k]=x+music[k]+bass;
         }
         sc_space(&s->space,p,send,pair);
+        wf_render(&s->world,&mix->world,pair);
         double gain=.078*(p[SC_MASTER]/55)*(s->exportFrames?1:fmin(1,t/3));
         pair[0]*=gain;pair[1]*=gain;
         sc_eq_tick(&s->eq,pair);

@@ -240,6 +240,7 @@ static INT_PTR CALLBACK scene_dialog(HWND h,UINT msg,WPARAM wp,LPARAM lp){
         }
         break;
     case WM_COMMAND:
+        if(LOWORD(wp)==5756){world_open(h);return TRUE;}
         if(LOWORD(wp)==5755){
             HWND panel=chant_window;
             if(!panel)panel=CreateDialogParamW(GetModuleHandleW(NULL),MAKEINTRESOURCEW(6000),h,chant_dialog,0);
@@ -298,7 +299,7 @@ static INT_PTR CALLBACK scene_dialog(HWND h,UINT msg,WPARAM wp,LPARAM lp){
                 SendMessageW(combo,CB_GETLBTEXT,row,(LPARAM)name);
                 if(!scene_read(name,&mix)){MessageBoxW(h,L"Invalid or missing mix.",L"Soundscapes",MB_OK);return TRUE;}
             }
-            scene_controls(h,mix,TRUE);return TRUE;
+            scene_controls(h,mix,TRUE);world_reset();return TRUE;
         }
         if(LOWORD(wp)==IDCANCEL){DestroyWindow(h);return TRUE;}
         break;
@@ -307,7 +308,7 @@ static INT_PTR CALLBACK scene_dialog(HWND h,UINT msg,WPARAM wp,LPARAM lp){
         scene_stop();
         free(scene_player.clip.pcm);scene_player.clip=(SceneClip){0};
         scene_player.mix.clip[0]=0;
-        scene_window=NULL;return TRUE;
+        scene_window=NULL;world_reset();return TRUE;
     }
     return FALSE;
 }

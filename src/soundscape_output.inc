@@ -1,6 +1,8 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 // A standalone shared renderer. No track, visualisation feed or network source.
 #include "soundscape_dsp.h"
+// The single Storyteller output publishes only a recent activity timestamp.
+static volatile LONG narration_tick;
 DWORD WINAPI play_scene(void *context){
     ScenePlayer *p=context;
     IMMDeviceEnumerator *devices=NULL;
@@ -31,6 +33,7 @@ DWORD WINAPI play_scene(void *context){
     LARGE_INTEGER seedValue;
     QueryPerformanceCounter(&seedValue);
     HANDLE handles[]={p->stop,event};
+    double duck=1;
     unsigned fade=SC_RATE/20,revision=0;
     for(;;){
         if(started){
@@ -68,6 +71,8 @@ DWORD WINAPI play_scene(void *context){
             }
             s->clip=p->clip;
             sc_render(s,&target,samples,frames);
+            DWORD tick=(DWORD)InterlockedCompareExchange(&narration_tick,0,0);
+            wf_duck(samples,frames,&duck,target.world.enabled?target.world.duck:0,tick && GetTickCount()-tick<320);
             // The audio thread is the only publisher. Snapshot readers take
             // the exclusive lock between blocks, never during a render.
             p->live=s;

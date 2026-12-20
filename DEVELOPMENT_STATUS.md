@@ -1,3 +1,18 @@
+# MANTRA 0.59 preview · Worlds Beyond
+
+The Windows test archive retains the 0.58 build number. Open **Windows → Soundscapes → World Forge**. Choose **New blank mix** first for a world without the existing ocean or tones. It clears the current unsaved controls, leaving saved presets alone. Select **Supermarket**, choose **Apply world**, then **Start** in Soundscapes. Try a second refrigerator panned to the other side. The PA sound is a two-note chime. There is no recorded dialogue. All 43 new sounds are procedural sketches. Use the existing **Import clip…** control for one real local recording.
+
+**Apply world** replaces the World Forge layers only. Add, duplicate and remove up to 12 layers. Volume, activity, intensity, distance, pan, variation, room send and fades belong to each instance. Continuous gestures repeat in a train, intermittent sounds leave longer gaps. Fades range from 0 to 15 seconds plus a short smoothing ramp. The Atmosphere and Events controls trim the two groups of new sounds. Music bed trims the Music & EQ generators. Ducking lowers live Soundscapes during audible narration, independent of the book’s volume control. Start with low levels. Narration uses its own Voice EQ and playback volume.
+
+**Save mix** stores the visible layers and their settings with the usual preset. **Export FLAC…** uses the same renderer and snapshots the current world, without narration, ducking or future chapter changes. Automation modes are opt-in per session. Older presets open without World Forge layers. Use a new preset name for compatibility with 0.58.
+
+- **Manual** lets you design a world. Editing an individual automated layer makes the current world manual. Switching back via the mode selector restores your previous manual layers.
+- **Genre preset** holds your chosen world at a quieter level across chapters. This is a manual choice. No genre lookup runs.
+- **Smart Chapter** reads only the current and earlier chapter headings in Storyteller, including streamed headings. Try **Edit rules…**. Enter one phrase per line such as `forest=Forest,90` and `haunted=Horror,62`. One match must score at least 70. Conflicting locations, too many matches and generic headings retain the last clear world. Seeking backward reconstructs the earlier scene. No upcoming titles are scanned.
+- **Custom Timeline** requires an open book. Choose **Edit rules…** and enter up to 128 cues in ascending source time, e.g. `00:00:00=Supermarket,75`, `00:03:18=Silence` and `00:03:40=Horror,65` on separate lines. Silence fades the Forge layers. Other Soundscapes controls remain independent. Time follows the actual book position including seeks and speed changes. Closing the Forge panel leaves automation running. Closing Soundscapes stops it.
+
+Keywords and optional timelines are local plain text under HKCU\Software\MANTRA\Soundscapes\Storyscapes. Timelines are keyed by Storyteller identity. No text, audio or credentials are sent to a model. Narrative analysis and adaptive music are outside this player build. Keep the 0.58 safety and upgrade notes below.
+
 # MANTRA 0.58 · Storyteller and Soundscapes
 
 [Release notes and upgrade guidance](releases/0.58.md)

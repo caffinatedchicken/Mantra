@@ -53,6 +53,7 @@ DWORD WINAPI book_render(void *context){
         BYTE *buffer=NULL;
         BK_CHECK(IAudioRenderClient_GetBuffer(render,frames,&buffer));
         memset(buffer,0,frames*4);
+        BOOL speaking=FALSE;
         while(done<frames){
             AcquireSRWLockExclusive(&p->lock);
             if(serial!=p->revision){
@@ -87,6 +88,7 @@ DWORD WINAPI book_render(void *context){
                 gain+=fmax(-1.0/480,fmin(1.0/480,target-gain));
                 out[2*i]=(int16_t)(out[2*i]*gain);
                 out[2*i+1]=(int16_t)(out[2*i+1]*gain);
+                if(abs((int)out[2*i])>300 || abs((int)out[2*i+1])>300)speaking=TRUE;
             }
             done+=n;cursor+=n;
             if(cursor==active.frames){
@@ -94,10 +96,12 @@ DWORD WINAPI book_render(void *context){
                 if(last){finished=TRUE;break;}
             }
         }
+        if(speaking)InterlockedExchange(&narration_tick,(LONG)GetTickCount());
         BK_CHECK(IAudioRenderClient_ReleaseBuffer(render,finished?done:frames,0));
         if(!started){BK_CHECK(IAudioClient_Start(client));started=TRUE;}
     }
 cleanup:
+    InterlockedExchange(&narration_tick,0);
     if(started)IAudioClient_Stop(client);
     if(render)IAudioRenderClient_Release(render);
     if(client)IAudioClient_Release(client);
