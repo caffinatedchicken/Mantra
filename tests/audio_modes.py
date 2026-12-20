@@ -480,7 +480,7 @@ def check_book(owner,scene):
         source=Path(folder)/"Bøger Æ.m4b"
         markers=Path(folder)/"chapters.txt"
         markers.write_text(";FFMETADATA1\n[CHAPTER]\nTIMEBASE=1/1000\nSTART=0\nEND=20000\ntitle=First · The Haunted Forest\n"
-                           "[CHAPTER]\nTIMEBASE=1/1000\nSTART=20000\nEND=65000\ntitle=Last · Supermarket\n")
+                           "[CHAPTER]\nTIMEBASE=1/1000\nSTART=20000\nEND=65000\ntitle=Last · Supermarket\n",encoding="utf-8")
         subprocess.run([imageio_ffmpeg.get_ffmpeg_exe(),"-nostdin","-v","error","-f","lavfi","-i",
                         "sine=frequency=250:sample_rate=44100:duration=65","-i",str(markers),
                         "-map","0:a","-map_chapters","1","-movflags","+disable_chpl",
