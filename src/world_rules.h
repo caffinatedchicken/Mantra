@@ -16,7 +16,11 @@ static const wchar_t world_defaults[]=
     L"supermarket=Supermarket,90\r\nsupermarked=Supermarket,90\r\n"
     L"spaceship=Starship,95\r\nstarship=Starship,95\r\ntemple=Temple,90\r\n"
     L"enchanted=Magic,66\r\nriver=River,85\r\nvillage=Village,80";
-static int wf_word(wchar_t c){return iswalnum(c) || c>=128;}
+static int wf_word(wchar_t c){
+    // Windows starts in the C locale. Keep Danish letters within words,
+    // but accept typographic quotes and em dashes as title delimiters.
+    return iswalnum(c) || (c>=192 && !(c>=0x2000 && c<=0x206f));
+}
 static wchar_t wf_fold(wchar_t c){
     if(c==L'Æ' || c==L'Ø' || c==L'Å')return c+32;
     return (wchar_t)towlower(c);
@@ -75,6 +79,10 @@ static int wf_parse(WorldRules *r,const wchar_t *text,int timeline){
 }
 static WorldMatch wf_match(const WorldRules *rules,const wchar_t *title){
     WorldMatch m={-1,-1,0,0};
+    static const wchar_t *const uncertain[]={L"memories of",L"dream of",L"dreams of",L"leaving",
+        L"escape from",L"away from",L"on the way to",L"if only",L"what if",L"minder om",L"på vej til"};
+    for(unsigned i=0;i<sizeof(uncertain)/sizeof(*uncertain);i++)
+        if(wf_contains(title,uncertain[i]))return m;
     int weights[WP_COUNT]={0};
     for(int i=0;i<rules->count;i++){
         const WorldRule *r=rules->row+i;

@@ -65,14 +65,14 @@ static double wf_sound(WorldVoice *v){
     v->air+=.48*(white-v->air);
     double rumble=v->low*15,wind=(v->mid-v->low)*5,edge=(v->air-v->mid)*3;
     double motion=wf_osc(&v->cycle,.045+.0016*v->spec.v[W_ACTIVITY]);
-    double wave=.58+.24*motion+.16*sin(2.4*sc_tau*v->cycle);
+    double wave=.58+.24*motion+.16*sin(2*sc_tau*v->cycle);
     double hit=wf_swell(t,.005,.09),tail=wf_swell(t,.015,.6),x=0;
     switch(k){
     case W_WIND:x=wave*(rumble+.35*wind+.42*wf_osc(&v->a,270+110*wave));break;
     case W_RIVER:x=.48*wind+.26*edge+.27*rumble+.18*wf_osc(&v->a,560+380*wave+120*wind)*wave;break;
     case W_FALLS:x=.68*rumble+.67*wind+.45*edge;break;
     case W_FOREST:x=wave*(.76*rumble+.42*wind+.16*edge);break;
-    case W_LEAVES:x=(.25+wave*wave)*(.66*edge+.38*wind)*(.6+.4*sin(29*v->cycle+rumble));break;
+    case W_LEAVES:x=(.25+wave*wave)*(.66*edge+.38*wind)*(.6+.4*sin(5*sc_tau*v->cycle+rumble));break;
     case W_TRAIL:case W_STONE:case W_HOOF:{
         double second=wf_swell(t-(k==W_HOOF?.103:.062),.004,.04);
         double knock=wf_osc(&v->a,f*(k==W_HOOF?330:k==W_STONE?175:87)*(1+.25*hit));

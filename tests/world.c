@@ -21,6 +21,9 @@ int main(void){
     assert(wf_match(&r,L"Chapter 89").first<0 && wf_match(&r,L"Haunted").first<0);
     assert(wf_match(&r,L"Forestry").first<0 && wf_match(&r,L"Forest or Tavern").first<0);
     assert(wf_match(&r,L"THE TAVERN").first==WP_TAVERN);
+    assert(wf_match(&r,L"Chapter 7—The Forest").first==WP_FOREST);
+    assert(wf_match(&r,L"Memories of the tavern").first<0);
+    assert(wf_match(&r,L"On the way to the crypt").first<0);
     assert(wf_match(&r,L"The Mountain Pass").first==WP_PASS);
     assert(wf_match(&r,L"The Long Walk").first==WP_WALK);
     assert(wf_match(&r,L"The Forgotten Crypt").first==WP_CRYPT);
