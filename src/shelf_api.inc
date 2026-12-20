@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Included once beside the existing HTTPS, Egg Vault and book adapters.
-#include "shelf_sync.h"
+#include "shelf_hls.h"
 #include "book_store.h"
 #include "book_index.h"
 #include "book.h"
@@ -152,10 +152,22 @@ struct Api {
         auto body=Json(values).serialize();
         return exchange(verb,path,&body,reply);
     }
-    bool describe(const string &id,Edition &ed){
+    bool describe(const string &id,Edition &ed,bool stream=false,Json *details=nullptr){
         Json value;
         if(!identifier(id) || !get("/api/items/"+id+"?expanded=1",value))return false;
-        if(!edition(value,id,ed)){error=L"Choose a book with one M4B or M4A audio file and valid duration.";return false;}
+        if(stream){
+            string signature;
+            if(!streamBook(value,id,ed,signature)){error=L"Cannot verify the audio tracks or duration on Audiobookshelf.";return false;}
+            ed.ino=cache_hash(L"Storyteller tracks",signature);
+            if(ed.ino.empty())return false;
+            if(details)*details=std::move(value);
+        }else if(!edition(value,id,ed)){
+            auto &files=array(field(value,"media"),"audioFiles");
+            error=files.empty()?L"No audio files reported for this book. Check the library scan.":
+                  files.size()>1?L"Multiple audio files. Choose Stream and play instead of linking a single file.":
+                  L"Cannot verify one M4B/M4A with valid duration and file metadata. Try Stream and play.";
+            return false;
+        }
         return true;
     }
     bool read(const Edition &ed,Progress &p){
@@ -178,13 +190,42 @@ struct Api {
         if(title.empty())return exchange(L"DELETE",path+"/"+std::to_string(time),nullptr,nullptr);
         return send(edit?L"PATCH":L"POST",path,{{"time",Json(double(time))},{"title",Json(title)}});
     }
+    bool media(const string &path,string &bytes,size_t limit){
+        bytes.clear();
+        for(int attempt=0;attempt<2;attempt++){
+            Request r;
+            if(open(r,L"GET",path,nullptr))return drainMedia(r,bytes,limit);
+            if(attempt || status!=401 || !login())break;
+        }
+        return false;
+    }
+    bool drainMedia(Request &r,string &bytes,size_t limit){
+        if(r.status!=200 || r.length>(long long)limit)return false;
+        char buf[32768];DWORD n;
+        for(;;){
+            if((stop && WaitForSingleObject(stop,0)!=WAIT_TIMEOUT) || !r.read(buf,sizeof(buf),&n) || bytes.size()+n>limit)return false;
+            if(!n)break;
+            bytes.append(buf,n);
+        }
+        return !bytes.empty() && (r.length<0 || (uint64_t)r.length==bytes.size()) && allowed();
+    }
     bool start(const Edition &ed,string &id){
         Json reply;
         Object device{{"deviceId",Json(utf8(a.id))},{"clientName",Json("MANTRA Storyteller")},{"model",Json("Windows")}};
-        if(!send(L"POST","/api/items/"+ed.item+"/play",{{"deviceInfo",Json(device)},{"forceDirectPlay",Json(true)},
+        bool hls=ed.extension=="hls";
+        if(!send(L"POST","/api/items/"+ed.item+"/play",{{"deviceInfo",Json(device)},{"forceDirectPlay",Json(!hls)},{"forceTranscode",Json(hls)},
             {"mediaPlayer",Json("MANTRA")}},&reply))return false;
         auto key=str(reply,"id");
         if(!identifier(key) || str(reply,"libraryItemId")!=ed.item)return false;
+        if(hls){
+            auto &tracks=array(reply,"audioTracks");
+            string path="/hls/"+key+"/output.m3u8",body;
+            if(tracks.size()!=1 || str(tracks[0],"contentUrl")!=path ||
+               !media(path,body,8*1024*1024) || !playlist(body,ed.duration)){
+                if(authenticated)send(L"POST","/api/session/"+key+"/close",{});
+                return false;
+            }
+        }
         id=key;return true;
     }
     bool sync(const string &id,const Edition &ed,const Journal &j){

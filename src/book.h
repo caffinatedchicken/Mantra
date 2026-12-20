@@ -9,7 +9,7 @@ enum { SHELF_NONE, SHELF_CHECK, SHELF_ONLINE, SHELF_OFFLINE, SHELF_LOCKED, SHELF
        SHELF_CHANGED, SHELF_DONE, SHELF_STORAGE, SHELF_MARKS, SHELF_BUSY };
 enum { SYNC_NOW=0, SYNC_PC, SYNC_PHONE, SYNC_RESTART, SYNC_RESUME, SYNC_RETRY };
 typedef struct {
-    WCHAR path[MAX_PATH],device[1024];
+    WCHAR path[MAX_PATH],device[1024],stream[80];
     HANDLE stop,wake,shelfEvent;
     int shelf,decision;
     BOOL hold,refreshMarks;
@@ -30,7 +30,7 @@ typedef struct {
 #ifdef __cplusplus
 extern "C" {
 #endif
-BOOL shelf_browser(HWND h,WCHAR *path);
+BOOL shelf_browser(HWND h,WCHAR *path,WCHAR *stream);
 DWORD WINAPI book_decode(void *context);
 DWORD WINAPI book_render(void *context);
 #ifdef __cplusplus

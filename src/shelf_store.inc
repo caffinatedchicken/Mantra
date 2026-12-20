@@ -51,7 +51,8 @@ static bool load(const wstring &identity,Link &v){
     v.accountId=wide(str(data,"account"));v.user=str(data,"user");
     v.ed={str(data,"item"),str(data,"ino"),str(data,"ext"),str(data,"asin"),(uint64_t)sizeOnDisk,(uint64_t)mtime,(unsigned)duration};
     if(v.path.empty() || v.path.size()>=MAX_PATH || v.accountId.size()!=44 || !identifier(v.user) || !identifier(v.ed.item) ||
-       !identifier(v.ed.ino) || (v.ed.extension!=".m4b" && v.ed.extension!=".m4a"))return false;
+       !identifier(v.ed.ino) || (v.ed.extension!=".m4b" && v.ed.extension!=".m4a" && v.ed.extension!="hls") ||
+       (v.ed.extension=="hls")!=(identity.compare(0,4,L"hls-")==0))return false;
     for(auto key:{"initial","dirty","sending"})if(!field(data,key).is<bool>())return false;
     v.initial=field(data,"initial").get<bool>();auto &j=v.journal;
     j.dirty=field(data,"dirty").get<bool>();j.sending=field(data,"sending").get<bool>();j.frames=(uint64_t)frames;
@@ -66,7 +67,7 @@ static bool findLink(const Api &api,const string &item,Link &result){
         WCHAR name[80];DWORD length=80;
         if(RegEnumValueW(key,i,name,&length,nullptr,nullptr,nullptr,nullptr))break;
         Link v;
-        if(load(name,v) && v.accountId==api.a.id && v.user==api.user && v.ed.item==item){
+        if(load(name,v) && v.ed.extension!="hls" && v.accountId==api.a.id && v.user==api.user && v.ed.item==item){
             result=std::move(v);found=true;break;
         }
     }

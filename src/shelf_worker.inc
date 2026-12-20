@@ -10,6 +10,8 @@ struct Worker {
     BookPlayer &p;
     Link link;
     Api api;
+    // Serialize the session and its token. Never wait for I/O under the audio lock.
+    SRWLOCK wire=SRWLOCK_INIT;
     HANDLE thread=nullptr,exclusive=nullptr;
     bool linked=false,first=true,conflicted=false;
     string session;
@@ -23,13 +25,14 @@ struct Worker {
         if(exclusive)CloseHandle(exclusive);
     }
     void attach(const WCHAR *identity,unsigned duration){
-        if(!load(identity,link) || !link.ed.fits(duration,link.ed.size))return;
+        if(!load(identity,link))return;
+        if(p.stream[0]?link.ed.extension!="hls":!link.ed.fits(duration,link.ed.size))return;
         wstring key=L"Local\\MANTRA.Storyteller."+wstring(identity);
         Guard guard(p.lock);
         exclusive=CreateMutexW(nullptr,FALSE,key.c_str());
         if(!exclusive || GetLastError()==ERROR_ALREADY_EXISTS){p.shelf=SHELF_BUSY;return;}
         linked=true;p.shelf=SHELF_CHECK;p.hold=TRUE;
-        link.path=p.path;
+        if(!p.stream[0])link.path=p.path;
     }
     void start(){
         if(linked && !(thread=CreateThread(nullptr,0,run,this,0,nullptr)))report(SHELF_STORAGE);
@@ -44,6 +47,7 @@ struct Worker {
     }
     void report(int status){
         Guard guard(p.lock);
+        SetEvent(p.wake);
         if(!p.decision || status==SHELF_CONFLICT || status==SHELF_DONE){
             p.shelf=status;p.hold=FALSE;
         }
@@ -59,6 +63,33 @@ struct Worker {
             if(!account(a,link.accountId) || !api.setup(a) || !api.login())return false;
         }
         return api.allowed();
+    }
+    const WCHAR *prepareStream(std::vector<book_index::Chapter> &chapters){
+        attach(p.stream,0);
+        if(!linked)return L"Stream unavailable. Reopen this book from Audiobookshelf.";
+        if(!connect())return api.error;
+        Json item;
+        Edition current;
+        if(!api.describe(link.ed.item,current,true,&item))return api.error;
+        if(!link.ed.same(current))return L"Server edition changed. Reopen Audiobookshelf.";
+        chapters=streamChapters(item,current.duration);
+        return nullptr;
+    }
+    const WCHAR *segment(unsigned number,unsigned revision,string &bytes){
+        // A seek can restart the server transcoder. Missing segments are
+        // temporarily 404 while it catches up. Do not retry other failures.
+        for(int retry=0;retry<32;retry++){
+            if(WaitForSingleObject(p.stop,retry?400:0)!=WAIT_TIMEOUT)return L"Stream stopped.";
+            Guard access(wire);
+            {
+                Guard state(p.lock);
+                if(p.revision!=revision || p.paused || p.hold)return L"Stream interrupted.";
+            }
+            if(session.empty() || !api.authenticated)return L"Audiobookshelf stream unavailable. Check Egg Vault and server transcoding.";
+            if(api.media("/hls/"+session+"/"+segmentName(number),bytes,8*1024*1024))return nullptr;
+            if(api.status!=404)return L"Stream interrupted. Check Egg Vault, ChickenShield and the server, then press Play.";
+        }
+        return L"Audiobookshelf did not prepare the segment in time. Check server transcoding and press Play.";
     }
     bool localMarks(Marks &m){
         BookMark marks[BOOK_MARKS];
@@ -148,7 +179,7 @@ struct Worker {
         if(api.denied)return SHELF_OFFLINE;
         if(!connect())return EggVault(EGG_STATE,nullptr)==EGG_OPEN?SHELF_OFFLINE:SHELF_LOCKED;
         Edition current;
-        if(!api.describe(link.ed.item,current))return api.status==200?SHELF_CHANGED:SHELF_OFFLINE;
+        if(!api.describe(link.ed.item,current,p.stream[0]!=0))return api.status==200?SHELF_CHANGED:SHELF_OFFLINE;
         if(!link.ed.same(current))return SHELF_CHANGED;
         Progress remote;
         if(!api.read(link.ed,remote))return SHELF_OFFLINE;
@@ -180,12 +211,12 @@ struct Worker {
         }
         int marks=syncMarks(choice);
         if(marks==SHELF_CONFLICT)return conflict(j.base);
-        if(marks!=SHELF_ONLINE)return marks;
+        if(marks!=SHELF_ONLINE && marks!=SHELF_MARKS)return marks;
         if(j.base.finished && !closing && (first || plan==Plan::Pull || p.shelf==SHELF_DONE) && choice!=SYNC_RESTART){
             offered=j.base;return SHELF_DONE;
         }
         if(!closing && session.empty() && !api.start(link.ed,session))return SHELF_OFFLINE;
-        return SHELF_ONLINE;
+        return marks;
     }
     void loop(){
         HANDLE waits[]={p.stop,p.shelfEvent};
@@ -209,6 +240,7 @@ struct Worker {
             bool due=closing || wake!=WAIT_TIMEOUT || GetTickCount64()>=next;
             if((changed || first) && !persist(link))report(SHELF_STORAGE);
             else if(due){
+                Guard access(wire);
                 int result=reconcile(choice,closing);
                 if(result==SHELF_CONFLICT || result==SHELF_CHANGED)closeSession();
                 if(result==SHELF_OFFLINE || result==SHELF_LOCKED)api.invalidate();
@@ -216,7 +248,7 @@ struct Worker {
                 next=GetTickCount64()+15000;
             }
             first=false;
-            if(closing){closeSession();return;}
+            if(closing){Guard access(wire);closeSession();return;}
         }
     }
     static DWORD WINAPI run(void *ctx){

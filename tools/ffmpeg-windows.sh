@@ -35,7 +35,7 @@ PKG_CONFIG_LIBDIR="$prefix/lib/pkgconfig" ./configure --arch=x86_64 --target-os=
     --extra-cflags="-I$prefix/include" --extra-ldflags="-L$prefix/lib -static" \
     --disable-autodetect --disable-network --disable-everything --disable-doc --disable-debug \
     --disable-x86asm --disable-ffplay --disable-ffprobe --enable-ffmpeg --enable-zlib --enable-libmp3lame \
-    --enable-protocol=file --enable-demuxer=flac,mp3,image2,wav,mov,matroska --enable-muxer=flac,mp3,ffmetadata \
+    --enable-protocol=file --enable-demuxer=flac,mp3,image2,wav,mov,matroska,mpegts --enable-muxer=flac,mp3,ffmetadata \
     --enable-parser=flac,mpegaudio,png,mjpeg,aac,opus,vorbis \
     --enable-decoder=flac,mp3,mp3float,png,mjpeg,aac,opus,vorbis,pcm_s16le,pcm_s24le,pcm_s32le,pcm_f32le \
     --enable-encoder=flac,libmp3lame --enable-filter=aresample

@@ -13,6 +13,7 @@ static DWORD book_saved;
 static ULONGLONG book_due;
 static BOOL book_ready,book_save_failed,book_remembered,book_recall_failed;
 static BookLast book_previous;
+static WCHAR book_stream[80];
 static BookSpan book_range;
 static void book_label(HWND h,int id,const WCHAR *s){
     WCHAR old[200];
@@ -49,7 +50,7 @@ static void book_resume_hint(HWND h){
     book_label(h,6120,text);
 }
 static void book_checkpoint(unsigned at,int state,BOOL force){
-    if(!book_remembered && (state==BOOK_PLAYING || state==BOOK_FINISHED)){
+    if(!book.stream[0] && !book_remembered && (state==BOOK_PLAYING || state==BOOK_FINISHED)){
         book_remembered=TRUE;
         book_recall_failed=!book_remember(book.path,book.identity,book.duration);
     }
@@ -223,7 +224,8 @@ static void book_update(HWND h){
         book_recall_failed?L"Could not remember the book for next time.":
         paused?L"Paused  ·  Music and Soundscapes are independent.":
         state==BOOK_LOADING?L"Preparing a temporary local copy…":
-        state==BOOK_PLAYING?L"Playing locally  ·  WASAPI Shared":L"Preparing audio…");
+        state==BOOK_PLAYING?(book.stream[0]?L"Streaming  ·  Audiobookshelf  ·  WASAPI Shared":L"Playing locally  ·  WASAPI Shared"):
+        book.stream[0]?L"Buffering Audiobookshelf…":L"Preparing audio…");
 }
 static void book_seek(HWND h,int ms,BOOL relative){
     if(!book_thread)return;
@@ -261,7 +263,8 @@ static void book_start(HWND h){
     SendDlgItemMessageW(h,6121,TBM_SETPOS,TRUE,0);book_label(h,6122,L"Chapter progress");
     wcscpy(book.device,device);
     GetDlgItemTextW(h,6101,book.path,MAX_PATH);
-    if(!shield_plain_local(book.path)){
+    wcscpy(book.stream,book_stream);
+    if(!book.stream[0] && !shield_plain_local(book.path)){
         book_label(h,6120,L"Choose a local M4B or M4A. Network paths and links are blocked.");return;
     }
     SendDlgItemMessageW(h,6108,CB_RESETCONTENT,0,0);
@@ -345,7 +348,7 @@ static BOOL book_draw(HWND h,NMCUSTOMDRAW *draw){
 static INT_PTR CALLBACK book_dialog(HWND h,UINT msg,WPARAM wp,LPARAM lp){
     if(msg==WM_INITDIALOG){
         static const WCHAR *const names[]={L"Original",L"Clear speech",L"Warm",L"Soft highs",L"Custom"};
-        book_window=h;theme_dialog(h);
+        book_stream[0]=0;book_window=h;theme_dialog(h);
         SendDlgItemMessageW(h,6101,EM_SETLIMITTEXT,MAX_PATH-1,0);
         chant_choices(h,6114,names,ARRAYSIZE(names));
         SendDlgItemMessageW(h,6114,CB_SETCURSEL,0,0);
@@ -393,7 +396,7 @@ static INT_PTR CALLBACK book_dialog(HWND h,UINT msg,WPARAM wp,LPARAM lp){
     if(msg!=WM_COMMAND)return FALSE;
     switch(LOWORD(wp)){
     case 6101:
-        if(HIWORD(wp)==EN_CHANGE)book_resume_hint(h);
+        if(HIWORD(wp)==EN_CHANGE){book_stream[0]=0;book_resume_hint(h);}
         return TRUE;
     case 6102:{
         if(book_thread)return TRUE;
@@ -410,8 +413,11 @@ static INT_PTR CALLBACK book_dialog(HWND h,UINT msg,WPARAM wp,LPARAM lp){
         if(book_thread)return TRUE;
         WCHAR path[MAX_PATH];
         GetDlgItemTextW(h,6101,path,MAX_PATH);
-        if(shelf_browser(h,path)){
+        WCHAR stream[80]={0};
+        if(book_stream[0])path[0]=0;
+        if(shelf_browser(h,path,stream)){
             SetDlgItemTextW(h,6101,path);
+            wcscpy(book_stream,stream);
             book_start(h);
         }
         return TRUE;

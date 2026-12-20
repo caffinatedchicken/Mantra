@@ -38,6 +38,7 @@ def exercise(main, get_item, text_of, enabled, action):
     token=secrets.token_hex(32)
     progress=dict(libraryItemId="book",duration=75,currentTime=12,lastUpdate=100,isFinished=False)
     marks={6:"On phone"}
+    requested=[]
     state=dict(forbid=True,expire=True,logins=0,offline=False,plays=0,closes=0,downloads=0,seconds=0,errors=0)
     def advance(t,finished=False):
         progress.update(currentTime=t,lastUpdate=progress["lastUpdate"]+1,isFinished=finished)
@@ -58,7 +59,22 @@ def exercise(main, get_item, text_of, enabled, action):
                     return self.fail()
                 state["logins"]+=1
                 return self.json({"user":{"id":"fixture","username":"reader","accessToken":token}})
-            if auth!="Bearer "+token or not self.path.startswith("/abs/api/"):
+            if auth!="Bearer "+token:return self.fail()
+            if self.path.startswith("/abs/hls/session1/"):
+                name=self.path.split("/")[-1]
+                requested.append(name)
+                if name=="output.m3u8":
+                    data=playlist
+                elif name in packets:
+                    if name=="output-2.ts" and requested.count(name)==1:return self.send_error(404)
+                    data=packets[name]
+                else:return self.fail()
+                self.send_response(200)
+                self.send_header("Content-Length",str(len(data)))
+                self.end_headers()
+                self.wfile.write(data)
+                return
+            if not self.path.startswith("/abs/api/"):
                 return self.fail()
             path=self.path[len("/abs/api/"):]
             if path=="me/items-in-progress?limit=200":
@@ -88,6 +104,9 @@ def exercise(main, get_item, text_of, enabled, action):
             if path.startswith("me/item/book/bookmark/") and self.command=="DELETE":
                 del marks[int(path.split("/")[-1])]
                 return self.json({})
+            if path=="items/book/play" and body.get("forceTranscode") and not body.get("forceDirectPlay"):
+                state["plays"]+=1
+                return self.json({"id":"session1","libraryItemId":"book","audioTracks":[{"contentUrl":"/hls/session1/output.m3u8"}]})
             if path=="items/book/play" and body["forceDirectPlay"]:
                 state["plays"]+=1
                 return self.json({"id":"session1","libraryItemId":"book"})
@@ -211,5 +230,40 @@ def exercise(main, get_item, text_of, enabled, action):
         send(h,16,0,0)
         assert path.read_bytes()==audio and state["downloads"]==2
         assert state["errors"]==0 and state["plays"]>=2 and state["closes"]>=1 and 0<state["seconds"]<20,state
+        # A multi-file server book with a different local file still selected.
+        # Only the HLS session may be used, even without download permission.
+        advance(13)
+        state["forbid"]=True
+        media=item["media"]
+        media["duration"]=75
+        media["chapters"]=[{"start":0,"title":"Arrival"},{"start":42,"title":"Departure"}]
+        media["audioFiles"]=[{"ino":"80","duration":42},{"ino":"81","duration":33}]
+        subprocess.run([imageio_ffmpeg.get_ffmpeg_exe(),"-v","error","-i",str(path),"-c:a","copy",
+                        "-f","hls","-hls_time","6","-hls_list_size","0","-hls_segment_filename","output-%d.ts","test.m3u8"],cwd=work,check=True)
+        packets={part.name:part.read_bytes() for part in Path(work).glob("output-*.ts")}
+        assert len(packets)==13
+        playlist=("#EXTM3U\n#EXT-X-TARGETDURATION:6\n#EXT-X-MEDIA-SEQUENCE:0\n"+
+                  "".join(f"#EXTINF:{min(6,75-6*i)},\noutput-{i}.ts\n" for i in range(13))+"#EXT-X-ENDLIST").encode()
+        with locked_proxy(host):
+            h=opening()
+            put(h,6101,previous)
+            action(h,6133)
+            box=until(lambda:find("#32770","MANTRA · Audiobookshelf"))
+            until(lambda:enabled(get_item(box,6205)))
+            action(box,6205)
+            until(lambda:enabled(get_item(box,6215)) and "Night flight" in field(box,6206))
+            action(box,6215)
+            until(lambda:not is_window(box))
+            wait(lambda:field(h,6120).startswith("Streaming") and "Synced" in field(h,6134))
+            assert "Arrival" in field(h,6108) and "Night flight" in field(h,6101)
+            assert requested[:3]==["output.m3u8","output-2.ts","output-2.ts"] and len(requested)<10,requested
+            seek(49000)
+            wait(lambda:"output-8.ts" in requested and "Departure" in field(h,6108) and field(h,6120).startswith("Streaming"))
+            action(h,6103)
+            wait(lambda:field(h,6103)=="Resume" and 49<=progress["currentTime"]<59)
+            send(h,16,0,0)
+            assert state["forbid"] and state["downloads"]==2 and not state["errors"],state
+            assert previous.read_bytes()==audio[:-1]
+    print("PASS Storyteller HLS through CLUCKIFY, multi-file chapters, seek, mobile resume, segment retry, unrelated local file untouched, no download")
     print("PASS Audiobookshelf HTTPS, CLUCKIFY, local Browse, size mismatch, HTTP 403, token renewal, wrong edition rejected, verified local edition, sessions, offline restart, phone conflict, rewind, bookmarks, completion")
     return password,token

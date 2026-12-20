@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-#include "../src/shelf_sync.h"
+#include "../src/shelf_hls.h"
 #include <cassert>
 #include <iostream>
 using namespace shelf;
@@ -34,6 +34,18 @@ int main(){
     assert(restarted.plan({10000,800,false})==Plan::Accepted); // response lost
     restarted.accept({10000,800,false});
     assert(restarted.frames==0 && restarted.plan({10000,800,false})==Plan::Same);
+    string manifest="#EXTM3U\n#EXT-X-VERSION:3\n#EXTINF:6,\noutput-0.ts\n#EXTINF:2.5,\noutput-1.ts\n#EXT-X-ENDLIST";
+    assert(playlist(manifest,8500) && !playlist(manifest,14000));
+    for(auto invalid:{"https://unrelated.invalid/x","../output-1.ts","output-0.ts","output-1.ts?token=x","#EXT-X-KEY:METHOD=AES-128"}){
+        auto bad=manifest;bad.replace(bad.find("output-1.ts"),11,invalid);
+        assert(!playlist(bad,8500));
+    }
+    string signature;
+    assert(forge_lookup::bounded_json(R"({"id":"b","mediaType":"book","media":{"duration":75,"chapters":[{"start":0,"title":"Start"},{"start":41,"title":"Second"}],"audioFiles":[{"ino":"77","duration":41},{"ino":"78","duration":34}]}})",item));
+    assert(!edition(item,"b",ed) && streamBook(item,"b",ed,signature));
+    assert(ed.duration==75000 && ed.extension=="hls" && !signature.empty());
+    assert(streamChapters(item,ed.duration).at(1).ms==41000);
+    assert(!streamBook(item,"other",ed,signature));
     Marks base={{5,"A"},{7,"B"}},pc={{7,"B"},{9,"C"}},remote={{5,"A"},{7,"Phone"}},out;
     assert(merge(base,pc,remote,out) && out==Marks({{7,"Phone"},{9,"C"}}));
     remote[5]="Renamed";

@@ -715,13 +715,14 @@ BEGIN
     DEFPUSHBUTTON "Save login and connect", 6205, 93, 55, 130, 18
     LTEXT "Use Only  ·  local login via Egg Vault", -1, 231, 58, 173, 13
     LTEXT "Continue Listening", -1, 12, 83, 390, 12
-    COMBOBOX 6206, 12, 97, 392, 156, 0x50210003
+    COMBOBOX 6206, 12, 97, 276, 156, 0x50210003
+    PUSHBUTTON "Stream and play", 6215, 294, 96, 110, 18
     LTEXT "Library item ID", -1, 12, 122, 78, 13
     EDITTEXT 6207, 92, 119, 312, 16, 0x50810080
     LTEXT "Local file", -1, 12, 146, 70, 13
     EDITTEXT 6213, 92, 142, 236, 16, 0x50810880
     PUSHBUTTON "Browse…", 6214, 334, 141, 70, 18
-    LTEXT "Match the local file to the selected server book. Verification reads the entire server copy once. Requires one M4B / M4A and download permission.", -1, 12, 168, 392, 28
+    LTEXT "Streaming uses the selected server book only. Linking a local file reads the entire server copy once and requires one M4B / M4A with download permission.", -1, 12, 168, 392, 28
     PUSHBUTTON "Link file and play", 6208, 12, 201, 118, 19
     PUSHBUTTON "Open linked", 6209, 135, 201, 105, 19
     PUSHBUTTON "Download and play…", 6210, 245, 201, 159, 19

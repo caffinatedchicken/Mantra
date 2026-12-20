@@ -10,7 +10,7 @@ struct Browser {
     bool connected=false,ok=false,fresh=false;
     const WCHAR *error=nullptr;
     string id;
-    wstring path,destination;
+    wstring path,destination,stream;
     std::atomic<int> percent{-1};
     void localFile(HWND h){
         const WCHAR *name=wcsrchr(path.c_str(),L'\\');
@@ -54,6 +54,25 @@ struct Browser {
         if(access.status!=ERROR_SUCCESS){error=L"Cannot verify ChickenShield settings.";return false;}
         if(!api.allowed()){error=L"Unlock Egg Vault and reconnect.";return false;}
         Link link;
+        if(action==6215){
+            // A stream is keyed by account, user and item, never by the local file field.
+            Json item;
+            if(!api.describe(id,link.ed,true,&item))return false;
+            auto hash=cache_hash(api.a.id,api.user+"/"+id);
+            if(hash.empty())return false;
+            link.identity=L"hls-"+wide(hash);
+            link.accountId=api.a.id;link.user=api.user;link.path=L"Audiobookshelf";
+            Link saved;
+            if(load(link.identity,saved)){
+                if(saved.accountId!=link.accountId || saved.user!=link.user || !saved.ed.same(link.ed)){
+                    error=L"Server audio changed since the previous stream. Check the edition before continuing.";return false;
+                }
+            }else if(!persist(link)){error=L"Cannot save the protected stream identity.";return false;}
+            auto title=wide(str(field(field(item,"media"),"metadata"),"title"));
+            path=L"Audiobookshelf  ·  "+title.substr(0,220);
+            stream=link.identity;
+            return true;
+        }
         if(findLink(api,id,link)){
             if(existing(link)){path=link.path;return true;}
             error=L"Linked file missing or changed. Restore it before using this edition.";return false;
@@ -79,6 +98,7 @@ struct Browser {
         for(int i=6201;i<=6212;i++)if(i!=6211)
             EnableWindow(GetDlgItem(h,i),!thread && (i<6206 || i==6212 || connected));
         EnableWindow(GetDlgItem(h,6214),!thread);
+        EnableWindow(GetDlgItem(h,6215),!thread && connected);
         SetDlgItemTextW(h,IDCANCEL,thread?L"Cancel":L"Close");
         for(int i=6201;i<=6203;i++)EnableWindow(GetDlgItem(h,i),!thread && !connected && profile.id.empty());
         SetDlgItemTextW(h,6205,connected?L"Refresh":profile.id.empty()?L"Save login and connect":L"Connect");
@@ -156,7 +176,7 @@ struct Browser {
         }
         buttons(h);
         note(h,!ok?(error?error:api.error):items.empty()?L"No books in progress. Enter a library item ID to begin.":
-             L"Open a verified copy, link your current file or choose a new download. Linked books share listening time, bookmarks and progress.");
+             L"Stream the selected book without a local file, or use a verified local copy. Both sync listening time, bookmarks and progress.");
     }
     void cancel(){
         api.policy.cancelled=true;
@@ -205,15 +225,15 @@ static INT_PTR CALLBACK browserDialog(HWND h,UINT m,WPARAM w,LPARAM l){
         }
         b->note(h,L"No link for the selected local file.");return TRUE;
     }
-    if(cmd==6205 || (cmd>=6208 && cmd<=6210)){b->start(h,cmd);return TRUE;}
+    if(cmd==6205 || cmd==6215 || (cmd>=6208 && cmd<=6210)){b->start(h,cmd);return TRUE;}
     return FALSE;
 }
 }
-extern "C" BOOL shelf_browser(HWND h,WCHAR *path){
+extern "C" BOOL shelf_browser(HWND h,WCHAR *path,WCHAR *stream){
     try{
         shelf::Browser b;b.path=path;
         if(DialogBoxParamW(GetModuleHandleW(nullptr),MAKEINTRESOURCEW(6200),h,shelf::browserDialog,(LPARAM)&b)!=IDOK ||
            b.path.empty() || b.path.size()>=MAX_PATH)return FALSE;
-        wcscpy(path,b.path.c_str());return TRUE;
+        wcscpy(path,b.path.c_str());wcscpy(stream,b.stream.c_str());return TRUE;
     }catch(...){return FALSE;}
 }
