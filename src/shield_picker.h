@@ -29,15 +29,23 @@ static INT_PTR CALLBACK shield_path_dialog(HWND h,UINT msg,WPARAM wp,LPARAM lp){
     }
     return FALSE;
 }
-static BOOL shield_file_picker(OPENFILENAMEW *ofn,BOOL save,BOOL music){
+#ifdef __cplusplus
+extern "C"
+#endif
+BOOL shield_local_open(OPENFILENAMEW *ofn);
+static BOOL shield_file_picker_mode(OPENFILENAMEW *ofn,BOOL save,BOOL music,BOOL browse){
     GUID adapter;HANDLE lease=NULL;
     if(shield_request_mode(&adapter,&lease))return FALSE;
     if(lease){
         BOOL ok=save?GetSaveFileNameW(ofn):GetOpenFileNameW(ofn);
         CloseHandle(lease);return ok;
     }
+    if(browse && !save && !music)return shield_local_open(ofn);
     ShieldPick data={ofn->lpstrFile,ofn->nMaxFile,ofn->lpstrTitle,music,save};
     return DialogBoxParamW(GetModuleHandleW(NULL),MAKEINTRESOURCEW(2880),ofn->hwndOwner,shield_path_dialog,(LPARAM)&data)==IDOK;
+}
+static BOOL shield_file_picker(OPENFILENAMEW *ofn,BOOL save,BOOL music){
+    return shield_file_picker_mode(ofn,save,music,FALSE);
 }
 static BOOL shield_folder_picker(BROWSEINFOW *browse,WCHAR out[MAX_PATH],BOOL music){
     GUID adapter;HANDLE lease=NULL;

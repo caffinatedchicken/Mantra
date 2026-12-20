@@ -118,12 +118,13 @@ func EggVault(op C.int, req *C.EggRequest) C.int {
 		secret := utf16bytes(&req.secret[0], len(req.secret))
 		defer clear(secret)
 		err = v.Put(id, secret, int(req.policy), pass, op == C.EGG_IMPORT)
-	case C.EGG_REVEAL, C.EGG_SERVER, C.EGG_LASTFM:
+	case C.EGG_REVEAL, C.EGG_SERVER, C.EGG_LASTFM, C.EGG_SHELF_LOGIN:
 		var secret []byte
 		if op == C.EGG_REVEAL {
 			secret, err = v.Reveal(id, pass)
 		} else {
-			if (op == C.EGG_SERVER && id.Service != egg.Nav && id.Service != egg.Amp) || (op == C.EGG_LASTFM && id.Service != egg.Last) {
+			if (op == C.EGG_SERVER && id.Service != egg.Nav && id.Service != egg.Amp) || (op == C.EGG_LASTFM && id.Service != egg.Last) ||
+				(op == C.EGG_SHELF_LOGIN && id.Service != egg.Shelf) {
 				return -1
 			}
 			secret, err = v.Use(id)
@@ -135,8 +136,9 @@ func EggVault(op C.int, req *C.EggRequest) C.int {
 		if err == nil && !copySecret(&req.secret[0], len(req.secret), secret) {
 			return -1
 		}
-	case C.EGG_CHECK_SERVER:
-		if id.Service != egg.Nav && id.Service != egg.Amp {
+	case C.EGG_CHECK_SERVER, C.EGG_CHECK_SHELF:
+		if (op == C.EGG_CHECK_SERVER && id.Service != egg.Nav && id.Service != egg.Amp) ||
+			(op == C.EGG_CHECK_SHELF && id.Service != egg.Shelf) {
 			return -1
 		}
 		err = v.Check(id)

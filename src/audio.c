@@ -428,3 +428,6 @@ done:
     }
     return 0;
 }
+
+#include "soundscape_output.inc"
+#include "book_output.inc"

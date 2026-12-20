@@ -142,10 +142,506 @@ def change_eq(window, save=False):
         assert c.c_int(send(get_item(dlg,4910),0x400,0,0)).value == -5
     send(dlg,273,1,0)
 
+def scene_text(h,control):
+    buf=c.create_unicode_buffer(256)
+    send(get_item(h,control),13,len(buf),c.addressof(buf))
+    return buf.value
+
+def open_scene(owner):
+    post(owner,273,ids["SOUNDSCAPES"],0)
+    h=until(lambda:find("#32770","MANTRA · Soundscapes"))
+    until(lambda:scene_text(h,5702)=="At Anchor")
+    return h
+
+def start_scene(h):
+    post(h,273,5701,0)
+    def playing():
+        label=scene_text(h,5705)
+        if "unavailable" in label:raise AssertionError(label)
+        return "Playing locally" in label
+    until(playing)
+    assert scene_text(h,5701)=="Stop"
+
+def close_scene(h):
+    post(h,16,0,0)
+    until(lambda:not find("#32770","MANTRA · Soundscapes"))
+
+def choose_mix(h,index):
+    assert send(get_item(h,5702),0x14e,index,0)==index # CB_SETCURSEL
+    send(h,273,5702|(1<<16),get_item(h,5702))
+
+def protected_browse(d,source,edit):
+    # Point the saved entry at the parent so this works on localized desktops.
+    parent=source.parent.parent
+    (source.parent/"unrelated.txt").write_text("filtered out")
+    junction=parent/"link"
+    subprocess.run(["cmd.exe","/d","/c","mklink","/J",str(junction),str(source.parent)],check=True)
+    def row(box,id,name):
+        text=c.create_unicode_buffer(name)
+        return send(get_item(box,id),0x1a2,-1,c.addressof(text)) # LB_FINDSTRINGEXACT
+    def open_row(box,id,name):
+        index=row(box,id,name)
+        assert index>=0,name
+        listing=get_item(box,id)
+        assert send(listing,0x186,index,0)==index # LB_SETCURSEL
+        send(box,273,id|(2<<16),listing) # LBN_DBLCLK
+    def browse():
+        post(d,273,5762,0)
+        box=until(lambda:find("#32770","Choose local audio or video"))
+        until(lambda:get_item(box,5788))
+        return box
+    with winreg.CreateKeyEx(winreg.HKEY_CURRENT_USER,r"Software\MANTRA\ChickenShield",0,winreg.KEY_READ|winreg.KEY_WRITE) as key:
+        try:old=winreg.QueryValueEx(key,"Adapter")
+        except FileNotFoundError:old=None
+        try:
+            for kind,value in [(winreg.REG_SZ,"CLUCKIFY-v1"),(winreg.REG_BINARY,bytes(range(16)))]:
+                winreg.SetValueEx(key,"Adapter",0,kind,value)
+                saved=parent/"prior.wav"
+                edit(d,5761,saved)
+                box=browse()
+                assert Path(scene_text(box,5787))==parent
+                assert row(box,5788,"link")==-1
+                for invalid in [r"\\fixture.invalid\share\sound.wav",junction/source.name]:
+                    edit(box,2881,invalid)
+                    send(box,273,1,0)
+                    assert "blocked" in scene_text(box,2882)
+                open_row(box,5788,source.parent.name)
+                assert Path(scene_text(box,5787))==source.parent
+                assert row(box,5789,"unrelated.txt")==-1
+                send(box,273,5783,0)
+                assert Path(scene_text(box,5787))==parent
+                send(box,273,5782,0)
+                assert Path(scene_text(box,5787))==source.parent
+                send(box,273,2,0)
+                until(lambda:not find("#32770","Choose local audio or video"))
+                assert Path(scene_text(d,5761))==saved
+                box=browse()
+                open_row(box,5788,source.parent.name)
+                open_row(box,5789,source.name)
+                until(lambda:Path(scene_text(d,5761))==source)
+        finally:
+            if old is None:winreg.DeleteValue(key,"Adapter")
+            else:winreg.SetValueEx(key,"Adapter",0,old[1],old[0])
+            junction.rmdir()
+    print("PASS local clip browser, CLUCKIFY and adapter, file filter, cancel, Up, Back, blocked UNC and junction")
+
+def check_import(h):
+    import os
+    import hashlib
+    import uuid
+    import tempfile
+    name="Test "+uuid.uuid4().hex[:12]
+    dest=Path(os.environ["LOCALAPPDATA"])/"MANTRA"/"Soundscapes"/"Clips"/("clip-"+name+".flac")
+    def dialog():
+        post(h,273,5751,0)
+        return until(lambda:find("#32770","MANTRA · ASMR Forge"))
+    def edit(d,id,value):
+        text=c.create_unicode_buffer(str(value))
+        send(get_item(d,id),12,0,c.addressof(text))
+    def expect(d,prefix):
+        deadline=time.monotonic()+35
+        while time.monotonic()<deadline:
+            label=scene_text(d,5768)
+            if label.startswith(prefix):return
+            time.sleep(.05)
+        raise AssertionError((prefix,label))
+    with tempfile.TemporaryDirectory() as folder:
+        source=Path(folder)/"Fugle og regn ÆØÅ"/"test clip.mp4"
+        source.parent.mkdir()
+        subprocess.run([imageio_ffmpeg.get_ffmpeg_exe(),"-nostdin","-v","error",
+                        "-f","lavfi","-i","color=size=128x72:rate=5",
+                        "-f","lavfi","-i","aevalsrc=0.1*sin(440*2*PI*t)|0.1*sin(660*2*PI*t):s=44100",
+                        "-t","8","-c:v","mpeg4","-c:a","aac","-metadata","title=Do not copy",str(source)],check=True)
+        original=hashlib.sha256(source.read_bytes()).digest()
+        d=dialog()
+        edit(d,5765,name)
+        edit(d,5761,"https://fixture.invalid/sample.mp4")
+        post(d,273,5766,0)
+        expect(d,"Choose a local file")
+        protected_browse(d,source,edit)
+        edit(d,5763,"00:00:02")
+        edit(d,5764,"00:00:01")
+        post(d,273,5767,0)
+        expect(d,"Choose 1")
+        edit(d,5764,"00:00:04")
+        post(d,273,5766,0)
+        expect(d,"Preview complete")
+        assert not dest.exists()
+        edit(d,5764,"00:00:05")
+        post(d,273,5767,0)
+        until(lambda:not find("#32770","MANTRA · ASMR Forge") or scene_text(d,5768).startswith("Cannot"))
+        assert dest.is_file(),scene_text(d,5768)
+        until(lambda:scene_text(h,5750)==name)
+        first=dest.read_bytes()
+        assert first[:4]==b"fLaC" and first[4]&127==0
+        # STREAMINFO packs sample rate, channels minus one, bit depth minus one and frame count.
+        stream=int.from_bytes(first[18:26],"big")
+        assert stream>>44==48000 and (stream>>41)&7==1 and stream&((1<<36)-1)==144000
+        assert b"Do not copy" not in first and original==hashlib.sha256(source.read_bytes()).digest()
+        d=dialog()
+        edit(d,5761,source);edit(d,5765,name);edit(d,5764,"5")
+        post(d,273,5767,0)
+        expect(d,"Could not save")
+        assert first==dest.read_bytes()
+        edit(d,5763,"1")
+        post(d,273,5766,0)
+        post(d,273,2,0)
+        until(lambda:not find("#32770","MANTRA · ASMR Forge"))
+        assert first==dest.read_bytes()
+    print("PASS isolated clip preview, range edits, network rejection, metadata, cancellation and no overwrite")
+    return name,dest
+
+def check_export(h):
+    import array
+    import math
+    import tempfile
+    title="MANTRA · Export Soundscapes"
+    def edit(id,value):
+        text=c.create_unicode_buffer(str(value))
+        send(get_item(d,id),12,0,c.addressof(text))
+    def expect(prefix):
+        deadline=time.monotonic()+70
+        while time.monotonic()<deadline:
+            label=scene_text(d,5807)
+            if label.startswith(prefix):return
+            time.sleep(.08)
+        raise AssertionError((prefix,label))
+    def dialog():
+        post(h,273,5753,0)
+        box=until(lambda:find("#32770",title))
+        until(lambda:scene_text(box,5808).startswith("Live mix"))
+        return box
+    # Leave only the looped 440/660 Hz stereo clip. Music plays 1000 Hz separately.
+    for id in (5711,5712,5713):
+        slider=get_item(h,id)
+        send(slider,0x405,1,0)
+        send(h,0x114,0,slider)
+    time.sleep(.5)
+    with tempfile.TemporaryDirectory() as folder, winreg.CreateKeyEx(winreg.HKEY_CURRENT_USER,
+            r"Software\MANTRA\ChickenShield",0,winreg.KEY_READ|winreg.KEY_WRITE) as key:
+        try:old=winreg.QueryValueEx(key,"Adapter")
+        except FileNotFoundError:old=None
+        try:
+            winreg.SetValueEx(key,"Adapter",0,winreg.REG_SZ,"CLUCKIFY-v1")
+            dest=Path(folder)/"Hav og måne.flac"
+            d=dialog()
+            edit(5801,1);edit(5802,30);edit(5803,31)
+            post(d,273,1,0)
+            expect("Choose 1")
+            edit(5802,2);edit(5803,3);edit(5804,dest.stem)
+            edit(5805,r"\\fixture.invalid\share")
+            post(d,273,1,0)
+            expect("Choose an existing local")
+            edit(5805,folder)
+            post(d,273,5806,0)
+            browser=until(lambda:find("#32770","MANTRA · Choose destination"))
+            until(lambda:scene_text(browser,2851)==folder)
+            post(browser,273,1,0)
+            until(lambda:not find("#32770","MANTRA · Choose destination"))
+            post(d,273,1,0)
+            expect("Saved FLAC")
+            post(d,273,2,0)
+            until(lambda:not find("#32770",title))
+            data=dest.read_bytes()
+            info=int.from_bytes(data[18:26],"big")
+            assert data[:4]==b"fLaC" and info>>44==48000 and (info>>41)&7==1
+            assert (info>>36)&31==23 and info&((1<<36)-1)==60*48000
+            assert b"Do not copy" not in data and b"Fixture artist" not in data
+            audio=array.array("f",subprocess.check_output([imageio_ffmpeg.get_ffmpeg_exe(),"-v","error",
+                "-xerror","-i",str(dest),"-f","f32le","-"]))
+            assert len(audio)==60*96000 and not any(audio[:2]+audio[-2:])
+            assert max(map(abs,audio[:9600]+audio[-9600:]))<.001
+            def level(channel,hz):
+                x=y=0
+                for i,v in enumerate(audio[5*96000+channel:6*96000:2]):
+                    phase=math.tau*i*hz/48000
+                    x+=v*math.sin(phase);y+=v*math.cos(phase)
+                return math.hypot(x,y)/24000
+            for channel,hz in enumerate((440,660)):
+                assert level(channel,hz)>.01 and level(channel,1000)<.0005
+            d=dialog()
+            edit(5804,dest.name);edit(5805,folder)
+            post(d,273,1,0)
+            expect("File already exists")
+            edit(5804,"Cancelled");edit(5801,180)
+            post(d,273,1,0)
+            post(d,273,2,0)
+            until(lambda:not find("#32770",title))
+            assert list(Path(folder).iterdir())==[dest] and dest.read_bytes()==data
+            assert scene_text(h,5701)=="Stop"
+        finally:
+            if old is None:winreg.DeleteValue(key,"Adapter")
+            else:winreg.SetValueEx(key,"Adapter",0,old[1],old[0])
+    print("PASS FLAC live snapshot under Proxy Lock, 24-bit stereo, clip, fades, music isolation, cancel and no overwrite")
+
+def check_mantras(h):
+    title="MANTRA · Soundscapes · Mantras"
+    choose_mix(h,4)
+    assert scene_text(h,5702)=="Chakra Meditation"
+    post(h,273,5755,0)
+    panel=until(lambda:find("#32770",title))
+    until(lambda:scene_text(panel,6030)=="58%")
+    def select(id,index):
+        combo=get_item(panel,id)
+        assert send(combo,0x14e,index,0)==index
+        send(panel,273,id|(1<<16),combo)
+    def adjust(id,value):
+        slider=get_item(panel,id)
+        send(slider,0x405,1,value)
+        send(panel,0x114,0,slider)
+    assert scene_text(panel,6001)=="Seven chakras"
+    select(6002,2)
+    select(6004,1)
+    adjust(6012,3)
+    until(lambda:"Root" in scene_text(panel,6040) and "LAM" in scene_text(panel,6040))
+    until(lambda:"VAM" in scene_text(panel,6040))
+    select(6001,5)
+    select(6003,2)
+    adjust(6011,96);adjust(6013,58);adjust(6014,67)
+    send(get_item(panel,6005),0xf5,0,0) # BM_CLICK
+    send(get_item(panel,6006),0xf5,0,0)
+    until(lambda:"YAM" in scene_text(panel,6040) and "1 / 9" in scene_text(panel,6040))
+    name=c.create_unicode_buffer("Evening mantras")
+    send(get_item(h,5702),12,0,c.addressof(name))
+    send(h,273,5703,0)
+    choose_mix(h,0)
+    assert scene_text(panel,6001)=="Off"
+    row=send(get_item(h,5702),0x158,-1,c.addressof(name))
+    assert row>=5
+    choose_mix(h,row)
+    assert [scene_text(panel,i) for i in range(6001,6005)]==["YAM","Choir","9","AH"]
+    assert [scene_text(panel,i) for i in range(6031,6035)]==["96 Hz","3 s","58%","67%"]
+    assert all(send(get_item(panel,i),0xf0,0,0)==0 for i in (6005,6006))
+    assert scene_text(h,5701)=="Stop"
+    post(panel,16,0,0)
+    until(lambda:not find("#32770",title))
+    print("PASS Mantras live chakra sequence, individual YAM, controls and saved mix")
+
+def check_music_panel(h,owner):
+    title="MANTRA · Soundscapes · Music & EQ"
+    choose_mix(h,3)
+    assert scene_text(h,5702)=="The Sunken Abbey"
+    post(h,273,5754,0)
+    panel=until(lambda:find("#32770",title))
+    until(lambda:scene_text(panel,5930)=="53%")
+    assert scene_text(panel,5931)=="48%" and scene_text(panel,5932)=="50%"
+    assert scene_text(panel,5933)=="46%" and scene_text(panel,5934)=="64%"
+    assert scene_text(panel,5935)=="18%"
+    def adjust(id,v):
+        slider=get_item(panel,id)
+        send(slider,0x405,1,v)
+        send(panel,0x114,0,slider)
+    adjust(5921,-3)
+    adjust(5914,79)
+    send(panel,273,5950,0)
+    assert scene_text(panel,5936)=="+4 dB" and scene_text(panel,5937)=="+6 dB"
+    assert scene_text(panel,5941)=="-3 dB"
+    verify(owner,"Shared",False)
+    name=c.create_unicode_buffer("Evening chant")
+    send(get_item(h,5702),12,0,c.addressof(name))
+    send(h,273,5703,0)
+    send(panel,273,5951,0)
+    assert all(scene_text(panel,i)=="0 dB" for i in range(5936,5942))
+    choose_mix(h,0)
+    assert all(scene_text(panel,i)=="0%" for i in range(5930,5936))
+    row=send(get_item(h,5702),0x158,-1,c.addressof(name)) # CB_FINDSTRINGEXACT
+    assert row>=4
+    choose_mix(h,row)
+    assert scene_text(panel,5934)=="79%" and scene_text(panel,5941)=="-3 dB"
+    assert scene_text(panel,5937)=="+6 dB" and scene_text(h,5701)=="Stop"
+    close_scene(h)
+    until(lambda:not find("#32770",title))
+    print("PASS Abbey mix, separate six-band EQ, live bass boost, flat, effects, preset recall and window lifetime")
+
+def check_book(owner,scene):
+    import tempfile,hashlib
+    title="MANTRA · Audiobooks"
+    def open_panel(host=owner):
+        post(host,273,ids["AUDIOBOOKS"],0)
+        panel=until(lambda:find("#32770",title))
+        until(lambda:scene_text(panel,6114)=="Original")
+        return panel
+    def load(name):
+        text=c.create_unicode_buffer(str(name))
+        send(get_item(panel,6101),12,0,c.addressof(text))
+        send(panel,273,6103,0)
+    def playing():
+        label=scene_text(panel,6120)
+        if scene_text(panel,6103)=="Play":raise AssertionError(label)
+        return label.startswith("Playing locally")
+    def select(id,index):
+        assert send(get_item(panel,id),0x14e,index,0)==index
+        send(panel,273,id|(1<<16),get_item(panel,id))
+    def seek(id,ms):
+        slider=get_item(panel,id)
+        send(slider,0x405,1,ms)
+        send(panel,0x114,4,slider)
+    with tempfile.TemporaryDirectory() as folder:
+        source=Path(folder)/"Bøger Æ.m4b"
+        markers=Path(folder)/"chapters.txt"
+        markers.write_text(";FFMETADATA1\n[CHAPTER]\nTIMEBASE=1/1000\nSTART=0\nEND=20000\ntitle=First\n"
+                           "[CHAPTER]\nTIMEBASE=1/1000\nSTART=20000\nEND=65000\ntitle=Last\n")
+        subprocess.run([imageio_ffmpeg.get_ffmpeg_exe(),"-nostdin","-v","error","-f","lavfi","-i",
+                        "sine=frequency=250:sample_rate=44100:duration=65","-i",str(markers),
+                        "-map","0:a","-map_chapters","1","-movflags","+disable_chpl",
+                        "-c:a","aac","-f","mp4",str(source)],check=True)
+        assert b"chap" in source.read_bytes() and b"chpl" not in source.read_bytes()
+        plain=Path(folder)/"plain.m4a"
+        subprocess.run([imageio_ffmpeg.get_ffmpeg_exe(),"-v","error","-i",str(source),"-map","0:a",
+                        "-map_chapters","-1","-c:a","copy",str(plain)],check=True)
+        digest=hashlib.sha256(source.read_bytes()).digest()
+        panel=open_panel()
+        for bad in ["https://fixture.invalid/book.m4b",r"\\fixture.invalid\books\file.m4b"]:
+            load(bad)
+            assert "blocked" in scene_text(panel,6120)
+        load(source)
+        until(playing)
+        until(lambda:"00:00:01 /" in scene_text(panel,6109).replace("  /"," /"))
+        assert "First" in scene_text(panel,6108),scene_text(panel,6108)
+        assert send(get_item(panel,6121),0x402,0,0)==20000
+        select(6114,1)
+        assert [scene_text(panel,i) for i in range(6116,6119)]==["-3 dB","+3 dB","+0 dB"]
+        slider=get_item(panel,6112)
+        send(slider,0x405,1,5)
+        send(panel,0x114,0,slider)
+        assert scene_text(panel,6114)=="Custom" and scene_text(panel,6117)=="+5 dB"
+        verify(owner,"Shared",False)
+        send(panel,273,6103,0)
+        assert scene_text(panel,6103)=="Resume"
+        seek(6107,24000)
+        assert "Last" in scene_text(panel,6108) and "36%" in scene_text(panel,6109)
+        assert send(get_item(panel,6121),0x400,0,0)==4000
+        seek(6121,7500)
+        assert send(get_item(panel,6107),0x400,0,0)==27500
+        assert "00:00:07" in scene_text(panel,6122)
+        mark=c.create_unicode_buffer("Dragon bridge")
+        send(get_item(panel,6128),12,0,c.addressof(mark))
+        send(panel,273,6129,0)
+        assert "Dragon bridge" in scene_text(panel,6130)
+        send(panel,273,6123,0)
+        assert scene_text(panel,6109).startswith("00:00:00") and "First" in scene_text(panel,6108)
+        send(panel,273,6124,0)
+        assert "Last" in scene_text(panel,6108)
+        select(6125,3)
+        assert "00:00:30 left" in scene_text(panel,6109) and "00:00:30 left" in scene_text(panel,6122)
+        select(6126,2)
+        send(panel,273,6106,0)
+        assert scene_text(panel,6109).startswith("00:00:50")
+        select(6126,1)
+        select(6108,1)
+        assert scene_text(panel,6109).startswith("00:00:20")
+        send(panel,273,6106,0)
+        time.sleep(.4)
+        assert scene_text(panel,6109).startswith("00:00:35")
+        send(panel,273,6103,0)
+        until(playing)
+        until(lambda:scene_text(panel,6109).startswith("00:00:36"))
+        select(6127,1)
+        send(panel,16,0,0)
+        until(lambda:not find("#32770",title))
+        assert scene_text(scene,5701)=="Stop"
+        with player() as fresh:
+            panel=open_panel(fresh)
+            assert scene_text(panel,6101)==str(source)
+            assert scene_text(panel,6103)=="Play" and "continue at 00:00:" in scene_text(panel,6120)
+            send(panel,273,6103,0)
+            until(playing)
+            send(panel,273,6103,0)
+            assert 26<=int(scene_text(panel,6109)[6:8])<32,scene_text(panel,6109)
+            assert "Dragon bridge" in scene_text(panel,6130) and "1.5" in scene_text(panel,6125)
+            send(panel,273,6131,0)
+            assert send(get_item(panel,6107),0x400,0,0)==27500
+            send(panel,273,6132,0)
+            assert "No bookmarks" in scene_text(panel,6130)
+            select(6125,1)
+            select(6127,0)
+            send(panel,273,6104,0)
+            assert scene_text(panel,6103)=="Play"
+            load(plain)
+            until(playing)
+            assert "No chapter" in scene_text(panel,6108) and "Use book" in scene_text(panel,6122)
+            send(panel,273,6103,0)
+            seek(6107,41000)
+            assert scene_text(panel,6109).startswith("00:00:41")
+            send(panel,273,6103,0)
+            until(playing)
+            until(lambda:scene_text(panel,6109).startswith("00:00:42"))
+            # Leave narration running. player() closes MANTRA's main window.
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER,r"Software\MANTRA\Audiobooks") as key:
+            sealed,kind=winreg.QueryValueEx(key,"LastBook")
+            assert kind==winreg.REG_BINARY and str(plain).encode("utf-16le") not in sealed
+        with player() as restarted:
+            panel=open_panel(restarted)
+            assert scene_text(panel,6101)==str(plain) and scene_text(panel,6103)=="Play"
+            assert "continue at 00:00:4" in scene_text(panel,6120)
+            send(panel,273,6103,0)
+            until(playing)
+            assert 42<=int(scene_text(panel,6109)[6:8])<48,scene_text(panel,6109)
+            send(panel,16,0,0)
+            # A different book at the saved path must not inherit the selection.
+            plain.rename(plain.with_suffix(".old"))
+            plain.write_bytes(source.read_bytes())
+            panel=open_panel(restarted)
+            assert not scene_text(panel,6101) and scene_text(panel,6103)=="Play"
+            send(panel,16,0,0)
+        assert hashlib.sha256(source.read_bytes()).digest()==digest
+        verify(owner,"Shared",False)
+    print("PASS M4B QuickTime titles, dual seeks, chapter controls, speed, skip, bookmarks, restart, rewind, "
+          "unmarked M4A, main-window exit during playback, protected last book, replacement guard, independent Voice EQ, path guard and simultaneous shared streams")
+
+def check_scene(owner):
+    h=open_scene(owner)
+    assert scene_text(h,5734)=="200 Hz" and scene_text(h,5735)=="6.00 Hz"
+    start_scene(h)
+    slider=get_item(h,5715)
+    send(slider,0x405,1,783)
+    send(h,0x114,0,slider)
+    assert scene_text(h,5735)=="7.83 Hz"
+    clip_name,clip_path=check_import(h)
+    name=c.create_unicode_buffer("Night sea")
+    send(get_item(h,5702),12,0,c.addressof(name))
+    send(h,273,5703,0)
+    choose_mix(h,1)
+    assert scene_text(h,5739)=="65%" and scene_text(h,5733)=="0%"
+    send(h,273,5701,0)
+    assert scene_text(h,5701)=="Start"
+    close_scene(h)
+    h=open_scene(owner)
+    choose_mix(h,2)
+    assert scene_text(h,5741)=="27%" and scene_text(h,5743)=="37%"
+    timeline=get_item(h,5706)
+    assert send(timeline,0x147,0,0)==1
+    assert send(timeline,0x14e,2,0)==2
+    send(h,273,5706|(1<<16),timeline)
+    start_scene(h)
+    until(lambda:"01:30" in scene_text(h,5705))
+    until(lambda:"00:01" in scene_text(h,5705))
+    send(h,273,5701,0)
+    choose_mix(h,5)
+    assert scene_text(h,5750)==clip_name
+    assert send(timeline,0x147,0,0)==0
+    assert scene_text(h,5735)=="7.83 Hz"
+    start_scene(h)
+    verify(owner,"Shared",False)
+    send(owner,273,ids["STOP"],0)
+    assert "Playing locally" in scene_text(h,5705)
+    play(owner)
+    verify(owner,"Shared",False)
+    check_book(owner,h)
+    check_export(h)
+    check_mantras(h)
+    check_music_panel(h,owner)
+    verify(owner,"Shared",False)
+    clip_path.unlink()
+    print("PASS Soundscapes local preset, frequency edit, independent play, stop and close")
+
 with winreg.CreateKey(winreg.HKEY_CURRENT_USER,r"Software\MANTRA\Phase1") as key:
     winreg.SetValueEx(key,"Playlist",0,winreg.REG_MULTI_SZ,[str(track)])
     winreg.SetValueEx(key,"ShowSignalPath",0,winreg.REG_DWORD,1)
 with player() as first:
+    scene=open_scene(first)
+    start_scene(scene)
+    close_scene(scene)
     play(first)
     verify(first,"Exclusive",False)
     until(lambda: spectrum_visible(first))
@@ -153,6 +649,15 @@ with player() as first:
     until(lambda: not spectrum_visible(first))
     send(first,273,ids["PLAY"],0)
     until(lambda: spectrum_visible(first))
+    scene=open_scene(first)
+    send(scene,273,5701,0)
+    assert "Exclusive" in scene_text(scene,5705)
+    close_scene(scene)
+    post(first,273,ids["AUDIOBOOKS"],0)
+    panel=until(lambda:find("#32770","MANTRA · Audiobooks"))
+    send(panel,273,6103,0)
+    assert "Exclusive" in scene_text(panel,6120)
+    send(panel,16,0,0)
     check_quick_menus(first)
     verify(first,"Exclusive",False)
     change_eq(first,save=True)
@@ -167,10 +672,12 @@ with player() as first:
     until(lambda: spectrum_visible(first))
     change_eq(first)
     verify(first,"Shared",False)
+    check_scene(first)
     with player() as second:
         play(second)
         verify(second,"Shared",False)
         time.sleep(2)
         verify(first,"Shared",False)
         verify(second,"Shared",False)
+    start_scene(open_scene(first)) # exit while both streams are active
 print("PASS packaged Exclusive and Shared, EQ on/off, restart and simultaneous shared streams")

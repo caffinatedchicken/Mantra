@@ -84,6 +84,18 @@ func cachedTrust(host string,s tls.ConnectionState)error{
 //export ShieldHTTPRequest
 func ShieldHTTPRequest(guid *C.GUID,hostPtr,pathPtr *C.WCHAR,port C.ushort,bodyPtr unsafe.Pointer,bodySize C.uint32_t,
     handle *C.uintptr_t,status *C.uint32_t,length *C.longlong,retry *C.WCHAR,retryCap C.int) C.int {
+    return shieldRequest(guid,hostPtr,pathPtr,port,bodyPtr,bodySize,handle,status,length,retry,retryCap,nil,nil)
+}
+
+//export ShieldShelfRequest
+func ShieldShelfRequest(guid *C.GUID,hostPtr,pathPtr *C.WCHAR,port C.ushort,bodyPtr unsafe.Pointer,bodySize C.uint32_t,
+    handle *C.uintptr_t,status *C.uint32_t,length *C.longlong,verb,token *C.WCHAR) C.int {
+    if verb==nil || token==nil || bodySize>65536{return 0}
+    return shieldRequest(guid,hostPtr,pathPtr,port,bodyPtr,bodySize,handle,status,length,nil,0,verb,token)
+}
+
+func shieldRequest(guid *C.GUID,hostPtr,pathPtr *C.WCHAR,port C.ushort,bodyPtr unsafe.Pointer,bodySize C.uint32_t,
+    handle *C.uintptr_t,status *C.uint32_t,length *C.longlong,retry *C.WCHAR,retryCap C.int,verb,token *C.WCHAR) C.int {
     if guid==nil || hostPtr==nil || pathPtr==nil || port==0 || handle==nil || status==nil || length==nil{return 0}
     *handle=0;*length=-1
     adapter:=*guid
@@ -107,11 +119,20 @@ func ShieldHTTPRequest(guid *C.GUID,hostPtr,pathPtr *C.WCHAR,port C.ushort,bodyP
         if form,ok:=payload.(*formBody);ok{form.Close()}
         return 0
     }
-    if method=="POST"{req.ContentLength=int64(bodySize)}
+    if verb!=nil{
+        method=wide(verb)
+        if (method!="GET" && method!="POST" && method!="PATCH" && method!="DELETE") ||
+            ((method=="POST" || method=="PATCH")!=(bodyPtr!=nil)){return 0}
+        req.Method=method
+        if method=="GET"{req.Header.Set("Cache-Control","no-cache")}
+        if auth:=wide(token);auth!=""{req.Header.Set("Authorization","Bearer "+auth)}
+    }
+    if bodyPtr!=nil{req.ContentLength=int64(bodySize)}
     agent:="MANTRA"
     if host=="musicbrainz.org" || host=="en.wikipedia.org" || host=="coverartarchive.org"{agent="MANTRA-Metadata/1.0"}
     req.Header.Set("User-Agent",agent+" (https://github.com/caffinatedchicken/Mantra)")
-    if method=="POST"{req.Header.Set("Content-Type","application/x-www-form-urlencoded")}
+    if verb!=nil && bodyPtr!=nil{req.Header.Set("Content-Type","application/json")
+    }else if method=="POST"{req.Header.Set("Content-Type","application/x-www-form-urlencoded")}
     var socket net.Conn
     tr:=&http.Transport{DisableKeepAlives:true,DisableCompression:true,ResponseHeaderTimeout:10*time.Second,MaxResponseHeaderBytes:1<<16}
     tr.DialTLSContext=func(parent context.Context,network,addr string)(net.Conn,error){

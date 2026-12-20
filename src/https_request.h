@@ -14,6 +14,8 @@ struct Internet{
 extern "C" {
 __declspec(dllimport) int ShieldHTTPRequest(const GUID*,const WCHAR*,const WCHAR*,unsigned short,
     const void*,uint32_t,uintptr_t*,uint32_t*,long long*,WCHAR*,int);
+__declspec(dllimport) int ShieldShelfRequest(const GUID*,const WCHAR*,const WCHAR*,unsigned short,
+    const void*,uint32_t,uintptr_t*,uint32_t*,long long*,const WCHAR*,const WCHAR*);
 __declspec(dllimport) int ShieldCoverLocation(uintptr_t,WCHAR*,uint32_t);
 __declspec(dllimport) int ShieldHTTPRead(uintptr_t,void*,uint32_t,uint32_t*);
 __declspec(dllimport) void ShieldHTTPClose(uintptr_t);
@@ -35,6 +37,7 @@ struct MetadataPolicy{
     }
 };
 
+struct ShelfHTTP { const wchar_t *verb,*token; };
 struct Request{
     struct ModeLease {
         HANDLE handle=nullptr;
@@ -56,11 +59,15 @@ struct Request{
     Request(const Request&)=delete;
     Request& operator=(const Request&)=delete;
 
-    bool open(const wchar_t *host,INTERNET_PORT port,const wchar_t *path,std::string *body=nullptr,const MetadataPolicy *policy=nullptr){
+    bool open(const wchar_t *host,INTERNET_PORT port,const wchar_t *path,std::string *body=nullptr,const MetadataPolicy *policy=nullptr,
+              const ShelfHTTP *shelf=nullptr){
+        if(shelf && (!policy || (body && body->size()>65536) || wcspbrk(shelf->token,L"\r\n")))return false;
         GUID guid{};
         ShieldRoute route=shield_https_mode(&guid,&lease.handle);
         if(route==ROUTE_BLOCKED || (policy && !policy->permits(guid,route)))return false;
         if(route==ROUTE_ADAPTER){
+            if(shelf)return ShieldShelfRequest(&guid,host,path,port,body?body->data():nullptr,body?(uint32_t)body->size():0,
+                &protected_handle,&status,&length,shelf->verb,shelf->token)!=0;
             return ShieldHTTPRequest(&guid,host,path,port,body?body->data():nullptr,body?(uint32_t)body->size():0,
                                      &protected_handle,&status,&length,retry_after,128)!=0;
         }
@@ -71,14 +78,23 @@ struct Request{
         proxy=route==ROUTE_CLUCKIFY;
         session.h=proxy?WinHttpOpen(agent,WINHTTP_ACCESS_TYPE_NAMED_PROXY,L"127.0.0.1:3687",WINHTTP_NO_PROXY_BYPASS,0)
                        :WinHttpOpen(agent,WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY,nullptr,nullptr,0);
-        if(!session.h || !WinHttpSetTimeouts(session.h,5000,8000,8000,10000))return false;
+        if(!session.h || !(shelf?WinHttpSetTimeouts(session.h,3000,4000,4000,6000):WinHttpSetTimeouts(session.h,5000,8000,8000,10000)))return false;
         conn.h=WinHttpConnect(session.h,host,port,0);if(!conn.h)return false;
-        req.h=WinHttpOpenRequest(conn.h,body?L"POST":L"GET",path,nullptr,nullptr,nullptr,WINHTTP_FLAG_SECURE);
+        req.h=WinHttpOpenRequest(conn.h,shelf?shelf->verb:body?L"POST":L"GET",path,nullptr,nullptr,nullptr,WINHTTP_FLAG_SECURE);
         DWORD redirects=WINHTTP_OPTION_REDIRECT_POLICY_NEVER;
         if(!req.h || !WinHttpSetOption(req.h,WINHTTP_OPTION_REDIRECT_POLICY,&redirects,sizeof(redirects)))return false;
         DWORD disabled=WINHTTP_DISABLE_COOKIES|WINHTTP_DISABLE_AUTHENTICATION;
         if((policy || proxy) && !WinHttpSetOption(req.h,WINHTTP_OPTION_DISABLE_FEATURE,&disabled,sizeof(disabled)))return false;
-        if(!WinHttpSendRequest(req.h,body?L"Content-Type: application/x-www-form-urlencoded\r\n":nullptr,
+        if(shelf && !wcscmp(shelf->verb,L"GET") &&
+           !WinHttpAddRequestHeaders(req.h,L"Cache-Control: no-cache",-1L,WINHTTP_ADDREQ_FLAG_ADD))return false;
+        if(shelf && *shelf->token){
+            std::wstring header=L"Authorization: Bearer ";
+            header+=shelf->token;
+            BOOL ok=WinHttpAddRequestHeaders(req.h,header.c_str(),(DWORD)header.size(),WINHTTP_ADDREQ_FLAG_ADD);
+            SecureZeroMemory(header.data(),header.size()*sizeof(wchar_t));
+            if(!ok)return false;
+        }
+        if(!WinHttpSendRequest(req.h,body?shelf?L"Content-Type: application/json\r\n":L"Content-Type: application/x-www-form-urlencoded\r\n":nullptr,
             body?(DWORD)-1:0,body?body->data():nullptr,body?(DWORD)body->size():0,body?(DWORD)body->size():0,0) ||
             !WinHttpReceiveResponse(req.h,nullptr)){tls_error=GetLastError()==ERROR_WINHTTP_SECURE_FAILURE;return false;}
         DWORD size=sizeof(status);

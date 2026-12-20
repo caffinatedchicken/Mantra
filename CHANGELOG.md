@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.58 · Storyteller and Soundscapes
+
+- Listen to local M4B and M4A books with chapter navigation, bookmarks, resume, pitch-preserving speed and Voice EQ.
+- Connect Audiobookshelf through ChickenShield and Egg Vault for streaming, verified local copies, listening sessions, bookmark sync and offline progress with conflict resolution.
+- Mix local ambience, imported clips, tones, synthetic voices and music with independent EQ and effects. Export the soundscape alone to 24-bit FLAC.
+
 ## 0.57 · Living Lyrics, Metadata Forge and ChickenShield Gateway
 
 - Follow timed lyrics or adjust the estimated reading bar for plain text. Choose album or skin colours and background blur.

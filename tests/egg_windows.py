@@ -578,6 +578,7 @@ credapi=c.WinDLL("advapi32",use_last_error=True)
 target="MANTRA/Last.fm/Discovery"
 ptr=c.c_void_p()
 assert not credapi.CredReadW(target,1,0,c.byref(ptr)) and c.get_last_error()==1168
+shelf_secrets=()
 first_cached=seed_playback()
 server_secret=secrets.token_hex(16)
 master=secrets.token_hex(18)
@@ -636,6 +637,12 @@ try:
                 status("Unlocked")
                 until(lambda:text_of(get_item(panel,5215))=="0")
                 panel=check_playback()
+                post(panel,16,0,0)
+                until(lambda:not is_window(panel))
+                from shelf_windows import exercise
+                shelf_secrets=exercise(main,get_item,text_of,enabled,action)
+                post(main,273,commands()["EGG_MENU"],0)
+                panel=until(lambda:find("#32770","MANTRA Egg Vault"))
                 status("Unlocked")
                 # Quit with an open session and a clipboard copy still owned.
                 action(panel,5211)
@@ -666,7 +673,7 @@ try:
             assert proc.returncode==0
             assert not has_format(13)
             data=vault.read_bytes()+stdout+stderr
-            for value in (legacy,master,replacement,server_secret):
+            for value in (legacy,master,replacement,server_secret,*shelf_secrets):
                 assert value.encode() not in data and value.encode("utf-16le") not in data
         finally:
             if proc.poll() is None:proc.kill();proc.wait()
