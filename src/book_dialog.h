@@ -11,7 +11,8 @@ static int mark_count;
 static unsigned book_rate,book_skip,book_rewind;
 static DWORD book_saved;
 static ULONGLONG book_due;
-static BOOL book_ready,book_save_failed;
+static BOOL book_ready,book_save_failed,book_remembered,book_recall_failed;
+static BookLast book_previous;
 static BookSpan book_range;
 static void book_label(HWND h,int id,const WCHAR *s){
     WCHAR old[200];
@@ -34,7 +35,23 @@ static void book_busy(HWND h,BOOL busy){
         for(unsigned i=0;i<ARRAYSIZE(disabled);i++)book_enable(h,disabled[i],FALSE);
     }
 }
+static void book_resume_hint(HWND h){
+    if(book_thread || !book_previous.path[0])return;
+    WCHAR path[MAX_PATH],t[24],text[100];
+    GetDlgItemTextW(h,6101,path,MAX_PATH);
+    if(wcscmp(path,book_previous.path)){
+        book_label(h,6120,L"Press Play to open the selected book.");return;
+    }
+    unsigned at=book_resume(book_load_position(book_previous.identity),book_previous.duration,book_rewind);
+    book_time(t,at/1000);
+    swprintf(text,100,L"Last book  ·  Press Play to continue at %ls",t);
+    book_label(h,6120,text);
+}
 static void book_checkpoint(unsigned at,int state,BOOL force){
+    if(!book_remembered && (state==BOOK_PLAYING || state==BOOK_FINISHED)){
+        book_remembered=TRUE;
+        book_recall_failed=!book_remember(book.path,book.identity,book.duration);
+    }
     if(!book.duration || (book_saved==UINT32_MAX && book.revision==1 && at==book.target && state!=BOOK_FINISHED))return;
     ULONGLONG now=GetTickCount64();
     if(!force && now<book_due)return;
@@ -160,6 +177,7 @@ static void book_update(HWND h){
     if(WaitForSingleObject(book_thread,0)==WAIT_OBJECT_0){book_stop();return;}
     book_label(h,6103,paused?L"Resume":L"Pause");
     book_label(h,6120,book_save_failed?L"Progress could not be saved on this device.":
+        book_recall_failed?L"Could not remember the book for next time.":
         paused?L"Paused  ·  Music and Soundscapes are independent.":
         state==BOOK_LOADING?L"Preparing a temporary local copy…":
         state==BOOK_PLAYING?L"Playing locally  ·  WASAPI Shared":L"Preparing audio…");
@@ -193,6 +211,7 @@ static void book_start(HWND h){
     memset(&book,0,sizeof(book));
     book.tone=tone;book.volume=volume;book.revision=1;
     book.speed=book_rate;book.rewind_seconds=book_rewind;book_range=(BookSpan){0};
+    book_remembered=book_recall_failed=FALSE;
     book_saved=UINT32_MAX;book_due=GetTickCount64()+5000;book_save_failed=FALSE;
     SendDlgItemMessageW(h,6130,CB_RESETCONTENT,0,0);SetDlgItemTextW(h,6128,L"");
     SendDlgItemMessageW(h,6121,TBM_SETPOS,TRUE,0);book_label(h,6122,L"Chapter progress");
@@ -248,7 +267,7 @@ static void book_settings(HWND h,int changed){
     swprintf(label,16,L"+%u s",book_skip);book_label(h,6106,label);
     if(changed==6125)book_save_choice(L"Speed",rate);
     if(changed==6126)book_save_choice(L"Skip",skip);
-    if(changed==6127)book_save_choice(L"Rewind",rewind);
+    if(changed==6127){book_save_choice(L"Rewind",rewind);book_resume_hint(h);}
     if(book_rate!=book_rates[rate]){
         book_rate=book_rates[rate];
         if(book_thread)book_seek(h,0,TRUE);
@@ -289,6 +308,10 @@ static INT_PTR CALLBACK book_dialog(HWND h,UINT msg,WPARAM wp,LPARAM lp){
         SendDlgItemMessageW(h,6128,EM_SETCUEBANNER,TRUE,(LPARAM)L"Bookmark name (optional)");
         book_options(h);book_settings(h,0);
         book_sliders(h,voice_presets[0],60);book_busy(h,FALSE);
+        if(book_recall(&book_previous)){
+            SetDlgItemTextW(h,6101,book_previous.path);
+            book_resume_hint(h);
+        }else SecureZeroMemory(&book_previous,sizeof(book_previous));
         return TRUE;
     }
     if(msg==WM_CLOSE || (msg==WM_COMMAND && LOWORD(wp)==IDCANCEL)){DestroyWindow(h);return TRUE;}
@@ -296,7 +319,7 @@ static INT_PTR CALLBACK book_dialog(HWND h,UINT msg,WPARAM wp,LPARAM lp){
         if(book_thread){book_due=0;book_update(h);}
         SetWindowLongPtrW(h,DWLP_MSGRESULT,TRUE);return TRUE;
     }
-    if(msg==WM_DESTROY){book_stop();book_window=NULL;return TRUE;}
+    if(msg==WM_DESTROY){book_stop();SecureZeroMemory(&book_previous,sizeof(book_previous));book_window=NULL;return TRUE;}
     if(msg==WM_TIMER){book_update(h);return TRUE;}
     if(msg==WM_NOTIFY){
         NMHDR *note=(NMHDR*)lp;
@@ -323,6 +346,9 @@ static INT_PTR CALLBACK book_dialog(HWND h,UINT msg,WPARAM wp,LPARAM lp){
     }
     if(msg!=WM_COMMAND)return FALSE;
     switch(LOWORD(wp)){
+    case 6101:
+        if(HIWORD(wp)==EN_CHANGE)book_resume_hint(h);
+        return TRUE;
     case 6102:{
         if(book_thread)return TRUE;
         WCHAR path[MAX_PATH]={0};

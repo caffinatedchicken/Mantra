@@ -542,7 +542,9 @@ def check_book(owner,scene):
         assert scene_text(scene,5701)=="Stop"
         with player() as fresh:
             panel=open_panel(fresh)
-            load(source)
+            assert scene_text(panel,6101)==str(source)
+            assert scene_text(panel,6103)=="Play" and "continue at 00:00:" in scene_text(panel,6120)
+            send(panel,273,6103,0)
             until(playing)
             send(panel,273,6103,0)
             assert 26<=int(scene_text(panel,6109)[6:8])<32,scene_text(panel,6109)
@@ -561,11 +563,31 @@ def check_book(owner,scene):
             send(panel,273,6103,0)
             seek(6107,41000)
             assert scene_text(panel,6109).startswith("00:00:41")
+            send(panel,273,6103,0)
+            until(playing)
+            until(lambda:scene_text(panel,6109).startswith("00:00:42"))
+            # Leave narration running. player() closes MANTRA's main window.
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER,r"Software\MANTRA\Audiobooks") as key:
+            sealed,kind=winreg.QueryValueEx(key,"LastBook")
+            assert kind==winreg.REG_BINARY and str(plain).encode("utf-16le") not in sealed
+        with player() as restarted:
+            panel=open_panel(restarted)
+            assert scene_text(panel,6101)==str(plain) and scene_text(panel,6103)=="Play"
+            assert "continue at 00:00:4" in scene_text(panel,6120)
+            send(panel,273,6103,0)
+            until(playing)
+            assert 42<=int(scene_text(panel,6109)[6:8])<48,scene_text(panel,6109)
+            send(panel,16,0,0)
+            # A different book at the saved path must not inherit the selection.
+            plain.rename(plain.with_suffix(".old"))
+            plain.write_bytes(source.read_bytes())
+            panel=open_panel(restarted)
+            assert not scene_text(panel,6101) and scene_text(panel,6103)=="Play"
             send(panel,16,0,0)
         assert hashlib.sha256(source.read_bytes()).digest()==digest
         verify(owner,"Shared",False)
     print("PASS M4B QuickTime titles, dual seeks, chapter controls, speed, skip, bookmarks, restart, rewind, "
-          "unmarked M4A, independent Voice EQ, path guard and simultaneous shared streams")
+          "unmarked M4A, main-window exit during playback, protected last book, replacement guard, independent Voice EQ, path guard and simultaneous shared streams")
 
 def check_scene(owner):
     h=open_scene(owner)

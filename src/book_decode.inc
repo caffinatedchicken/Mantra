@@ -69,13 +69,7 @@ static const wchar_t *prepare(BookPlayer &p,EncoderSandbox &sandbox,WCHAR *bookm
     auto index=book_index::parse(in,size);
     if(!index.seconds)return L"Cannot read the book duration. Choose an unprotected M4B or M4A.";
     auto chapters=read_chapters(p,sandbox,index.duration);
-    DWORD start=0;
-    if(info.nFileIndexLow || info.nFileIndexHigh){
-        swprintf(bookmark,80,L"%08lx%08lx%08lx-%08lx%08lx-%08lx%08lx",info.dwVolumeSerialNumber,
-            info.nFileIndexHigh,info.nFileIndexLow,info.ftLastWriteTime.dwHighDateTime,
-            info.ftLastWriteTime.dwLowDateTime,info.nFileSizeHigh,info.nFileSizeLow);
-        start=book_load_position(bookmark);
-    }
+    DWORD start=book_identity(&info,bookmark)?book_load_position(bookmark):0;
     AcquireSRWLockExclusive(&p.lock);
     wcscpy(p.identity,bookmark);
     p.duration=index.duration;p.position=p.target=book_resume(start,index.duration,p.rewind_seconds);
