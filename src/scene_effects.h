@@ -40,6 +40,29 @@ typedef struct {
 } ScRoom;
 typedef struct {ScEcho echo;ScRoom room;int echoOn,roomOn;} ScSpace;
 // Only the room sends are filtered. Leave the direct signal uncoloured.
+static void sc_room(ScRoom *room,double send[2],double pair[2],double level){
+        // Eight unequal reflection paths with orthogonal feedback. Each
+        // pass loses high frequencies faster than the body of the sound.
+        static const unsigned lens[]={2017,2357,2689,3037,3343,3733,4211,4751};
+        double taps[8],sum=0,wet[2]={0};
+        for(int k=0;k<2;k++){
+            room->low[k]+=.014*(send[k]-room->low[k]);
+            send[k]-=room->low[k];
+        }
+        for(int i=0;i<8;i++){
+            double x=room->line[i][room->at[i]];
+            wet[i&1]+=(i&2)?-x:x;
+            room->damp[i]+=.45*(x-room->damp[i]);
+            taps[i]=.74*x+.26*room->damp[i];
+            sum+=taps[i];
+        }
+        for(int i=0;i<8;i++){
+            double x=.936*(taps[i]-.25*sum)+.25*send[i&1];
+            room->line[i][room->at[i]]=(float)x;
+            if(++room->at[i]==lens[i])room->at[i]=0;
+        }
+        for(int k=0;k<2;k++)pair[k]+=wet[k]*level;
+}
 static void sc_space(ScSpace *space,const double *p,double send[2],double pair[2]){
     ScEcho *echo=&space->echo;
     if(p[SC_ECHO]){
@@ -59,28 +82,8 @@ static void sc_space(ScSpace *space,const double *p,double send[2],double pair[2
     }
     ScRoom *room=&space->room;
     if(p[SC_ROOM]){
-        // Eight unequal reflection paths with orthogonal feedback. Each
-        // pass loses high frequencies faster than the body of the sound.
-        static const unsigned lens[]={2017,2357,2689,3037,3343,3733,4211,4751};
-        double taps[8],sum=0,wet[2]={0};
         space->roomOn=1;
-        for(int k=0;k<2;k++){
-            room->low[k]+=.014*(send[k]-room->low[k]);
-            send[k]-=room->low[k];
-        }
-        for(int i=0;i<8;i++){
-            double x=room->line[i][room->at[i]];
-            wet[i&1]+=(i&2)?-x:x;
-            room->damp[i]+=.45*(x-room->damp[i]);
-            taps[i]=.74*x+.26*room->damp[i];
-            sum+=taps[i];
-        }
-        for(int i=0;i<8;i++){
-            double x=.936*(taps[i]-.25*sum)+.25*send[i&1];
-            room->line[i][room->at[i]]=(float)x;
-            if(++room->at[i]==lens[i])room->at[i]=0;
-        }
-        for(int k=0;k<2;k++)pair[k]+=wet[k]*p[SC_ROOM]*.010;
+        sc_room(room,send,pair,p[SC_ROOM]*.010);
     }else if(space->roomOn){
         memset(room,0,sizeof(*room));space->roomOn=0;
     }

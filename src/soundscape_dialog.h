@@ -7,6 +7,8 @@ static HWND scene_window,scene_music_window;
 static ScenePlayer scene_player;
 static HANDLE scene_thread;
 static LONG scene_last_second;
+// An explicitly selected or customised mix is always intentional.
+static BOOL scene_startup_mix;
 static const wchar_t scene_key[]=L"Software\\MANTRA\\Soundscapes\\MixesV1";
 static void scene_status(HWND h,const wchar_t *message){SetDlgItemTextW(h,5705,message);}
 static void scene_music_display(const SceneMix *mix){
@@ -22,6 +24,7 @@ static void scene_music_display(const SceneMix *mix){
 static void scene_controls(HWND h,SceneMix mix,BOOL restart);
 #include "chant_dialog.h"
 static void scene_controls(HWND h,SceneMix mix,BOOL restart){
+    scene_startup_mix=FALSE;
     SceneClip replacement={0};
     BOOL change=wcscmp(mix.clip,scene_player.mix.clip)!=0;
     if(change && mix.clip[0] && !clip_library_load(mix.clip,&replacement)){
@@ -195,6 +198,7 @@ static INT_PTR CALLBACK scene_dialog(HWND h,UINT msg,WPARAM wp,LPARAM lp){
         SendDlgItemMessageW(h,5750,CB_ADDSTRING,0,(LPARAM)L"No clip");
         clip_library_list(GetDlgItem(h,5750));
         scene_controls(h,at_anchor,TRUE);
+        scene_startup_mix=TRUE;
         return TRUE;
     }
     case WM_TIMER:
@@ -235,11 +239,15 @@ static INT_PTR CALLBACK scene_dialog(HWND h,UINT msg,WPARAM wp,LPARAM lp){
             if(i<0 || i>=SC_MONK)return FALSE;
             SceneMix mix=scene_player.mix;
             mix.value[i]=(int)SendMessageW((HWND)lp,TBM_GETPOS,0,0);
+            BOOL keepStartup=scene_startup_mix && i==SC_MASTER;
             if(scene_valid(&mix))scene_controls(h,mix,FALSE);
+            scene_startup_mix=keepStartup;
             return TRUE;
         }
         break;
     case WM_COMMAND:
+        if(LOWORD(wp)==5702 && HIWORD(wp)==CBN_EDITCHANGE)scene_startup_mix=FALSE;
+        if(LOWORD(wp)==5756){world_open(h);return TRUE;}
         if(LOWORD(wp)==5755){
             HWND panel=chant_window;
             if(!panel)panel=CreateDialogParamW(GetModuleHandleW(NULL),MAKEINTRESOURCEW(6000),h,chant_dialog,0);
@@ -276,7 +284,7 @@ static INT_PTR CALLBACK scene_dialog(HWND h,UINT msg,WPARAM wp,LPARAM lp){
             if(scene_thread)scene_stop();else scene_start(h);
             return TRUE;
         }
-        if(LOWORD(wp)==5703){scene_save(h,combo);return TRUE;}
+        if(LOWORD(wp)==5703){scene_startup_mix=FALSE;scene_save(h,combo);return TRUE;}
         if(LOWORD(wp)==5706 && HIWORD(wp)==CBN_SELCHANGE){
             SceneMix mix=scene_player.mix;
             mix.program=(int)SendDlgItemMessageW(h,5706,CB_GETCURSEL,0,0);
@@ -298,7 +306,7 @@ static INT_PTR CALLBACK scene_dialog(HWND h,UINT msg,WPARAM wp,LPARAM lp){
                 SendMessageW(combo,CB_GETLBTEXT,row,(LPARAM)name);
                 if(!scene_read(name,&mix)){MessageBoxW(h,L"Invalid or missing mix.",L"Soundscapes",MB_OK);return TRUE;}
             }
-            scene_controls(h,mix,TRUE);return TRUE;
+            scene_controls(h,mix,TRUE);world_reset();return TRUE;
         }
         if(LOWORD(wp)==IDCANCEL){DestroyWindow(h);return TRUE;}
         break;
@@ -307,7 +315,7 @@ static INT_PTR CALLBACK scene_dialog(HWND h,UINT msg,WPARAM wp,LPARAM lp){
         scene_stop();
         free(scene_player.clip.pcm);scene_player.clip=(SceneClip){0};
         scene_player.mix.clip[0]=0;
-        scene_window=NULL;return TRUE;
+        scene_window=NULL;world_reset();return TRUE;
     }
     return FALSE;
 }

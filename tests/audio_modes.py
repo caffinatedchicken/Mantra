@@ -479,8 +479,8 @@ def check_book(owner,scene):
     with tempfile.TemporaryDirectory() as folder:
         source=Path(folder)/"Bøger Æ.m4b"
         markers=Path(folder)/"chapters.txt"
-        markers.write_text(";FFMETADATA1\n[CHAPTER]\nTIMEBASE=1/1000\nSTART=0\nEND=20000\ntitle=First\n"
-                           "[CHAPTER]\nTIMEBASE=1/1000\nSTART=20000\nEND=65000\ntitle=Last\n")
+        markers.write_text(";FFMETADATA1\n[CHAPTER]\nTIMEBASE=1/1000\nSTART=0\nEND=20000\ntitle=First · The Haunted Forest\n"
+                           "[CHAPTER]\nTIMEBASE=1/1000\nSTART=20000\nEND=65000\ntitle=Last · Supermarket\n",encoding="utf-8")
         subprocess.run([imageio_ffmpeg.get_ffmpeg_exe(),"-nostdin","-v","error","-f","lavfi","-i",
                         "sine=frequency=250:sample_rate=44100:duration=65","-i",str(markers),
                         "-map","0:a","-map_chapters","1","-movflags","+disable_chpl",
@@ -508,7 +508,15 @@ def check_book(owner,scene):
         verify(owner,"Shared",False)
         send(panel,273,6103,0)
         assert scene_text(panel,6103)=="Resume"
+        post(scene,273,5756,0)
+        forge=until(lambda:find("#32770","MANTRA · World Forge"))
+        def follow(index):
+            assert send(get_item(forge,6301),0x14e,index,0)==index
+            send(forge,273,6301|(1<<16),get_item(forge,6301))
+        follow(1)
+        until(lambda:scene_text(forge,6303)=="Forest  +  Horror")
         seek(6107,24000)
+        until(lambda:scene_text(forge,6303)=="Supermarket")
         assert "Last" in scene_text(panel,6108) and "36%" in scene_text(panel,6109)
         assert send(get_item(panel,6121),0x400,0,0)==4000
         seek(6121,7500)
@@ -520,8 +528,21 @@ def check_book(owner,scene):
         assert "Dragon bridge" in scene_text(panel,6130)
         send(panel,273,6123,0)
         assert scene_text(panel,6109).startswith("00:00:00") and "First" in scene_text(panel,6108)
+        until(lambda:scene_text(forge,6303)=="Forest  +  Horror")
+        follow(2)
+        post(forge,273,6302,0)
+        editor=until(lambda:find("#32770","MANTRA · Storyscapes"))
+        cues=c.create_unicode_buffer("00:00:00=Ocean,77\r\n00:00:19=Silence")
+        send(get_item(editor,6402),12,0,c.addressof(cues))
+        post(editor,273,1,0)
+        until(lambda:scene_text(forge,6303)=="Ocean")
         send(panel,273,6124,0)
         assert "Last" in scene_text(panel,6108)
+        until(lambda:scene_text(forge,6303)=="Silence")
+        follow(0)
+        assert send(get_item(forge,6308),0x18b,0,0)==0
+        send(forge,16,0,0)
+        print("PASS Smart Chapter blends and rewind, timeline editor, silence, manual restoration")
         select(6125,3)
         assert "00:00:30 left" in scene_text(panel,6109) and "00:00:30 left" in scene_text(panel,6122)
         select(6126,2)
@@ -592,6 +613,19 @@ def check_book(owner,scene):
 def check_scene(owner):
     h=open_scene(owner)
     assert scene_text(h,5734)=="200 Hz" and scene_text(h,5735)=="6.00 Hz"
+    post(h,273,5756,0)
+    forge=until(lambda:find("#32770","MANTRA · World Forge"))
+    def bed():
+        return [scene_text(h,i) for i in (5731,5732,5733)]
+    assert bed()==["65%","48%","30%"]
+    send(forge,273,6305,0)
+    assert bed()==["0%"]*3 and scene_text(h,5730)=="55%"
+    choose_mix(h,0)
+    send(forge,273,6307,0)
+    assert bed()==["65%","48%","30%"]
+    choose_mix(h,0)
+    send(forge,16,0,0)
+    print("PASS World Forge clears startup bed only, preserves selected mix")
     start_scene(h)
     slider=get_item(h,5715)
     send(slider,0x405,1,783)
@@ -629,6 +663,29 @@ def check_scene(owner):
     verify(owner,"Shared",False)
     check_book(owner,h)
     check_export(h)
+    post(h,273,5756,0)
+    forge=until(lambda:find("#32770","MANTRA · World Forge"))
+    send(forge,273,6311,0)
+    send(forge,273,6307,0)
+    send(forge,273,6310,0)
+    assert send(get_item(forge,6308),0x18b,0,0)==2
+    pan=get_item(forge,6324)
+    send(pan,0x405,1,39)
+    send(forge,0x114,0,pan)
+    assert scene_text(forge,6344)=="+39"
+    send(forge,273,6309,0)
+    assert send(get_item(forge,6308),0x18b,0,0)==1
+    send(forge,273,6305,0)
+    assert send(get_item(forge,6308),0x18b,0,0)==3
+    name=c.create_unicode_buffer("Twilight woods")
+    send(get_item(h,5702),12,0,c.addressof(name))
+    send(h,273,5703,0)
+    choose_mix(h,0)
+    assert send(get_item(forge,6308),0x18b,0,0)==0
+    choose_mix(h,send(get_item(h,5702),0x158,-1,c.addressof(name)))
+    assert send(get_item(forge,6308),0x18b,0,0)==3
+    send(forge,16,0,0)
+    print("PASS World Forge add, duplicate, pan, remove, presets and mix recall")
     check_mantras(h)
     check_music_panel(h,owner)
     verify(owner,"Shared",False)

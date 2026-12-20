@@ -486,7 +486,8 @@ BEGIN
     RTEXT "", 5746, 483, 315, 42, 13
     PUSHBUTTON "Music && EQ…", 5754, 9, 342, 84, 18
     PUSHBUTTON "Mantras…", 5755, 99, 342, 70, 18
-    CTEXT "Stopped  ·  WASAPI Shared", 5705, 172, 345, 274, 13
+    PUSHBUTTON "World Forge…", 5756, 175, 342, 78, 18
+    CTEXT "Stopped  ·  WASAPI Shared", 5705, 255, 345, 193, 13
     PUSHBUTTON "Export FLAC…", 5753, 450, 342, 84, 18
 END
 
@@ -729,4 +730,85 @@ BEGIN
     LTEXT "Linked books sync progress, completion, listening time and bookmarks. Local books stay independent.", 6211, 12, 227, 392, 36
     PUSHBUTTON "Unlink selected file…", 6212, 12, 270, 115, 18
     PUSHBUTTON "Close", 2, 328, 270, 76, 18
+END
+
+6300 DIALOGEX 0, 0, 526, 338
+STYLE 0x80ca00c0
+CAPTION "MANTRA · World Forge"
+FONT 9, "Segoe UI"
+BEGIN
+    LTEXT "Storyteller", -1, 12, 14, 53, 12
+    COMBOBOX 6301, 66, 10, 112, 90, 0x50210003
+    PUSHBUTTON "Edit rules…", 6302, 185, 9, 69, 17
+    LTEXT "", 6303, 264, 13, 253, 14
+    GROUPBOX "World layers", -1, 9, 35, 231, 207
+    COMBOBOX 6304, 18, 50, 124, 160, 0x50210003
+    PUSHBUTTON "Apply world", 6305, 147, 49, 84, 17
+    COMBOBOX 6306, 18, 75, 124, 178, 0x50210003
+    PUSHBUTTON "Add sound layer", 6307, 147, 74, 84, 17
+    LISTBOX 6308, 18, 100, 213, 106, 0x50a10101
+    PUSHBUTTON "Remove", 6309, 18, 215, 54, 17
+    PUSHBUTTON "Duplicate", 6310, 77, 215, 60, 17
+    PUSHBUTTON "New blank mix", 6311, 142, 215, 89, 17
+    GROUPBOX "Selected layer", -1, 248, 35, 269, 207
+    LTEXT "Playback", -1, 260, 53, 68, 12
+    COMBOBOX 6312, 335, 49, 168, 60, 0x50210003
+    LTEXT "Volume", -1, 260, 73, 66, 12
+    CONTROL "Volume", 6320, "msctls_trackbar32", 0x50010010, 330, 72, 133, 16
+    RTEXT "", 6340, 465, 73, 38, 12
+    LTEXT "Activity", -1, 260, 91, 66, 12
+    CONTROL "Activity", 6321, "msctls_trackbar32", 0x50010010, 330, 90, 133, 16
+    RTEXT "", 6341, 465, 91, 38, 12
+    LTEXT "Intensity", -1, 260, 109, 66, 12
+    CONTROL "Intensity", 6322, "msctls_trackbar32", 0x50010010, 330, 108, 133, 16
+    RTEXT "", 6342, 465, 109, 38, 12
+    LTEXT "Distance", -1, 260, 127, 66, 12
+    CONTROL "Distance", 6323, "msctls_trackbar32", 0x50010010, 330, 126, 133, 16
+    RTEXT "", 6343, 465, 127, 38, 12
+    LTEXT "Stereo pan", -1, 260, 145, 66, 12
+    CONTROL "Stereo pan", 6324, "msctls_trackbar32", 0x50010010, 330, 144, 133, 16
+    RTEXT "", 6344, 465, 145, 38, 12
+    LTEXT "Variation", -1, 260, 163, 66, 12
+    CONTROL "Variation", 6325, "msctls_trackbar32", 0x50010010, 330, 162, 133, 16
+    RTEXT "", 6345, 465, 163, 38, 12
+    LTEXT "Reverb", -1, 260, 181, 66, 12
+    CONTROL "Reverb", 6326, "msctls_trackbar32", 0x50010010, 330, 180, 133, 16
+    RTEXT "", 6346, 465, 181, 38, 12
+    LTEXT "Fade in", -1, 260, 199, 66, 12
+    CONTROL "Fade in", 6327, "msctls_trackbar32", 0x50010010, 330, 198, 133, 16
+    RTEXT "", 6347, 465, 199, 38, 12
+    LTEXT "Fade out", -1, 260, 217, 66, 12
+    CONTROL "Fade out", 6328, "msctls_trackbar32", 0x50010010, 330, 216, 133, 16
+    RTEXT "", 6348, 465, 217, 38, 12
+    GROUPBOX "World levels  ·  Duck Soundscapes while the narrator speaks", -1, 9, 248, 508, 55
+    LTEXT "Atmosphere", -1, 18, 263, 66, 12
+    CONTROL "Atmosphere", 6329, "msctls_trackbar32", 0x50010010, 88, 262, 124, 16
+    RTEXT "", 6349, 214, 263, 38, 12
+    LTEXT "Events", -1, 260, 263, 66, 12
+    CONTROL "Events", 6330, "msctls_trackbar32", 0x50010010, 330, 262, 124, 16
+    RTEXT "", 6350, 456, 263, 38, 12
+    LTEXT "Music bed", -1, 18, 282, 66, 12
+    CONTROL "Music bed", 6331, "msctls_trackbar32", 0x50010010, 88, 281, 124, 16
+    RTEXT "", 6351, 214, 282, 38, 12
+    LTEXT "Ducking", -1, 260, 282, 66, 12
+    CONTROL "Ducking", 6332, "msctls_trackbar32", 0x50010010, 330, 281, 124, 16
+    RTEXT "", 6352, 456, 282, 38, 12
+
+    COMBOBOX 6361, 10, 310, 111, 90, 0x50210003
+    LTEXT "Start playback and save the current mix in Soundscapes.", 6360, 130, 314, 308, 19
+    PUSHBUTTON "Close", 2, 449, 310, 66, 18
+END
+
+6400 DIALOGEX 0, 0, 365, 270
+STYLE 0x80c800c0
+CAPTION "MANTRA · Storyscapes"
+FONT 9, "Segoe UI"
+BEGIN
+    LTEXT "", 6401, 12, 10, 340, 23
+    EDITTEXT 6402, 12, 34, 341, 144, 0x50a110c4
+    LTEXT "Forest, Horror, Walk, Mountain, Crypt, Tavern, Ocean, Supermarket, Starship, Temple, Magic, River, Village, Silence", -1, 12, 185, 340, 28
+    LTEXT "", 6403, 12, 214, 340, 22
+    PUSHBUTTON "Defaults", 6404, 12, 241, 76, 17
+    DEFPUSHBUTTON "Save locally", 1, 190, 241, 83, 17
+    PUSHBUTTON "Cancel", 2, 282, 241, 71, 17
 END

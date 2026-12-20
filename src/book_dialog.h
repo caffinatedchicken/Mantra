@@ -92,6 +92,7 @@ static void book_stop(void){
     book_checkpoint(book.position,book.state,TRUE);
     shelf_status(book_window,book.shelf,FALSE);
     book_busy(book_window,FALSE);
+    world_end_book();
     SetDlgItemTextW(book_window,6120,book.failure?book.failure:book_save_failed?L"Stopped. Could not save progress.":
         book.state==BOOK_FINISHED?L"Finished  ·  Play again from the beginning.":L"Stopped");
 }
@@ -209,6 +210,7 @@ static void book_update(HWND h){
     if(total){
         if(!book_ready)book_populate(h);
         book_progress(h,at,total);
+        if(!hold && sync!=SHELF_CONFLICT && sync!=SHELF_DONE)world_follow(at);
         if(!hold)book_checkpoint(at,state,FALSE);
         if(sync && sync!=SHELF_BUSY){
             BOOL enabled=!hold && sync!=SHELF_CONFLICT && sync!=SHELF_DONE;
