@@ -8,7 +8,7 @@
 // from box sizes, follow external references or walk arbitrary nested boxes.
 namespace book_index {
 struct Index {
-    unsigned seconds=0,count=0,chapter[255]{};
+    unsigned seconds=0,duration=0,count=0,chapter[255]{};
 };
 inline uint64_t number(const unsigned char *p,int n){
     uint64_t value=0;
@@ -41,13 +41,14 @@ inline bool scan(std::istream &in,uint64_t pos,uint64_t end,int level,unsigned &
             uint64_t scale=number(b+(extended?20:12),4),ticks=number(b+(extended?24:16),extended?8:4);
             if(!scale || !ticks || ticks>scale*7*86400 || ticks==(extended?UINT64_MAX:UINT32_MAX))return false;
             result.seconds=(unsigned)((ticks+scale-1)/scale);
+            result.duration=(unsigned)((ticks*1000+scale-1)/scale);
         }else if(level==2 && type("chpl") && limit-data>=9 && read(data,b,9) && b[0]==1){
             unsigned count=b[8];data+=9;
             result.count=0;
             for(unsigned i=0;i<count;i++){
                 if(limit-data<9 || !read(data,b,9) || b[8]>limit-data-9)break;
-                uint64_t t=number(b,8)/10000000;
-                if(t>7*86400 || (i && t<=result.chapter[i-1]))break;
+                uint64_t t=number(b,8)/10000;
+                if(t>7000*86400 || (i && t<=result.chapter[i-1]))break;
                 result.chapter[i]=(unsigned)t;
                 data+=9+b[8];
                 if(i+1==count)result.count=count;
@@ -60,7 +61,7 @@ inline bool scan(std::istream &in,uint64_t pos,uint64_t end,int level,unsigned &
 inline Index parse(std::istream &in,uint64_t bytes){
     Index result;unsigned budget=8192;
     if(!scan(in,0,bytes,0,budget,result))return {};
-    if(result.count && result.chapter[result.count-1]>=result.seconds)result.count=0;
+    if(result.count && result.chapter[result.count-1]>=result.duration)result.count=0;
     return result;
 }
 }

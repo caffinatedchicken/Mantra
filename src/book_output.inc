@@ -13,6 +13,7 @@ DWORD WINAPI book_render(void *context){
     BOOL started=FALSE,last=FALSE,finished=FALSE;
     SceneClip active={0};
     unsigned serial=0,cursor=0,base=0,fade=0;
+    uint64_t played=0;
     EqStage eq={0},old={0};
     double gain=0;
     HRESULT hr=CoInitializeEx(NULL,COINIT_MULTITHREADED);
@@ -41,7 +42,13 @@ DWORD WINAPI book_render(void *context){
         UINT32 padding=0;
         BK_CHECK(IAudioClient_GetCurrentPadding(client,&padding));
         if(padding>=capacity)continue;
-        if(finished){if(!padding)break;continue;}
+        if(finished){
+            AcquireSRWLockExclusive(&p->lock);
+            if(serial!=p->revision)finished=FALSE;
+            else if(!padding){p->state=BOOK_FINISHED;p->position=p->duration;}
+            ReleaseSRWLockExclusive(&p->lock);
+            if(finished){if(!padding)break;continue;}
+        }
         UINT32 frames=capacity-padding,done=0;
         BYTE *buffer=NULL;
         BK_CHECK(IAudioRenderClient_GetBuffer(render,frames,&buffer));
@@ -49,7 +56,7 @@ DWORD WINAPI book_render(void *context){
         while(done<frames){
             AcquireSRWLockExclusive(&p->lock);
             if(serial!=p->revision){
-                serial=p->revision;base=p->target;cursor=0;
+                serial=p->revision;base=p->target;cursor=0;played=0;
                 free(active.pcm);active=(SceneClip){0};
                 gain=0;fade=0;eq=(EqStage){0};
             }
@@ -65,7 +72,9 @@ DWORD WINAPI book_render(void *context){
             VoiceTone tone=p->tone;
             double target=p->volume/100.0;
             unsigned n=min(frames-done,active.frames-cursor);
-            p->position=base+(cursor+n)/CLIP_RATE;
+            played+=n;
+            unsigned now=base+book_elapsed(played,CLIP_RATE,p->speed);
+            p->position=min(now,p->duration-1);
             ReleaseSRWLockExclusive(&p->lock);
             EqSettings curve=voice_curve(tone);
             if(!fade && memcmp(&eq.settings,&curve,sizeof(curve))){
@@ -81,7 +90,7 @@ DWORD WINAPI book_render(void *context){
             }
             done+=n;cursor+=n;
             if(cursor==active.frames){
-                free(active.pcm);active=(SceneClip){0};cursor=0;base+=BOOK_CHUNK;
+                free(active.pcm);active=(SceneClip){0};cursor=0;
                 if(last){finished=TRUE;break;}
             }
         }
@@ -99,7 +108,6 @@ cleanup:
     if(com)CoUninitialize();
     AcquireSRWLockExclusive(&p->lock);
     if(FAILED(hr)){p->state=BOOK_ERROR;p->failure=L"Shared audio unavailable. Check your selected output.";}
-    else if(finished){p->state=BOOK_FINISHED;p->position=p->duration;}
     ReleaseSRWLockExclusive(&p->lock);
     SetEvent(p->stop);
     return (DWORD)hr;

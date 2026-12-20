@@ -456,8 +456,8 @@ def check_music_panel(h,owner):
 def check_book(owner,scene):
     import tempfile,hashlib
     title="MANTRA · Audiobooks"
-    def open_panel():
-        post(owner,273,ids["AUDIOBOOKS"],0)
+    def open_panel(host=owner):
+        post(host,273,ids["AUDIOBOOKS"],0)
         panel=until(lambda:find("#32770",title))
         until(lambda:scene_text(panel,6114)=="Original")
         return panel
@@ -472,6 +472,10 @@ def check_book(owner,scene):
     def select(id,index):
         assert send(get_item(panel,id),0x14e,index,0)==index
         send(panel,273,id|(1<<16),get_item(panel,id))
+    def seek(id,ms):
+        slider=get_item(panel,id)
+        send(slider,0x405,1,ms)
+        send(panel,0x114,4,slider)
     with tempfile.TemporaryDirectory() as folder:
         source=Path(folder)/"Bøger Æ.m4b"
         markers=Path(folder)/"chapters.txt"
@@ -479,7 +483,12 @@ def check_book(owner,scene):
                            "[CHAPTER]\nTIMEBASE=1/1000\nSTART=20000\nEND=65000\ntitle=Last\n")
         subprocess.run([imageio_ffmpeg.get_ffmpeg_exe(),"-nostdin","-v","error","-f","lavfi","-i",
                         "sine=frequency=250:sample_rate=44100:duration=65","-i",str(markers),
-                        "-map","0:a","-map_chapters","1","-c:a","aac","-f","mp4",str(source)],check=True)
+                        "-map","0:a","-map_chapters","1","-movflags","+disable_chpl",
+                        "-c:a","aac","-f","mp4",str(source)],check=True)
+        assert b"chap" in source.read_bytes() and b"chpl" not in source.read_bytes()
+        plain=Path(folder)/"plain.m4a"
+        subprocess.run([imageio_ffmpeg.get_ffmpeg_exe(),"-v","error","-i",str(source),"-map","0:a",
+                        "-map_chapters","-1","-c:a","copy",str(plain)],check=True)
         digest=hashlib.sha256(source.read_bytes()).digest()
         panel=open_panel()
         for bad in ["https://fixture.invalid/book.m4b",r"\\fixture.invalid\books\file.m4b"]:
@@ -488,7 +497,8 @@ def check_book(owner,scene):
         load(source)
         until(playing)
         until(lambda:"00:00:01 /" in scene_text(panel,6109).replace("  /"," /"))
-        assert scene_text(panel,6108).startswith("Chapter 1")
+        assert "First" in scene_text(panel,6108),scene_text(panel,6108)
+        assert send(get_item(panel,6121),0x402,0,0)==20000
         select(6114,1)
         assert [scene_text(panel,i) for i in range(6116,6119)]==["-3 dB","+3 dB","+0 dB"]
         slider=get_item(panel,6112)
@@ -498,6 +508,26 @@ def check_book(owner,scene):
         verify(owner,"Shared",False)
         send(panel,273,6103,0)
         assert scene_text(panel,6103)=="Resume"
+        seek(6107,24000)
+        assert "Last" in scene_text(panel,6108) and "36%" in scene_text(panel,6109)
+        assert send(get_item(panel,6121),0x400,0,0)==4000
+        seek(6121,7500)
+        assert send(get_item(panel,6107),0x400,0,0)==27500
+        assert "00:00:07" in scene_text(panel,6122)
+        mark=c.create_unicode_buffer("Dragon bridge")
+        send(get_item(panel,6128),12,0,c.addressof(mark))
+        send(panel,273,6129,0)
+        assert "Dragon bridge" in scene_text(panel,6130)
+        send(panel,273,6123,0)
+        assert scene_text(panel,6109).startswith("00:00:00") and "First" in scene_text(panel,6108)
+        send(panel,273,6124,0)
+        assert "Last" in scene_text(panel,6108)
+        select(6125,3)
+        assert "00:00:30 left" in scene_text(panel,6109) and "00:00:30 left" in scene_text(panel,6122)
+        select(6126,2)
+        send(panel,273,6106,0)
+        assert scene_text(panel,6109).startswith("00:00:50")
+        select(6126,1)
         select(6108,1)
         assert scene_text(panel,6109).startswith("00:00:20")
         send(panel,273,6106,0)
@@ -506,19 +536,36 @@ def check_book(owner,scene):
         send(panel,273,6103,0)
         until(playing)
         until(lambda:scene_text(panel,6109).startswith("00:00:36"))
+        select(6127,1)
         send(panel,16,0,0)
         until(lambda:not find("#32770",title))
         assert scene_text(scene,5701)=="Stop"
-        panel=open_panel()
-        load(source)
-        until(playing)
-        assert 36<=int(scene_text(panel,6109)[6:8])<42
-        send(panel,273,6104,0)
-        assert scene_text(panel,6103)=="Play"
-        send(panel,16,0,0)
+        with player() as fresh:
+            panel=open_panel(fresh)
+            load(source)
+            until(playing)
+            send(panel,273,6103,0)
+            assert 26<=int(scene_text(panel,6109)[6:8])<32,scene_text(panel,6109)
+            assert "Dragon bridge" in scene_text(panel,6130) and "1.5" in scene_text(panel,6125)
+            send(panel,273,6131,0)
+            assert send(get_item(panel,6107),0x400,0,0)==27500
+            send(panel,273,6132,0)
+            assert "No bookmarks" in scene_text(panel,6130)
+            select(6125,1)
+            select(6127,0)
+            send(panel,273,6104,0)
+            assert scene_text(panel,6103)=="Play"
+            load(plain)
+            until(playing)
+            assert "No chapter" in scene_text(panel,6108) and "Use book" in scene_text(panel,6122)
+            send(panel,273,6103,0)
+            seek(6107,41000)
+            assert scene_text(panel,6109).startswith("00:00:41")
+            send(panel,16,0,0)
         assert hashlib.sha256(source.read_bytes()).digest()==digest
         verify(owner,"Shared",False)
-    print("PASS M4B, chapter seek, resume, pause, independent Voice EQ, path guard and simultaneous shared streams")
+    print("PASS M4B QuickTime titles, dual seeks, chapter controls, speed, skip, bookmarks, restart, rewind, "
+          "unmarked M4A, independent Voice EQ, path guard and simultaneous shared streams")
 
 def check_scene(owner):
     h=open_scene(owner)
