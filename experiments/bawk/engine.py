@@ -103,31 +103,59 @@ class Discard(Exception):
     pass
 
 
-def run(argv,cancel,timeout,data=b""):
+def provider_error(name,code,err):
+    # Never echo stderr. Models and runtimes can include prompts or user paths.
+    err=err.lower()
+    if b"no module named" in err and b"piper_tts" in err:
+        return "Piper missing in this Python environment · install piper-tts==1.9.2 here"
+    if b"no module named" in err:
+        return name+" · missing Python dependency in this environment"
+    if b"dll load failed" in err or code & 0xffffffff==0xc0000135:
+        return name+" · required DLL unavailable. Check the x64 runtime and package."
+    if b"invalid_protobuf" in err or b"load model from" in err:
+        return name+" · cannot load voice. Check the ONNX download and matching JSON."
+    if b"unrecognized arguments" in err or b"invalid argument:" in err:
+        return name+" · unsupported options. Check the version in README.md."
+    if b"permissionerror" in err or b"access is denied" in err:
+        return name+" · access denied. Check local file permissions."
+    return f"{name} exited with code {code} · check the local installation and model"
+
+
+def run(argv,cancel,timeout,data=b"",name="Provider"):
     if cancel.is_set():
         raise Discard()
     env={k:v for k,v in os.environ.items() if not k.startswith(("LLAMA_","HF_"))}
     env.update(PYTHONIOENCODING="utf-8",PYTHONUTF8="1",HF_HUB_OFFLINE="1",OMP_NUM_THREADS="2")
     flags=subprocess.CREATE_NO_WINDOW if os.name=="nt" else 0
     deadline=time.monotonic()+timeout
-    with subprocess.Popen(argv,stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,
+    with subprocess.Popen(argv,stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=subprocess.PIPE,
                           env=env,creationflags=flags) as p:
         try:
             while not cancel.is_set() and time.monotonic()<deadline:
                 try:
-                    out=p.communicate(data,timeout=.08)[0]
+                    out,err=p.communicate(data,timeout=.08)
                     if p.returncode:
-                        raise ValueError("Provider failed. Check local files and versions.")
+                        raise ValueError(provider_error(name,p.returncode,err))
                     if cancel.is_set():
                         raise Discard()
                     return out
                 except subprocess.TimeoutExpired:
                     data=None
-            raise Discard()
+            if cancel.is_set():
+                raise Discard()
+            raise ValueError(f"{name} timed out after {timeout} seconds")
         finally:
             if p.poll() is None:
                 p.kill()
                 p.wait()
+
+
+def completion(data):
+    # Strip only known terminal decoration and one trailing llama end marker.
+    # The entire remaining selection must still be one allowed ASCII digit.
+    text=data.decode("utf-8-sig")
+    text=re.sub(r"\x1b\[[0-9;]*m","",text).strip()
+    return re.sub(r"(?:\[end of text\]|<\|im_end\|>|<\|endoftext\|>)\Z","",text).strip()
 
 
 class Llama:
@@ -151,12 +179,12 @@ class Llama:
             src.write_bytes(content.encode("utf-8"))
             cmd=[str(exe),"--offline","-m",str(model),"-ngl",str(opt.gpu_layers),
                  "-t",str(opt.threads),"-tb",str(opt.threads),"-c",str(opt.context),
-                 "-n","5" if choices else "64","-no-cnv","--no-display-prompt","--no-escape",
+                 "-n","1" if choices else "64","-no-cnv","--no-display-prompt","--no-escape",
+                 "--simple-io","--color","off",
                  "--no-warmup","-s",str(opt.seed),"--temp","0.55","-f",str(src)]
             if choices:
                 cmd+=["--grammar","root ::= [1-"+str(choices)+"]"]
-            raw=run(cmd,cancel,40).decode("utf-8").strip()
-        return raw.removesuffix("[end of text]").strip()
+            return completion(run(cmd,cancel,40,name="llama-completion"))
 
 
 class Piper:
@@ -165,16 +193,24 @@ class Piper:
 
     def render(self,text,opt,cancel):
         opt.check()
-        model=local(self.voice,".onnx")
-        config=local(str(model)+".json",".json")
+        try:
+            model=local(self.voice,".onnx")
+            config=local(str(model)+".json",".json")
+        except (OSError,ValueError):
+            raise ValueError("Piper · choose a local .onnx with its matching .onnx.json beside it") from None
         if config.stat().st_size>262144:
             raise ValueError("Voice configuration too large")
-        info=json.loads(config.read_text(encoding="utf-8"))
+        try:
+            info=json.loads(config.read_text(encoding="utf-8-sig"))
+        except (OSError,ValueError):
+            raise ValueError("Piper · unreadable voice .onnx.json") from None
+        if not isinstance(info,dict) or not isinstance(info.get("language"),dict):
+            raise ValueError("Piper · invalid voice configuration")
         if info.get("language",{}).get("code","").split("_")[0]!=opt.lang or info.get("phoneme_type")!="espeak":
             raise ValueError("Choose a matching Danish or English eSpeak-based Piper voice")
         data=run([sys.executable,"-I","-X","utf8","-m","piper_tts","-m",str(model),
                   "-c",str(config),"--length-scale",str(1/opt.speed),"-f","-"],cancel,30,
-                 (clean(text,440)+"\n").encode())
+                 (clean(text,440)+"\n").encode(),name="Piper")
         return level(data,opt)
 
 
@@ -226,7 +262,8 @@ def script(track,opt,provider,cancel,free=False,knowledge=None):
             prompt+="\n"+"\n".join(f"{i}. {line}" for i,line in enumerate(lines,1))
             index=provider.generate(system,prompt,opt,cancel,len(lines))
             if index not in [str(i) for i in range(1,len(lines)+1)]:
-                raise ValueError("Unexpected selection")
+                reason="no output" if not index else "expected a single line number"
+                raise ValueError(f"Qwen · {reason}. Try Tags only to test speech.")
             line=lines[int(index)-1]
     end=(f"Her er {artist} med {title}." if da else f"Here's {artist} with {title}.")
     if opt.humour==2:

@@ -15,10 +15,20 @@ py -3.12 -m venv .venv
 .\.venv\Scripts\python.exe lab.py
 ```
 
+If you already created .venv one level above BAWK, keep it there. From that parent directory run:
+
+~~~powershell
+.\.venv\Scripts\python.exe -I -X utf8 -m piper_tts --version
+.\.venv\Scripts\python.exe .\BAWK\lab.py
+~~~
+
+For a voice-only check leave Follow off, choose **Tags only**, then **Write → Approve + render → Listen**. If the version command reports a missing module, install the pinned Piper package with that exact .venv interpreter. A successful version check alone does not test the voice. If Write fails in Selected, check the llama-completion build and model separately. Selected requests a single token and accepts only one valid line number after removing terminal formatting. No raw provider errors are shown.
+
 ## Listen
 
 - The standalone example uses Paradise Lost / Once Solemn. Start with **Selected** and **Write**. The language model picks a numbered line from the local editable presenters.json. Only a valid number is accepted. **Draft** lets the model try its own quip. **Tags only** skips the LLM. Facts and artist/title are assembled independently. **Review the entire text** before pressing **Approve + render**. Listen uses the default Windows sound output. Start at low volume. No generated draft can speak automatically.
-- For real metadata, play a playlist with at least two local FLACs in WASAPI Shared. Open **Windows → BAWK FM lab** in MANTRA and tick **Follow** in the helper. Only one panel should be open. Up next needs both artist and title tags. No title is guessed from a file name. Remote sources and one-track repeat stay silent. Shared mode is never selected automatically. Do not use the standalone example over Exclusive audio.
+- For real metadata, play a playlist with at least two tracks in WASAPI Shared. Open **Windows → BAWK FM lab** in MANTRA and tick **Follow** in the helper. Only one panel should be open. Up next needs both artist and title tags. No title is guessed from a file name. One-track repeat stays silent. Shared mode is never selected automatically. Do not use the standalone example over Exclusive audio.
+- Local FLAC is the default. **Include cached server tags** in the MANTRA panel opts in to Navidrome and Ampache album lists for this window only. The lab sees artist, title, optional album, cue and remaining seconds. The panel never fetches server metadata itself. Use an album opened or drawn by Roulette this session. For an old playlist, open the matching album in MANTRA and pause/resume to retry. Missing or unsupported tags keep the cue blank. Closing the panel clears the opt-in.
 - Prepare defaults to manual. Select a count for automatic drafts when new cues arrive, or Random for two to five cues. Pausing and resuming can produce a fresh cue. **Arm for end** schedules one reviewed clip over the last seconds of this song. Seeking past the cue skips it. Polling is approximate, not sample accurate. No ducking or changes to playback data. Skips, stopping, pausing, a changed next track or closing the panel invalidate pending speech on the next poll. Closing the helper cancels its job.
 - A clip lives in memory until cancelled or replaced. **Save text** alone writes SQLite history under %LOCALAPPDATA%\MANTRA\BawkLab, keeping up to 25 distinct entries. Delete history.sqlite with the lab closed to forget them. No automatic history, voice upload, RSS, listening log or crash reporting. The completion process reads a temporary local prompt containing the displayed tags. Normal shutdown removes it. A hard crash can leave a temporary file.
 - An absent provider leaves the music player alone. Tune threads, context, optional GPU layers (CUDA build required), rate, clip duration and volume. CPU only by default. Per-job time limits are 40 s for text and 30 s for speech. The model process exits immediately after each job. GPU layer count and CPU threads are tuning hints, **not hard GPU, RAM or VRAM caps**. No RTX or simultaneous gaming benchmark yet.

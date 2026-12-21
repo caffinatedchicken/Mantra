@@ -8,7 +8,9 @@ import tempfile
 import threading
 import time
 import unittest
+from unittest.mock import patch
 import wave
+from engine import completion,provider_error
 from engine import (History, Llama, Options, Piper, Track, clean, level, local, run, script, Discard)
 from lab import Jobs
 
@@ -59,6 +61,46 @@ class Tests(unittest.TestCase):
             db.close()
             with self.assertRaises(ValueError):
                 History(path).remember("bad")
+
+    def test_completion(self):
+        for raw in (b"2\r\n",b"\xef\xbb\xbf2 [end of text]\r\n",b"\x1b[0m2\x1b[0m<|im_end|>",
+                    b"2<|endoftext|>"):
+            self.assertEqual(completion(raw),"2")
+        for raw in (b"",b"2\n3",b"Selected 2",b"2 [end of text] 3",b"\x1b[2J2",b"1\x002",b"22"):
+            with self.assertRaises(ValueError):
+                script(self.t,Options(),Fake(completion(raw)),self.cancel)
+
+    def test_command(self):
+        with tempfile.TemporaryDirectory() as d:
+            exe=Path(d)/("llama-completion.exe" if os.name=="nt" else "llama-completion")
+            exe.touch()
+            model=Path(d)/"test.gguf"
+            model.write_bytes(b"GGUF")
+            with patch("engine.run",return_value=b"2\r\n") as stub:
+                result=script(self.t,Options(),Llama(exe,model),self.cancel)
+                args=stub.call_args.args[0]
+                self.assertEqual(args[args.index("-n")+1],"1")
+                self.assertEqual(args[args.index("--grammar")+1],"root ::= [1-3]")
+                self.assertIn("--offline",args)
+                self.assertIn("kaffe",result)
+            with patch("engine.run") as stub:
+                script(self.t,Options(humour=0),Llama(exe,model),self.cancel)
+                stub.assert_not_called()
+
+    def test_diagnostics(self):
+        for msg,hint in ((b"No module named piper_tts","Piper missing"),(b"DLL load failed","DLL"),
+                         (b"Invalid_Protobuf","ONNX"),(b"unknown error","code 1")):
+            result=provider_error("Piper",1,b"C:\\private\\secret "+msg)
+            self.assertIn(hint,result)
+            self.assertNotIn("private",result)
+        with self.assertRaisesRegex(ValueError,"Piper missing"):
+            run([sys.executable,"-c","import sys;sys.exit('No module named piper_tts')"],
+                self.cancel,5,name="Piper")
+        # Windows pipes must deliver UTF-8 once across repeated communicate timeouts.
+        data="Hønen læser højt.\n".encode()
+        self.assertEqual(run([sys.executable,"-c",
+            "import sys,time;time.sleep(.25);sys.stdout.buffer.write(sys.stdin.buffer.read())"],
+            self.cancel,5,data),data)
 
     def test_audio(self):
         data=io.BytesIO()

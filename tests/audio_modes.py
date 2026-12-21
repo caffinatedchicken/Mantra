@@ -704,6 +704,7 @@ with player() as first:
     assert read_panel() is None
     post(first,273,ids["BAWK_FM"],0)
     panel=until(lambda:find("#32770","MANTRA · BAWK FM lab"))
+    assert get_item(panel,6507) and not send(get_item(panel,6507),240,0,0)
     upcoming,left=until(read_panel)
     assert (upcoming.artist,upcoming.title,upcoming.album)==("Hønen","Second track","Night shift")
     assert 0<left<=45

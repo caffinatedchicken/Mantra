@@ -3,6 +3,7 @@
 // Read-only handoff to a separately started local experiment. Never expose a
 // path, URL, queue handle, audio, login or raw archive note. No command channel.
 static HWND bawk_window;
+extern int nav_bawk_tags(const WCHAR*,WCHAR*,WCHAR*,WCHAR*);
 static unsigned bawk_epoch;
 static struct {
     HANDLE worker;
@@ -58,8 +59,12 @@ static void bawk_tick(BOOL active,ULONGLONG left,unsigned rate){
         bawk_clear(L"No confirmed next track");return;
     }
     const WCHAR *path=job.following[next],*dot=wcsrchr(path,L'.');
-    if(!dot || _wcsicmp(dot,L".flac") || wcslen(path)>=32768 || path[1]!=L':'){
-        bawk_clear(L"Only tagged local FLAC tracks in this preview");return;
+    BOOL remote=!wcsncmp(path,L"nav://",6);
+    if(remote && IsDlgButtonChecked(bawk_window,6507)!=BST_CHECKED){
+        bawk_clear(L"Enable cached server tags below for this track");return;
+    }
+    if(wcslen(path)>=32768 || (!remote && (!dot || _wcsicmp(dot,L".flac") || path[1]!=L':'))){
+        bawk_clear(L"Choose a tagged local FLAC or a server album");return;
     }
     if(!bawk.valid || bawk.generation!=job.generation || bawk.index!=shown_track ||
        bawk.next!=(unsigned)next || wcscmp(path,bawk.path)){
@@ -67,9 +72,13 @@ static void bawk_tick(BOOL active,ULONGLONG left,unsigned rate){
         if(bawk.worker)return;
         bawk.generation=job.generation;bawk.index=shown_track;bawk.next=(unsigned)next;
         wcscpy(bawk.path,path);bawk.valid=TRUE;
-        bawk.worker=CreateThread(NULL,0,bawk_lookup,NULL,0,NULL);
-        if(!bawk.worker)SetDlgItemTextW(bawk_window,6501,L"Metadata worker unavailable");
-        return;
+        if(remote){
+            result=nav_bawk_tags(path,bawk.artist,bawk.title,bawk.album);
+        }else{
+            bawk.worker=CreateThread(NULL,0,bawk_lookup,NULL,0,NULL);
+            if(!bawk.worker)SetDlgItemTextW(bawk_window,6501,L"Metadata worker unavailable");
+            return;
+        }
     }
     if(bawk.worker)return;
     WCHAR label[64];
@@ -81,13 +90,17 @@ static void bawk_tick(BOOL active,ULONGLONG left,unsigned rate){
         swprintf(label,64,L"%lu-%u",GetCurrentProcessId(),++bawk_epoch);
         SetDlgItemTextW(bawk_window,6505,label);
     }else if(!GetWindowTextLengthW(GetDlgItem(bawk_window,6505))){
-        SetDlgItemTextW(bawk_window,6501,L"No usable local artist/title tags");return;
+        SetDlgItemTextW(bawk_window,6501,remote?L"No cached tags · open album, then pause and resume":
+                                                 L"No usable local artist/title tags");return;
     }
     swprintf(label,64,L"%llu s",left/rate);
     SetDlgItemTextW(bawk_window,6506,label);
 }
 static INT_PTR CALLBACK bawk_panel(HWND h,UINT msg,WPARAM wp,LPARAM lp){
     if(msg==WM_INITDIALOG){bawk_window=h;theme_dialog(h);return TRUE;}
+    if(msg==WM_COMMAND && LOWORD(wp)==6507){
+        bawk_clear(L"Checking next track");return TRUE;
+    }
     if(msg==WM_CLOSE || (msg==WM_COMMAND && LOWORD(wp)==IDCANCEL)){
         DestroyWindow(h);return TRUE;
     }

@@ -744,7 +744,8 @@ BEGIN
     LTEXT "", 6503, 70, 54, 271, 13, 0x5080
     LTEXT "Album", -1, 12, 73, 54, 13
     LTEXT "", 6504, 70, 73, 271, 13, 0x5080
-    LTEXT "Run the optional BAWK lab separately to preview a presenter. This window shares the next local FLAC tags with it. Close to disconnect.", -1, 12, 99, 330, 32
+    AUTOCHECKBOX "Include cached server tags (Navidrome / Ampache)", 6507, 12, 93, 330, 14
+    LTEXT "Only artist, title and album are shared with the separate lab. Local FLAC by default. Close this panel to disconnect.", -1, 12, 111, 330, 27
     LTEXT "Cue", -1, 12, 143, 40, 13
     LTEXT "", 6505, 58, 143, 166, 13
     PUSHBUTTON "Close", 2, 267, 140, 74, 19

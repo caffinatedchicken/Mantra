@@ -2,6 +2,8 @@
 
 See the [EggyAI listening lab](experiments/bawk/README.md) for the opt-in local queue panel, separate bilingual Python helper, manual setup, limits and next gates. No release or bundled models.
 
+The test panel can optionally reuse completed Navidrome and Ampache album lists. Selected uses a single constrained token. Test the Windows provider pair independently with Tags only, then Selected, before judging the voice or the writing. Packaged tests use synthetic audio and provider fixtures. Real Windows model and Danish voice compatibility still need confirmation.
+
 # MANTRA 0.58 · Storyteller and Soundscapes
 
 [Release notes and upgrade guidance](releases/0.58.md)

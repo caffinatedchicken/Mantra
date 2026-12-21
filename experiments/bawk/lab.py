@@ -100,7 +100,7 @@ class Lab:
         for col in (1,3,5):
             box.columnconfigure(col,weight=1)
         self.live=tk.BooleanVar()
-        ttk.Checkbutton(pane,text="Follow the open MANTRA lab panel  ·  local FLAC, WASAPI Shared only",
+        ttk.Checkbutton(pane,text="Follow MANTRA lab panel  ·  Shared only  ·  enable server tags in MANTRA",
                         variable=self.live,command=self.change_source).grid(row=5,column=0,columnspan=3,sticky="w")
         self.info=tk.StringVar()
         ttk.Label(pane,textvariable=self.info,wraplength=575).grid(row=6,column=0,columnspan=3,sticky="w",pady=5)
@@ -109,9 +109,11 @@ class Lab:
         self.body.grid(row=7,column=0,columnspan=3,sticky="ew")
         buttons=ttk.Frame(pane)
         buttons.grid(row=8,column=0,columnspan=3,sticky="w",pady=8)
+        self.buttons={}
         for label,action in (("Write",self.write),("Approve + render",self.render),("Listen",self.play),
                              ("Arm for end",self.arm),("Save text",self.save),("Cancel",self.cancel)):
-            ttk.Button(buttons,text=label,command=action).pack(side="left",padx=2)
+            button=self.buttons[label]=ttk.Button(buttons,text=label,command=action)
+            button.pack(side="left",padx=2)
         self.status=tk.StringVar()
         ttk.Label(pane,textvariable=self.status,wraplength=595).grid(row=9,column=0,columnspan=3,sticky="w")
         ttk.Label(pane,text="Review before speech. Listen uses the Windows default device. Music remains unchanged.\n"
@@ -158,7 +160,7 @@ class Lab:
         self.playing=self.armed=self.busy=False
         self.draft=self.clip=None
         self.display("")
-        self.status.set("Ready · select local providers and press Write")
+        self.status.set("Ready · press Write. Tags only can test speech without Qwen.")
 
     def change_source(self):
         self.cancel()
@@ -253,7 +255,9 @@ class Lab:
                     self.skip=(random.randint(2,5) if every=="Random" else int(every))-1
                     self.write()
         self.info.set(("Up next  ·  " if self.live.get() else "Example  ·  ")+track.artist+"  /  "+track.title
-                      if track else "Waiting for one active Shared panel with a tagged local next track")
+                      if track else "Waiting for next tags · check the MANTRA panel or untick Follow for the example")
+        if not track:
+            self.status.set("Play a queue in Shared with one panel open. For server tracks tick Include cached server tags.")
         msg=self.jobs.poll()
         if msg:
             self.busy=False
@@ -263,7 +267,8 @@ class Lab:
             elif isinstance(value,str):
                 self.draft=value
                 self.display(value)
-                self.status.set(f"Text ready in {t} s · check the script before approval")
+                source="Tags only" if not self.options().humour else "Qwen"
+                self.status.set(f"{source} · text ready in {t} s · check the script before approval")
             else:
                 self.clip=value
                 self.status.set(f"Voice ready in {t} s · {duration(value):.1f} s cached in memory")
@@ -277,6 +282,11 @@ class Lab:
                 self.status.set("Too late · skipped")
             else:
                 self.play()
+        ready=track is not None and not self.busy and not self.playing
+        for label,enabled in (("Write",ready),("Approve + render",ready and self.draft),
+                              ("Listen",ready and self.clip),("Save text",ready and self.draft),
+                              ("Arm for end",ready and self.live.get() and self.clip and not self.armed)):
+            self.buttons[label].state(["!disabled" if enabled else "disabled"])
         self.root.after(120,self.tick)
 
     def close(self):

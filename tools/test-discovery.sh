@@ -5,7 +5,7 @@ out=$(mktemp -d)
 trap 'rm -rf "$out"' EXIT
 cc -std=c11 -O2 tests/soundscape.c -lm -o "$out/soundscape"
 "$out/soundscape"
-for test in book shelf metadata_results metadata_fetch brainz_retry lyrics_text; do
+for test in bawk_tags book shelf metadata_results metadata_fetch brainz_retry lyrics_text; do
     c++ -std=c++17 "tests/$test.cpp" -o "$out/$test"
     "$out/$test"
 done
