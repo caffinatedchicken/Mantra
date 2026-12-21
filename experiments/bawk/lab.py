@@ -1,9 +1,11 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Manually launched Windows preview. No player injection, server, or installer."""
 import io
+from importlib.metadata import PackageNotFoundError, version
 import os
 import queue
 import random
+import sys
 import threading
 import time
 import tkinter as tk
@@ -78,7 +80,16 @@ class Lab:
             else:
                 entry=ttk.Entry(parent,textvariable=v)
             entry.grid(row=row,column=col+1,sticky="ew",padx=4,pady=4)
-        ttk.Label(pane,text="BAWK FM    /    Night shift",font=("Segoe UI",16,"bold")).grid(row=0,column=0,columnspan=3,sticky="w")
+        heading=ttk.Frame(pane)
+        heading.grid(row=0,column=0,columnspan=3,sticky="ew")
+        ttk.Label(heading,text="BAWK FM    /    Night shift",font=("Segoe UI",16,"bold")).pack(side="left")
+        try:
+            piper=version("piper-tts")
+        except PackageNotFoundError:
+            piper="not installed"
+        environment="venv" if sys.prefix!=sys.base_prefix else "system"
+        runtime=f"Python {sys.version_info.major}.{sys.version_info.minor} ({environment})  ·  Piper {piper}"
+        ttk.Label(heading,text=runtime).pack(side="right")
         for i,(key,label,ext) in enumerate([("exe","llama-completion","exe"),("model","Qwen GGUF","gguf"),("voice","Piper voice","onnx")],1):
             field(pane,i,0,key,label,"")
             def pick(k=key,e=ext):

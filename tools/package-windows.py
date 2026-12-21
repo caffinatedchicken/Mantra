@@ -24,7 +24,9 @@ def main(out):
         for source in sorted((Path('build')/'ffmpeg-source').iterdir()):
             write(archive,'ffmpeg-source/'+source.name,source.read_bytes())
         for name in names:
-            if name.startswith("experiments/bawk/") and name.endswith((".py",".md",".json")):
+            if name=="experiments/bawk/Start-BAWK.cmd":
+                write(archive,"BAWK/Start-BAWK.cmd",Path(name).read_text(encoding="utf-8").replace("\n","\r\n").encode())
+            elif name.startswith("experiments/bawk/") and name.endswith((".py",".md",".json")):
                 write(archive,"BAWK/"+Path(name).name,Path(name).read_bytes())
             if name in ('LICENSE','START-HER.txt') or (name.startswith(('assets/sources/','third_party/')) and any(tok in Path(name).name for tok in ('LICENSE','NOTICE','UPSTREAM','COPYING'))):
                 write(archive,name,Path(name).read_bytes())

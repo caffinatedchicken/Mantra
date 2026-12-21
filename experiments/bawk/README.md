@@ -15,7 +15,9 @@ py -3.12 -m venv .venv
 .\.venv\Scripts\python.exe lab.py
 ```
 
-If you already created .venv one level above BAWK, keep it there. From that parent directory run:
+After setup, double-click **BAWK\Start-BAWK.cmd** in your trusted local extraction. The launcher checks BAWK\.venv first, then the parent .venv. It never uses the global Python installation or installs anything. Keep the environment in place when updating just the helper files. Only launch from a trusted directory.
+
+If you already created .venv one level above BAWK, keep it there. From that parent directory you can also run:
 
 ~~~powershell
 .\.venv\Scripts\python.exe -I -X utf8 -m piper_tts --version

@@ -102,6 +102,30 @@ class Tests(unittest.TestCase):
             "import sys,time;time.sleep(.25);sys.stdout.buffer.write(sys.stdin.buffer.read())"],
             self.cancel,5,data),data)
 
+    def test_voice_files(self):
+        with tempfile.TemporaryDirectory() as d:
+            model=Path(d)/"voice.onnx"
+            voice=Piper(model)
+            model.write_bytes(b"version https://git-lfs.github.com/spec/v1")
+            with self.assertRaisesRegex(ValueError,"onnx.json"):
+                voice.render("Hej",Options(),self.cancel)
+            config=Path(str(model)+".json")
+            config.write_text('{"language":{"code":"da_DK"},"phoneme_type":"espeak"}')
+            with self.assertRaisesRegex(ValueError,"actual ONNX"):
+                voice.render("Hej",Options(),self.cancel)
+            model.write_bytes(b"fixture")
+            with self.assertRaisesRegex(ValueError,"matching Danish"):
+                voice.render("Hi",Options(lang="en"),self.cancel)
+            data=io.BytesIO()
+            with wave.open(data,"wb") as w:
+                w.setparams((1,2,16000,0,"NONE",""))
+                w.writeframes(bytes(32000))
+            with patch("engine.run",return_value=data.getvalue()) as stub:
+                self.assertEqual(voice.render("Hønen",Options(),self.cancel),data.getvalue())
+                args=stub.call_args.args
+                self.assertEqual(args[0][:6],[sys.executable,"-I","-X","utf8","-m","piper_tts"])
+                self.assertEqual(args[3],"Hønen\n".encode())
+
     def test_audio(self):
         data=io.BytesIO()
         with wave.open(data,"wb") as w:

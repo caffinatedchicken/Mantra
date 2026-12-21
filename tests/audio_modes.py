@@ -685,6 +685,26 @@ print("PASS packaged Exclusive and Shared, EQ on/off, restart and simultaneous s
 # Separate test playlist so existing one-track end and restart tests retain
 # their exact behaviour. No provider, voice model or credentials are installed.
 lab_dir=exe.parent/"BAWK"
+def check_bawk_launcher():
+    import os,shutil,tempfile
+    with tempfile.TemporaryDirectory() as d:
+        parent=Path(d)/"Player (19)"
+        helper=parent/"BAWK"
+        helper.mkdir(parents=True)
+        shutil.copyfile(lab_dir/"Start-BAWK.cmd",helper/"Start-BAWK.cmd")
+        (helper/"lab.py").write_text("import sys\nprint('ENV',sys.prefix)\n",encoding="utf-8")
+        def launch():
+            return subprocess.run([os.environ["COMSPEC"],"/d","/c",r"BAWK\Start-BAWK.cmd"],
+                cwd=parent,input=b"\n",capture_output=True,timeout=15)
+        assert launch().returncode==1
+        for folder in (parent,helper):
+            venv=folder/".venv"
+            subprocess.run([sys.executable,"-m","venv","--without-pip",str(venv)],check=True)
+            result=launch()
+            output=result.stdout.decode("utf-8").strip()
+            assert result.returncode==0 and output.startswith("ENV ") and Path(output[4:]).samefile(venv)
+    print("PASS BAWK launcher local and parent venv, no global fallback")
+check_bawk_launcher()
 subprocess.run([sys.executable,str(lab_dir/"test_lab.py")],check=True)
 sys.path.insert(0,str(lab_dir))
 from panel import read_panel

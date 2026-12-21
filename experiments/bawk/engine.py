@@ -198,6 +198,10 @@ class Piper:
             config=local(str(model)+".json",".json")
         except (OSError,ValueError):
             raise ValueError("Piper · choose a local .onnx with its matching .onnx.json beside it") from None
+        with model.open("rb") as f:
+            prefix=f.read(96).lstrip().lower()
+        if not prefix or prefix.startswith((b"version https://git-lfs",b"<html",b"<!doctype")):
+            raise ValueError("Piper · download the actual ONNX voice file from its Files page")
         if config.stat().st_size>262144:
             raise ValueError("Voice configuration too large")
         try:
