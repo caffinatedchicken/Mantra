@@ -144,6 +144,15 @@ extern "C" int nav_roulette_songs(const wchar_t *key,const char *id,int (*append
     return 1;
 }
 
+extern "C" int nav_bawk_tags(const wchar_t *track,wchar_t *artist,wchar_t *title,wchar_t *album){
+    std::lock_guard<std::mutex> guard(quality_lock);
+    auto t=bawk_fm::cached(track,track_albums,lookups);
+    if(!t)return 0;
+    wcscpy(artist,t->artist.c_str());
+    wcscpy(title,t->title.c_str());
+    wcscpy(album,t->album.c_str());
+    return 1;
+}
 extern "C" unsigned nav_history_album_size(const wchar_t *track){
     NavRef ref;if(!nav_ref(track,ref))return 0;
     std::lock_guard<std::mutex> guard(quality_lock);

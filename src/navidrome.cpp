@@ -21,6 +21,7 @@
 #include <atomic>
 #include <wincred.h>
 #include "nav_ref.h"
+#include "bawk_tags.h"
 #include "mp3_path.h"
 #include "nav_quality.h"
 #include "folder_hints.h"
@@ -44,6 +45,7 @@ struct Query{
     std::vector<wstring> mix_titles,mix_artists;
     std::vector<unsigned> durations;
     std::vector<wstring> songs;
+    std::vector<bawk_fm::Tags> presenter;
     std::vector<NavQuality> qualities;
     std::vector<NavAlbum> albums;
     std::set<string> ids;
@@ -164,6 +166,7 @@ static bool parse(Query &q,const std::vector<BYTE> &bytes){
                     if(!path.empty())hint.folder=std::move(summary);
                     track_albums[{q.key,id}]=q.album_id;
                 }
+                q.presenter.push_back(bawk_fm::tags(attribute(r,L"artist"),title,attribute(r,L"album")));
                 for(auto &c:title)if(c<32 || c==L'\\' || c==L'/')c=L' ';
                 auto encoded_id=hex((BYTE*)id.data(),id.size());
                 wchar_t num[24];swprintf(num,24,L"%02u · ",(unsigned)q.songs.size()+1);
