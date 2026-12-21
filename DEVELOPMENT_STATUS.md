@@ -1,3 +1,7 @@
+# BAWK FM · experimental branch from 0.58
+
+See the [EggyAI listening lab](experiments/bawk/README.md) for the opt-in local queue panel, separate bilingual Python helper, manual setup, limits and next gates. No release or bundled models.
+
 # MANTRA 0.58 · Storyteller and Soundscapes
 
 [Release notes and upgrade guidance](releases/0.58.md)

@@ -183,6 +183,7 @@ static void init_window_menu(void){
     AppendMenuW(window_menu,MF_STRING,RABBIT,L"Rabbit Hole…");
     AppendMenuW(window_menu,MF_STRING,LYRICS,L"Lyrics…");
     AppendMenuW(window_menu,MF_STRING,SOUNDSCAPES,L"Soundscapes…");
+    AppendMenuW(window_menu,MF_STRING,BAWK_FM,L"BAWK FM lab…");
     AppendMenuW(window_menu,MF_STRING,AUDIOBOOKS,L"Audiobooks…");
     AppendMenuW(window_menu,MF_STRING,VISUALIZER,L"Psychedelic Mode…");
     AppendMenuW(window_menu,MF_STRING,ROULETTE,L"Album Roulette…");

@@ -730,3 +730,22 @@ BEGIN
     PUSHBUTTON "Unlink selected file…", 6212, 12, 270, 115, 18
     PUSHBUTTON "Close", 2, 328, 270, 76, 18
 END
+
+6500 DIALOGEX 0, 0, 355, 171
+STYLE 0x80cc00c0
+CAPTION "MANTRA · BAWK FM lab"
+FONT 9, "Segoe UI"
+BEGIN
+    LTEXT "Waiting for playback in Shared mode", 6501, 12, 12, 241, 15
+    RTEXT "", 6506, 259, 12, 82, 15
+    LTEXT "Artist", -1, 12, 35, 54, 13
+    LTEXT "", 6502, 70, 35, 271, 13, 0x5080
+    LTEXT "Title", -1, 12, 54, 54, 13
+    LTEXT "", 6503, 70, 54, 271, 13, 0x5080
+    LTEXT "Album", -1, 12, 73, 54, 13
+    LTEXT "", 6504, 70, 73, 271, 13, 0x5080
+    LTEXT "Run the optional BAWK lab separately to preview a presenter. This window shares the next local FLAC tags with it. Close to disconnect.", -1, 12, 99, 330, 32
+    LTEXT "Cue", -1, 12, 143, 40, 13
+    LTEXT "", 6505, 58, 143, 166, 13
+    PUSHBUTTON "Close", 2, 267, 140, 74, 19
+END

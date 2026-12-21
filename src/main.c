@@ -30,7 +30,7 @@ extern void egg_registered(BOOL);
 #include "track_action.h"
 
 #define MANTRA_BUILD L"0.58"
-enum { ID_OPEN_FLAC=100, ALBUM_ADD, PLAY, PAUSE, STOP, DEVICE, ALBUMS, TRACKS, REFRESH, RETRY96, ALWAYS96, REMOVE_ROOT, PLAYLIST, CLEAR_LIST, PREVIOUS, NEXT, SHUFFLE, REPEAT, TUNING, ROULETTE, FLOAT_LIBRARY, FLOAT_QUEUE, SAVE_NAMED, ADD_NAMED, NAVIDROME, NAV_SEARCH, VISUALIZER, CACHE_SETTINGS, AMPACHE, ARRANGE_WINDOWS, TUNE440,TUNE432,SHOW_SIGNAL_PATH,PLAYER_MENU,ABOUT_MANTRA,LYRICS,RABBIT,EXPORT_PLAYLIST,MODE_EXCLUSIVE,MODE_SHARED,OPEN_EQ,EGG_MENU, AMBIENT_OFF, AMBIENT_SUBTLE, AMBIENT_NORMAL, AMBIENT_VIVID, SOUNDSCAPES, AUDIOBOOKS };
+enum { ID_OPEN_FLAC=100, ALBUM_ADD, PLAY, PAUSE, STOP, DEVICE, ALBUMS, TRACKS, REFRESH, RETRY96, ALWAYS96, REMOVE_ROOT, PLAYLIST, CLEAR_LIST, PREVIOUS, NEXT, SHUFFLE, REPEAT, TUNING, ROULETTE, FLOAT_LIBRARY, FLOAT_QUEUE, SAVE_NAMED, ADD_NAMED, NAVIDROME, NAV_SEARCH, VISUALIZER, CACHE_SETTINGS, AMPACHE, ARRANGE_WINDOWS, TUNE440,TUNE432,SHOW_SIGNAL_PATH,PLAYER_MENU,ABOUT_MANTRA,LYRICS,RABBIT,EXPORT_PLAYLIST,MODE_EXCLUSIVE,MODE_SHARED,OPEN_EQ,EGG_MENU, AMBIENT_OFF, AMBIENT_SUBTLE, AMBIENT_NORMAL, AMBIENT_VIVID, SOUNDSCAPES, AUDIOBOOKS, BAWK_FM };
 extern void forge_playlist(HWND,int,const wchar_t* (*)(int));
 extern void forge_close(void);
 extern int forge_key(MSG*);
@@ -171,6 +171,7 @@ static const wchar_t *selected_endpoint(void){
 }
 #include "soundscape_dialog.h"
 #include "book_dialog.h"
+#include "bawk.h"
 static void load_output_policy(void){
     const wchar_t *id=selected_endpoint();
     DWORD value=0, size=sizeof(value);
@@ -391,6 +392,7 @@ static void refresh_position(void) {
     unsigned rate=job.progress_rate,track=job.progress_track;
     ReleaseSRWLockShared(&job.progress_lock);
     BOOL active=thread && WaitForSingleObject(thread,0)==WAIT_TIMEOUT && total && rate && track==shown_track;
+    bawk_tick(active,frame<total?total-frame:0,rate);
     EnableWindow(seek_bar,active);
     const wchar_t *label=thread && WaitForSingleObject(thread,0)==WAIT_TIMEOUT &&
         !InterlockedCompareExchange(&job.paused,0,0) ? L"Pause" : L"Play";
@@ -1011,6 +1013,7 @@ static LRESULT CALLBACK wnd(HWND h,UINT msg,WPARAM wp,LPARAM lp){
         case STATUS_PROBE:start_probe(h);return 0;
         case RABBIT:open_rabbit(win,display_artist);return 0;
         case SOUNDSCAPES:open_scene(win);return 0;
+        case BAWK_FM:bawk_open(win);return 0;
         case AUDIOBOOKS:open_book(win);return 0;
         case LYRICS:open_lyrics(win);return 0;
         case ABOUT_MANTRA:
@@ -1108,6 +1111,7 @@ static LRESULT CALLBACK wnd(HWND h,UINT msg,WPARAM wp,LPARAM lp){
         RegSetKeyValueW(HKEY_CURRENT_USER,queue_key,L"Volume",REG_DWORD,&level,sizeof(level));
         save_layout();
         for(int g=0;g<PANEL_COUNT;g++)if(floats[g])toggle_float(g);
+        if(bawk_window)DestroyWindow(bawk_window);
         if(book_window)DestroyWindow(book_window);
         if(scene_window)DestroyWindow(scene_window);
         close_visual_for_shield();close_lyrics_for_shield();
@@ -1196,7 +1200,8 @@ int WINAPI wWinMain(HINSTANCE instance,HINSTANCE previous,LPWSTR cmd,int show){
             SendMessageW(win,WM_COMMAND,MENU_FIRST,0);
             continue;
         }
-        if(!(chant_window && IsDialogMessageW(chant_window,&m)) &&
+        if(!(bawk_window && IsDialogMessageW(bawk_window,&m)) &&
+           !(chant_window && IsDialogMessageW(chant_window,&m)) &&
            !(book_window && IsDialogMessageW(book_window,&m)) &&
            !(scene_music_window && IsDialogMessageW(scene_music_window,&m)) &&
            !(scene_window && IsDialogMessageW(scene_window,&m)) && !forge_key(&m) && !metadata_key(&m) && !rabbit_dialog_key(&m) && !(roulette_window && IsDialogMessageW(roulette_window,&m)) &&

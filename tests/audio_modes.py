@@ -681,3 +681,65 @@ with player() as first:
         verify(second,"Shared",False)
     start_scene(open_scene(first)) # exit while both streams are active
 print("PASS packaged Exclusive and Shared, EQ on/off, restart and simultaneous shared streams")
+
+# Separate test playlist so existing one-track end and restart tests retain
+# their exact behaviour. No provider, voice model or credentials are installed.
+lab_dir=exe.parent/"BAWK"
+subprocess.run([sys.executable,str(lab_dir/"test_lab.py")],check=True)
+sys.path.insert(0,str(lab_dir))
+from panel import read_panel
+from lab import Lab,tk
+import io
+import wave
+next_item=exe.parent/"never-announce-this-filename.flac"
+subprocess.run([imageio_ffmpeg.get_ffmpeg_exe(),"-nostdin","-loglevel","error","-y",
+                "-i",str(track),"-metadata","artist=Hønen","-metadata","album=Night shift",
+                "-metadata","title=Second track","-c","copy",str(next_item)],check=True)
+with winreg.CreateKey(winreg.HKEY_CURRENT_USER,r"Software\MANTRA\Phase1") as key:
+    winreg.SetValueEx(key,"Playlist",0,winreg.REG_MULTI_SZ,[str(track),str(next_item)])
+with player() as first:
+    post(first,273,ids["MODE_SHARED"],0)
+    play(first)
+    verify(first,"Shared",False)
+    assert read_panel() is None
+    post(first,273,ids["BAWK_FM"],0)
+    panel=until(lambda:find("#32770","MANTRA · BAWK FM lab"))
+    upcoming,left=until(read_panel)
+    assert (upcoming.artist,upcoming.title,upcoming.album)==("Hønen","Second track","Night shift")
+    assert 0<left<=45
+    root=tk.Tk()
+    root.withdraw()
+    try:
+        lab=Lab(root)
+        lab.values["mode"].set("Tags only")
+        lab.live.set(True)
+        lab.change_source()
+        def pump():
+            root.update()
+            return lab.track
+        until(pump)
+        lab.write()
+        until(lambda:pump() and lab.draft)
+        assert lab.draft=="Her er Hønen med Second track.",lab.draft
+        sample=io.BytesIO()
+        with wave.open(sample,"wb") as wfile:
+            wfile.setparams((1,2,16000,0,"NONE",""))
+            wfile.writeframes(bytes(16000*2*5))
+        lab.clip=sample.getvalue()
+        lab.play()
+        assert lab.playing
+        verify(first,"Shared",False)
+        send(first,273,ids["PLAY"],0)
+        until(lambda:not pump() and not lab.playing and lab.clip is None and lab.draft is None)
+        send(first,273,ids["PLAY"],0)
+        assert until(read_panel)[0].cue!=upcoming.cue
+        send(first,273,ids["NEXT"],0)
+        until(lambda:read_panel() is None)
+        verify(first,"Shared",False)
+        send(first,273,ids["MODE_EXCLUSIVE"],0)
+        until(lambda:"Exclusive" in scene_text(panel,6501))
+        assert not read_panel()
+        send(panel,16,0,0)
+    finally:
+        lab.close()
+print("PASS packaged BAWK local next tags, Shared voice preview, pause cancellation, skip and Exclusive guard")
