@@ -529,7 +529,17 @@ def check_book(owner,scene):
         assert send(get_item(story,6503),0x18b,0,0)==1,scene_text(story,6525)
         send(get_item(story,6501),0xf1,1,0)
         send(story,273,6501,0)
-        until(lambda:scene_text(panel,6137).startswith("Ready") and clip in scene_text(panel,6137))
+        def ready_story():
+            state=scene_text(panel,6137)
+            if state.startswith(("Off","Some clips unavailable","Preparation failed","Library unavailable")):
+                print("Story state",state,scene_text(story,6525))
+            return state.startswith("Ready") and clip in state
+        try:
+            until(ready_story)
+        except RuntimeError as err:
+            raise AssertionError((scene_text(panel,6137),scene_text(story,6525))) from err
+        time.sleep(.5)
+        assert ready_story(),scene_text(panel,6137)
         story_edit(story,6507,"19")
         send(story,273,6517,0)
         send(story,273,6518,0)

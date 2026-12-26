@@ -28,7 +28,7 @@ static void story_publish(StoryPlan *next){
     story_free(old);
 }
 static void story_schedule(void){
-    if(score_worker || !score_ok || !score_edit.levels.enabled || !score_edit.count)return;
+    if(book.score || score_worker || !score_ok || !score_edit.levels.enabled || !score_edit.count)return;
     preparing=calloc(1,sizeof(*preparing));
     if(preparing){
         preparing->timeline=score_edit;
@@ -77,9 +77,13 @@ static const WCHAR *story_track_name(int id){
 static void story_update(HWND h,unsigned at){
     if(score_worker && WaitForSingleObject(score_worker,0)==WAIT_OBJECT_0){
         CloseHandle(score_worker);score_worker=NULL;
-        if(preparing->generation==score_generation)story_publish(preparing);
-        else story_free(preparing);
-        preparing=NULL;story_schedule();
+        StoryPlan *done=preparing;preparing=NULL;
+        if(done->generation==score_generation)story_publish(done);
+        else{
+            // The editor changed during decode. Only queue the latest revision.
+            story_free(done);
+            story_schedule();
+        }
     }
     WCHAR text[200];
     int row=story_row(&score_edit,at);
