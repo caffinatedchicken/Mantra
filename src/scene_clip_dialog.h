@@ -5,6 +5,7 @@ typedef struct {
     ScenePlayer player;
     HANDLE worker,playback;
     BOOL save;
+    struct StoryTrack *story;
     WCHAR name[CLIP_NAME];
 } ClipDialog;
 
@@ -53,8 +54,8 @@ static void clip_begin(HWND h,ClipDialog *d,BOOL save){
     GetDlgItemTextW(h,5761,path,MAX_PATH);
     GetDlgItemTextW(h,5763,start,20);GetDlgItemTextW(h,5764,end,20);
     int a=clip_seconds(start),b=clip_seconds(end);
-    if(a<0 || b<=a || b-a>CLIP_SECONDS){
-        SetDlgItemTextW(h,5768,L"Choose 1–120 seconds. Use HH:MM:SS, MM:SS or whole seconds.");return;
+    if(a<0 || b<=a || b-a>(d->story?STORY_SECONDS:CLIP_SECONDS)){
+        SetDlgItemTextW(h,5768,d->story?L"Select an interval of 1–600 seconds inside the file.":L"Choose 1–120 seconds. Use HH:MM:SS, MM:SS or whole seconds.");return;
     }
     if(!shield_plain_local(path)){
         SetDlgItemTextW(h,5768,L"Choose a local file. URLs and network drives are blocked.");return;
@@ -65,6 +66,7 @@ static void clip_begin(HWND h,ClipDialog *d,BOOL save){
     }
     free(input->flac);free(input->clip.pcm);
     memset(input,0,sizeof(*input));
+    input->story=d->story;
     wcscpy(input->source,path);input->start=a;input->end=b;
     input->cancel=CreateEventW(NULL,TRUE,FALSE,NULL);
     if(input->cancel)d->worker=CreateThread(NULL,0,clip_convert,input,0,NULL);
@@ -81,6 +83,11 @@ static INT_PTR CALLBACK clip_dialog(HWND h,UINT msg,WPARAM wp,LPARAM lp){
     if(msg==WM_INITDIALOG){
         SetWindowLongPtrW(h,DWLP_USER,lp);
         theme_dialog(h);
+        if(((ClipDialog*)lp)->story){
+            SetWindowTextW(h,L"MANTRA · Import soundtrack");
+            SetDlgItemTextW(h,5769,L"HH:MM:SS  ·  max 10 min");
+            SetDlgItemTextW(h,5770,L"Select an interval within the file. Import saves a separate local FLAC with the tags from the scene editor. Use only material you may reuse.");
+        }
         SendDlgItemMessageW(h,5761,EM_SETLIMITTEXT,MAX_PATH-1,0);
         SendDlgItemMessageW(h,5763,EM_SETLIMITTEXT,12,0);
         SendDlgItemMessageW(h,5764,EM_SETLIMITTEXT,12,0);
