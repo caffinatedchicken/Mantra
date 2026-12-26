@@ -1,0 +1,27 @@
+# Story Engine listening preview
+
+This preview extends Worlds Beyond. It keeps the portable player's 0.58 version label and adds **Story Engine…** under **Windows → Audiobooks**. No release, new runtime, account, model, music service, automatic analysis or generation. Test with material you can use locally.
+
+## First listening pass
+
+1. Open a local M4B, press Play, pause and open Story Engine. Keep standalone Soundscapes stopped to hear just this mix.
+2. Check **Enable soundtrack**. Enter **0** for Start, choose Forest and save. Enter **15** and choose Tavern, then save again. Enter **30**, click **Clear layers** and save. The last scene should show Silence.
+3. Select the first row and use **Go to**, resume and listen. Try both directions at 1× and 1.5×. The forest should start fading into the tavern at book second 15. After book second 30, allow the last sound and reverb to decay. Pause should stop the layers with the book. Check that the quietest words remain clear.
+4. Choose the first row again. Set mood, style and energy, then use Music → **Import…**. Select a local instrumental file and a valid interval inside it. Give the clip a unique name. Import stores its tags immediately. **Save scene at time** associates the selected clip with this scene. The Ambience import works independently. A later scene with the same clip continues its playback.
+5. Close and reopen the book. Try a second book with similar tags. **Match music** proposes a track above the minimum score. Confirm by saving, choose manually or leave the scene silent. Check the original book again. Its cues must be unchanged. The number beside each asset counts saved scene references across books.
+6. Try an Audiobookshelf seek or resume. Only playback progress and existing shelf features sync. Scene data and music remain on this PC. Use the same source and edition for retesting. Streams need their normal connection. Offline playback needs a local copy.
+
+## Architecture and data boundaries
+
+- `story.h` and `story_store.h` implement a source-time cue list and a shared local catalogue. SQLite uses Windows' system DLL via the adapter shared with listening history. Independent database at `%LOCALAPPDATA%\\MANTRA\\soundtracks.sqlite3`. Cue keys use Storyteller identity plus duration. File changes and switching between local and streamed identities can produce distinct timelines. No automatic edition merge.
+- The editor uses whole seconds. A cue lasts to the next start or the book's end. Saving at the same second replaces the cue. A different time inserts a cue. Silence with both clip slots empty deliberately returns to narration. The mixer enable switch, active levels and one reusable custom profile are local user settings. Dark adjusts levels only.
+- Matching weights are mood 33, energy proximity 22, world 20 (14 for a related world), style 15 and duration coverage 10. The preceding track loses 12 points. All matching is offline. No suitability or licence inference.
+- The existing offline FFmpeg AppContainer stages an interval of 1–600 seconds and saves stereo 48 kHz FLAC in `%LOCALAPPDATA%\\MANTRA\\Soundscapes\\Soundtracks`. Each track stores duration, a SHA-256 digest of decoded PCM, local provider and unverified rights. The ASMR library retains its two-minute cap. The app does not alter source files.
+- `story_plan.h` prepares distinct referenced clips in a background worker. Missing, changed or over-budget assets are skipped. The preview has 128 cues per book, 256 catalogue entries and a 256 MiB decoded PCM budget per plan. Long books with many assets need a rolling cache. Editing rebuilds the plan and can briefly leave narration alone. Stop releases the buffers.
+- `story_mix.h` runs after Voice EQ on real Storyteller frames, with no disk or network access on the audio thread. Music plays at normal pitch. Seeks reconstruct the clip position at the selected speed. Procedural World Forge layers restart on seek. Changes between imported clips crossfade for two seconds. Loops overlap by up to one second. A level gate ducks the added mix and a linked headroom limit protects the narrator. This is not a speech classifier. Independent WASAPI music and Soundscapes remain outside this mix.
+
+## Checks and next steps
+
+Run `sh tools/test-discovery.sh` for native playback, timeline, shared library and regression tests. The packaged Windows workflow exercises the editor on a synthetic test book and a tone file in `tests/audio_modes.py`. Real listening quality remains a manual check.
+
+Future work includes rolling prefetch, rights-aware asset management, weighted scene suggestions from optional local transcription, and an approved-prompt-only provider adapter. Keep raw book text, audio and account secrets out of requests. Check available MCP capabilities and local download rights before offering Suno import. No paid calls in this preview.

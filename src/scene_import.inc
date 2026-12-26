@@ -2,34 +2,35 @@
 // Included once in navidrome.cpp beside Album Forge to reuse its verified
 // capability-free AppContainer. No source path or clip name goes to FFmpeg.
 #include <cstdint>
-#include "scene_clip.h"
+#include "story.h"
+#include <bcrypt.h>
 namespace scene_import {
 namespace fs=std::filesystem;
-static fs::path library(){
+static fs::path library(bool story=false){
     wchar_t root[MAX_PATH];
     DWORD n=GetEnvironmentVariableW(L"LOCALAPPDATA",root,MAX_PATH);
     if(!n || n>=MAX_PATH || !shield_plain_local(root))return {};
-    auto dir=fs::path(root)/L"MANTRA"/L"Soundscapes"/L"Clips";
+    auto dir=fs::path(root)/L"MANTRA"/L"Soundscapes"/(story?L"Soundtracks":L"Clips");
     if(dir.native().size()+CLIP_NAME+12>=MAX_PATH || !shield_plain_local(dir.c_str()))return {};
     return dir;
 }
-static fs::path file(const wchar_t *name){
-    auto dir=library();
+static fs::path file(const wchar_t *name,bool story=false){
+    auto dir=library(story);
     if(dir.empty() || !clip_name_valid(name))return {};
     auto path=dir/(L"clip-"+wstring(name)+L".flac");
     if(!shield_plain_local(path.c_str()))return {};
     return path;
 }
-static bool decode(const fs::path &path,SceneClip &out,ClipImport *job=nullptr){
+static bool decode(const fs::path &path,SceneClip &out,ClipImport *job=nullptr,bool story=false){
     if(path.empty() || !shield_plain_local(path.c_str()))return false;
     std::ifstream in(path,std::ios::binary|std::ios::ate);
     std::streamoff size=in.tellg();
-    if(size<=0 || size>32*1024*1024)return false;
+    if(size<=0 || size>(story?128:32)*1024*1024)return false;
     std::unique_ptr<BYTE,decltype(&free)> bytes((BYTE*)malloc((size_t)size),free);
     if(!bytes || !in.seekg(0) || !in.read((char*)bytes.get(),size))return false;
     std::unique_ptr<drflac,decltype(&drflac_close)> f(drflac_open_memory(bytes.get(),(size_t)size,nullptr),drflac_close);
     if(!f || f->channels!=2 || f->sampleRate!=CLIP_RATE || f->bitsPerSample!=16 ||
-       !f->totalPCMFrameCount || f->totalPCMFrameCount>CLIP_RATE*CLIP_SECONDS)return false;
+       !f->totalPCMFrameCount || f->totalPCMFrameCount>CLIP_RATE*(story?STORY_SECONDS:CLIP_SECONDS))return false;
     unsigned frames=(unsigned)f->totalPCMFrameCount;
     if(job){
         unsigned requested=(unsigned)(job->end-job->start)*CLIP_RATE;
@@ -43,9 +44,9 @@ static bool decode(const fs::path &path,SceneClip &out,ClipImport *job=nullptr){
 }
 static const wchar_t *convert(ClipImport &job){
     LocalStorageAccess access;
-    if(access.status!=ERROR_SUCCESS || library().empty() || !shield_plain_local(job.source))
+    if(access.status!=ERROR_SUCCESS || library(job.story!=nullptr).empty() || !shield_plain_local(job.source))
         return L"Choose a file on a local drive. Network paths and links are blocked.";
-    if(job.start<0 || job.end<=job.start || job.end-job.start>CLIP_SECONDS)return L"Invalid time range.";
+    if(job.start<0 || job.end<=job.start || job.end-job.start>(job.story?STORY_SECONDS:CLIP_SECONDS))return L"Invalid time range.";
     fs::path input(job.source);
     wstring ext=input.extension().wstring(),format;
     if(!_wcsicmp(ext.c_str(),L".mp4") || !_wcsicmp(ext.c_str(),L".m4a"))format=L"mov";
@@ -96,7 +97,7 @@ static const wchar_t *convert(ClipImport &job){
     if(wait!=WAIT_OBJECT_0){TerminateProcess(pi.hProcess,1);WaitForSingleObject(pi.hProcess,INFINITE);}
     DWORD code=1;GetExitCodeProcess(pi.hProcess,&code);CloseHandle(pi.hProcess);
     if(wait==WAIT_OBJECT_0+1)return L"Cancelled.";
-    if(wait!=WAIT_OBJECT_0 || code || !decode(sandbox.dir/L"clip.flac",job.clip,&job))
+    if(wait!=WAIT_OBJECT_0 || code || !decode(sandbox.dir/L"clip.flac",job.clip,&job,job.story!=nullptr))
         return L"Cannot read the full interval. Check the end time and audio format.";
     return nullptr;
 }
@@ -118,10 +119,35 @@ extern "C" BOOL clip_library_load(const WCHAR *name,SceneClip *out){
         return access.status==ERROR_SUCCESS && scene_import::decode(scene_import::file(name),*out);
     }catch(...){return FALSE;}
 }
+static bool story_digest(const SceneClip &clip,char hash[65]){
+    BCRYPT_ALG_HANDLE alg=nullptr;
+    unsigned char bytes[32];
+    if(BCryptOpenAlgorithmProvider(&alg,BCRYPT_SHA256_ALGORITHM,nullptr,0)<0)return false;
+    auto result=BCryptHash(alg,nullptr,0,(PUCHAR)clip.pcm,clip.frames*4,bytes,sizeof(bytes));
+    BCryptCloseAlgorithmProvider(alg,0);
+    if(result<0)return false;
+    for(int i=0;i<32;++i)snprintf(hash+i*2,3,"%02x",(unsigned)bytes[i]);
+    return true;
+}
+extern "C" int story_decode(const StoryTrack *t,SceneClip *out){
+    try{
+        LocalStorageAccess access;
+        char hash[65];
+        if(access.status!=ERROR_SUCCESS || !scene_import::decode(scene_import::file(t->name,true),*out,nullptr,true))return 0;
+        if(out->frames==t->frames && story_digest(*out,hash) && !strcmp(hash,t->hash))return 1;
+        free(out->pcm);*out={};
+    }catch(...){}
+    return 0;
+}
 extern "C" BOOL clip_library_save(const WCHAR *name,ClipImport *input){
     try{
         LocalStorageAccess access;
-        auto path=scene_import::file(name);
+        auto path=scene_import::file(name,input->story!=nullptr);
+        if(input->story){
+            if(!clip_name_valid(name) || !story_digest(input->clip,input->story->hash))return FALSE;
+            wcscpy(input->story->name,name);
+            input->story->frames=input->clip.frames;
+        }
         if(access.status!=ERROR_SUCCESS || path.empty() || !input->flac || !input->size)return FALSE;
         std::filesystem::create_directories(path.parent_path());
         if(!shield_plain_local(path.c_str()))return FALSE;
@@ -130,6 +156,7 @@ extern "C" BOOL clip_library_save(const WCHAR *name,ClipImport *input){
         DWORD n=0;
         BOOL ok=WriteFile(h,input->flac,input->size,&n,nullptr) && n==input->size && FlushFileBuffers(h);
         CloseHandle(h);
+        if(ok && input->story)ok=story_register(input->story);
         if(!ok)DeleteFileW(path.c_str());
         return ok;
     }catch(...){return FALSE;}

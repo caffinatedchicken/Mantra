@@ -3,6 +3,7 @@
 #include "book_voice.h"
 #include "book_timeline.h"
 #include "scene_clip.h"
+#include "story_plan.h"
 enum { BOOK_LOADING, BOOK_WAITING, BOOK_PLAYING, BOOK_FINISHED, BOOK_ERROR };
 enum { BOOK_CHUNK=30 };
 enum { SHELF_NONE, SHELF_CHECK, SHELF_ONLINE, SHELF_OFFLINE, SHELF_LOCKED, SHELF_CONFLICT,
@@ -15,6 +16,9 @@ typedef struct {
     BOOL hold,refreshMarks;
     unsigned remoteMs,localMs,navigation;
     uint64_t listened;
+    SRWLOCK storyLock;
+    StoryPlan *score;
+    StoryLevels levels;
     SRWLOCK markLock;
     SRWLOCK lock;
     unsigned duration,position,chapter[BOOK_CHAPTERS],count;

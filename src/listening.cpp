@@ -134,3 +134,38 @@ int listening_inspect(void (*append)(const wchar_t*,void*),void *ctx){
         view.fn((line+when).c_str(),view.ctx);return 0;
     },&view);
 }
+
+#include "story_store.h"
+static bool story_database(StoryStore &library){
+    wchar_t home[MAX_PATH];
+    if(FAILED(SHGetFolderPathW(nullptr,CSIDL_LOCAL_APPDATA,nullptr,0,home)))return false;
+    auto folder=fs::path(home)/L"MANTRA",path=folder/L"soundtracks.sqlite3";
+    if(!shield_plain_local(path.c_str()))return false;
+    fs::create_directories(folder);
+    return shield_plain_local(path.c_str()) && library.open(path.u8string());
+}
+static bool story_name(const char *src,wchar_t *out){
+    return MultiByteToWideChar(CP_UTF8,MB_ERR_INVALID_CHARS,src,-1,out,CLIP_NAME)>1;
+}
+static std::string story_key(const WCHAR *identity,unsigned duration){
+    auto id=utf(identity);
+    return id.empty()?id:id+"/"+std::to_string(duration);
+}
+int story_read(const WCHAR *identity,unsigned duration,StoryCatalog *catalog,StoryTimeline *out){
+    try{
+        StoryStore db;
+        return story_database(db) && db.read(story_key(identity,duration),duration,*catalog,*out,story_name);
+    }catch(...){return 0;}
+}
+int story_write(const WCHAR *identity,unsigned duration,const StoryTimeline *s){
+    try{
+        StoryStore db;
+        return story_database(db) && db.save(story_key(identity,duration),duration,*s);
+    }catch(...){return 0;}
+}
+int story_register(const StoryTrack *track){
+    try{
+        StoryStore db;
+        return story_database(db) && db.add(*track,utf(track->name));
+    }catch(...){return 0;}
+}

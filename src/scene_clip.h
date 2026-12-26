@@ -2,7 +2,7 @@
 #pragma once
 #include <stdint.h>
 #include <wchar.h>
-enum { CLIP_RATE=48000, CLIP_SECONDS=120, CLIP_NAME=49 };
+enum { CLIP_RATE=48000, CLIP_SECONDS=120, STORY_SECONDS=600, CLIP_NAME=49 };
 typedef struct { int16_t *pcm; unsigned frames; } SceneClip;
 
 static int clip_name_valid(const wchar_t *s){
@@ -55,6 +55,7 @@ typedef struct {
     SceneClip clip;
     BYTE *flac;
     DWORD size;
+    struct StoryTrack *story;
 } ClipImport;
 #ifdef __cplusplus
 extern "C" {
