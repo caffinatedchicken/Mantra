@@ -15,7 +15,7 @@ static inline StoryTags story_proposal_tags(const StoryTimeline *s,const StoryPr
     int i=story_row(s,p->ms);
     StoryTags t={p->place,0,50,0};if(i>=0){t=s->cues[i].tags;t.place=p->place;}return t;
 }
-typedef struct {int accepted,near,full,invalid;} StoryAcceptResult;
+typedef struct {int accepted,existing,full,invalid;} StoryAcceptResult;
 // The caller supplies chronological proposals. Hidden/accepted/discarded rows
 // are excluded. Copy the timeline first and persist only after explicit consent.
 static inline StoryAcceptResult story_accept_proposals(StoryTimeline *s,unsigned duration,
@@ -24,7 +24,7 @@ static inline StoryAcceptResult story_accept_proposals(StoryTimeline *s,unsigned
     for(size_t i=0;i<count;i++){
         if((hidden && hidden[i]) || p[i].confidence<threshold)continue;
         if(p[i].ms>=duration || (unsigned)p[i].place>=WP_SILENCE){r.invalid++;continue;}
-        if(story_proposal_near(s,p[i].ms)){r.near++;continue;}
+        if(story_proposal_near(s,p[i].ms)){r.existing++;continue;}
         if(s->count>=ST_CUES){r.full++;continue;}
         StoryCue q={p[i].ms,story_proposal_tags(s,p+i),0,0};
         if(story_put(s,q,duration)<0)r.invalid++;else r.accepted++;

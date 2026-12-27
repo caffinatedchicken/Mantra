@@ -554,12 +554,12 @@ static inline int story_suggest_cancel(const StorySegment *segments,size_t count
         }
         if(candidate.confidence<pending.confidence)pending.confidence=candidate.confidence;
         active=pending.place;last_switch=pending.ms;have_pending=0;
-        int near=0;
+        int cue_nearby=0;
         for(size_t i=0;i<existing_count;i++){
             unsigned t=existing_ms[i],m=pending.ms;
-            if((t>m?t-m:m-t)<=ST_SUGGEST_CUE_RADIUS){near=1;break;}
+            if((t>m?t-m:m-t)<=ST_SUGGEST_CUE_RADIUS){cue_nearby=1;break;}
         }
-        if(!near){
+        if(!cue_nearby){
             out[n++]=pending;
             if((size_t)n==capacity)break;
         }

@@ -115,7 +115,7 @@ static void accept(void){
     p[3]=p[2];p[3].ms+=120000;p[3].confidence=84;
     StoryCue original=s.cues[0];
     StoryAcceptResult r=story_accept_proposals(&s,duration,p,NULL,LEN(p),85);
-    assert(r.accepted==1 && r.near==1 && r.full==1 && s.count==128);
+    assert(r.accepted==1 && r.existing==1 && r.full==1 && s.count==128);
     assert(!memcmp(&s.cues[0],&original,sizeof(original)) && s.cues[127].tags.place==WP_TAVERN &&
            s.cues[127].tags.mood==2 && s.cues[127].tags.energy==70 && s.cues[127].tags.style==3 &&
            !s.cues[127].music && !s.cues[127].bed);

@@ -211,5 +211,5 @@ static void st_sensor_action(HWND h,int id){
         if(!st_commit(h,&next,selected)){st_sensor_status(h,L"Could not save locally. Your original scenes are unchanged.");return;}
     }else st_sensor_list(h);
     WCHAR status[160];swprintf(status,160,L"%d accepted · %d left out (128-cue limit) · %d skipped (existing cues) · %d invalid",
-        r.accepted,r.full,r.near,r.invalid);st_sensor_status(h,status);
+        r.accepted,r.full,r.existing,r.invalid);st_sensor_status(h,status);
 }
