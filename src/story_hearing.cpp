@@ -20,7 +20,29 @@ namespace {
 std::mutex lock;
 HearingStatus status{};
 HearingConfig config{};
-std::vector<StoryProposal> completed;
+struct Snapshot {
+    WCHAR identity[80]{};
+    unsigned duration=0;
+    HearingPreview info{};
+    std::vector<StoryProposal> proposals;
+    bool matches(const WCHAR*id,unsigned ms)const{return info.revision&&duration==ms&&!wcscmp(id,identity);}
+};
+Snapshot active_preview, saved_preview;
+uint64_t revision=0,restore_generation=0;
+HANDLE restore_thread=nullptr;
+WCHAR restore_identity[80]{};
+unsigned restore_duration=0;
+bool restore_running=false;
+void snapshot(Snapshot&dst,const WCHAR*id,unsigned duration,hearing::Preview&&p){
+    wcscpy(dst.identity,id);dst.duration=duration;
+    dst.info={++revision,p.done,p.total,p.analysed,p.ready,p.waiting,p.segments,p.dropped,0};
+    dst.proposals=std::move(p.proposals);
+}
+Snapshot* current_preview(const WCHAR*id,unsigned duration){
+    if(active_preview.matches(id,duration))return &active_preview;
+    if(saved_preview.matches(id,duration))return &saved_preview;
+    return nullptr;
+}
 HANDLE thread=nullptr;
 std::atomic<bool> cancel{false},pause{false};
 using Clock=std::chrono::steady_clock;
@@ -112,7 +134,7 @@ bool work(){
     int rc;
     do{if(!wait_ready())return false;rc=run(box,L"MANTRA-Hearing.exe validate"+args,true);}while(rc==-2);
     if(rc){message(rc==2?L"Invalid or unsupported speech model (Whisper GGML required).":rc==3?L"Invalid or unsupported VAD model.":rc==4?L"This speech model does not support Danish.":L"Model validation failed in the offline worker.");return false;}
-    std::vector<unsigned> durations;std::string sig="hearing-v2/"+model_sha+"/"+vad_sha+"/"+std::to_string(config.language);
+    std::vector<unsigned> durations;std::string sig=hearing::signature(model_sha,vad_sha,config.language);
     uint64_t total=0,total_bytes=0;
     message(L"Preparing local audio files in book order…");
     for(unsigned i=0;i<config.file_count;i++){
@@ -127,59 +149,85 @@ bool work(){
     if(total!=config.duration){message(L"Local audio duration does not match this edition. No timings were adjusted.");return false;}
     auto plan=hearing::plan(durations);if(plan.empty())return false;
     hearing::Store db;auto k=key(config.identity,config.duration);
-    if(!database(db)||!db.prepare(k,sig)){message(L"Could not open local transcript storage.");return false;}
+    bool changed=false;
+    if(!database(db)||!db.prepare(k,sig,&changed)){message(L"Could not open local transcript storage.");return false;}
     {
         std::lock_guard<std::mutex> g(lock);status.total=(unsigned)plan.size();
+        if(changed){
+            // Deliberate model/language/edition replacement, not an extension.
+            // Expire the old snapshot even if loading the new cache fails.
+            hearing::Preview empty;empty.total=status.total;
+            snapshot(active_preview,config.identity,config.duration,std::move(empty));
+            ++restore_generation;
+        }
     }
-    std::vector<hearing::Speech> merged;unsigned drops=0;size_t text_bytes=0;unsigned fresh=0;double measured=0;
-    for(size_t i=0;i<plan.size();++i){
+    hearing::Prefix prefix;
+    if(!db.prefix(k,plan,prefix)){message(L"Could not read the saved chunks.");return false;}
+    auto publish=[&](){
+        hearing::Preview result;
+        // Finish publishing a committed chunk even if cancel is pressed
+        // now; the next decode/transcribe will not begin.
+        if(!hearing::preview(prefix,plan,config.duration,result))return false;
+        std::lock_guard<std::mutex> g(lock);
+        snapshot(active_preview,config.identity,config.duration,std::move(result));
+        status.done=prefix.done;status.segments=active_preview.info.segments;status.dropped=active_preview.info.dropped;
+        return true;
+    };
+    if(!publish())return false;
+    unsigned target=hearing::episode_end(prefix.done,(unsigned)plan.size(),config.next_chunks);
+    unsigned fresh=0;double measured=0;
+    for(size_t i=prefix.done;i<target;++i){
         if(!wait_ready())return false;
-        auto chunk=plan[i];unsigned dropped=0;std::string body;bool found=false;
-        if(!db.load(k,(unsigned)i,body,dropped,found)){message(L"Could not read the saved chunk.");return false;}
-        if(!found){
-            auto tick=Clock::now();
-            do{
-                if(!wait_ready())return false;
-                remove_output(box);message(L"Decoding the next local audio chunk…");
-                unsigned pre=chunk.start>=1000?1000:0;
-                auto cmd=L"ffmpeg.exe -nostdin -v error -xerror -n -protocol_whitelist file -f mov -ss "+time_arg(chunk.start-pre)+
-                    L" -i source"+std::to_wstring(chunk.file)+L".media -ss "+time_arg(pre)+L" -t "+time_arg(chunk.end-chunk.start)+
-                    L" -map 0:a:0 -vn -sn -dn -map_metadata -1 -map_metadata:s:a -1 -map_chapters -1 -ac 1 -ar 16000 -c:a pcm_s16le speech.wav";
-                rc=run(box,cmd,false);if(rc==-2)continue;
-                if(rc){message(L"Offline audio decoding failed. Finished chunks were kept.");return false;}
-                message(L"Listening locally on CPU…");
-                rc=run(box,L"MANTRA-Hearing.exe transcribe"+args,true);
-            }while(rc==-2);
-            if(rc||cancel){message(L"Offline transcription stopped. Finished chunks were kept.");return false;}
-            std::string counts;
-            if(!read_small(box.dir/L"result.tsv",body,ST_TRANSCRIPT_BYTES)||!read_small(box.dir/L"result.count",counts,16)){message(L"Invalid worker result.");return false;}
-            char*end=nullptr;auto d=strtoul(counts.c_str(),&end,10);
-            if(counts.empty()||*end||d>UINT32_MAX)return false;dropped=(unsigned)d;
-            std::vector<hearing::Speech> verify;
-            if(!hearing::decode(body,chunk.end-chunk.start,verify)||!db.save(k,(unsigned)i,body,dropped)){message(L"Could not validate or save the local chunk.");return false;}
-            remove_output(box);++fresh;measured+=std::chrono::duration<double>(Clock::now()-tick).count();
-        }
-        std::vector<hearing::Speech> part;if(!hearing::decode(body,chunk.end-chunk.start,part))return false;
-        hearing::merge(merged,part,plan,i);drops+=dropped;
-        text_bytes+=body.size();if(merged.size()>ST_TRANSCRIPT_SEGMENTS||text_bytes>ST_TRANSCRIPT_BYTES){message(L"Transcript exceeds the local size limit.");return false;}
+        auto chunk=plan[i];unsigned dropped=0;std::string body;
+        auto tick=Clock::now();
+        do{
+            if(!wait_ready())return false;
+            remove_output(box);message(L"Decoding the next local audio chunk…");
+            unsigned pre=chunk.start>=1000?1000:0;
+            auto cmd=L"ffmpeg.exe -nostdin -v error -xerror -n -protocol_whitelist file -f mov -ss "+time_arg(chunk.start-pre)+
+                L" -i source"+std::to_wstring(chunk.file)+L".media -ss "+time_arg(pre)+L" -t "+time_arg(chunk.end-chunk.start)+
+                L" -map 0:a:0 -vn -sn -dn -map_metadata -1 -map_metadata:s:a -1 -map_chapters -1 -ac 1 -ar 16000 -c:a pcm_s16le speech.wav";
+            rc=run(box,cmd,false);if(rc==-2)continue;
+            if(rc){message(L"Offline audio decoding failed. Finished chunks were kept.");return false;}
+            message(L"Listening locally on CPU…");
+            rc=run(box,L"MANTRA-Hearing.exe transcribe"+args,true);
+        }while(rc==-2);
+        if(rc||cancel){message(L"Offline transcription stopped. Finished chunks were kept.");return false;}
+        std::string counts;
+        if(!read_small(box.dir/L"result.tsv",body,ST_TRANSCRIPT_BYTES)||!read_small(box.dir/L"result.count",counts,16)){message(L"Invalid worker result.");return false;}
+        char*end=nullptr;auto d=strtoul(counts.c_str(),&end,10);
+        if(counts.empty()||*end||d>UINT32_MAX)return false;dropped=(unsigned)d;
+        if(!prefix.append(plan,body,dropped)||!db.save(k,(unsigned)i,body,dropped)){message(L"Could not validate or save the local chunk.");return false;}
+        remove_output(box);++fresh;measured+=std::chrono::duration<double>(Clock::now()-tick).count();
+        // Keep the published prefix even if the user cancels during the
+        // next chunk. The committed data is also reloadable after restart.
+        if(!publish())return false;
         {
-            std::lock_guard<std::mutex> g(lock);status.done=(unsigned)i+1;
+            std::lock_guard<std::mutex> g(lock);
             status.elapsed=(unsigned)std::chrono::duration_cast<std::chrono::seconds>(Clock::now()-start).count();
-            status.eta=fresh?(unsigned)std::min<double>(UINT32_MAX,measured/fresh*(plan.size()-i-1)):0;
+            status.eta=fresh?(unsigned)std::min<double>(UINT32_MAX,measured/fresh*(target-i-1)):0;
         }
     }
-    std::stable_sort(merged.begin(),merged.end(),[](auto&a,auto&b){return a.start<b.start;});
-    drops+=hearing::filter(merged);
-    if(!wait_ready())return false;
-    message(L"Suggesting scenes from the local transcript…");
-    std::vector<StorySegment> segments;for(auto &x:merged)segments.push_back({x.start,x.end,x.text.c_str()});
-    std::vector<StoryProposal> proposals(config.duration/story_suggest_defaults().min_scene_ms+1);
-    auto stopped=[](void*)->int{return cancel?1:0;};
-    int count=story_suggest_cancel(segments.data(),segments.size(),config.duration,config.existing,config.existing_count,nullptr,proposals.data(),proposals.size(),stopped,nullptr);
-    if(count<0)return false;proposals.resize(count);
-    {std::lock_guard<std::mutex> g(lock);completed=std::move(proposals);status.segments=(unsigned)segments.size();status.dropped=drops;}
-    message(L"Local transcript ready; no scenes were saved.");return true;
+    message(prefix.done==plan.size()?L"Local transcript ready; no scenes were saved.":L"Episode ready. Continue when you want more.");
+    return true;
 }
+DWORD WINAPI restore_worker(void*){
+    SetThreadPriority(GetCurrentThread(),THREAD_MODE_BACKGROUND_BEGIN);
+    WCHAR id[80];unsigned duration;uint64_t generation;
+    {std::lock_guard<std::mutex> g(lock);wcscpy(id,restore_identity);duration=restore_duration;generation=restore_generation;}
+    hearing::Preview result;bool ok=false;
+    try{
+        hearing::Store db;std::vector<hearing::Chunk> plan;hearing::Prefix prefix;
+        ok=database(db)&&db.saved(key(id,duration),duration,plan,prefix)&&hearing::preview(prefix,plan,duration,result);
+    }catch(...){}
+    std::lock_guard<std::mutex> g(lock);
+    if(generation==restore_generation){
+        if(!ok)result={};
+        snapshot(saved_preview,id,duration,std::move(result));saved_preview.info.error=!ok;
+    }
+    restore_running=false;SetThreadPriority(GetCurrentThread(),THREAD_MODE_BACKGROUND_END);return 0;
+}
+
 DWORD WINAPI worker(void*){
     SetThreadPriority(GetCurrentThread(),THREAD_MODE_BACKGROUND_BEGIN);
     bool ok=false;try{ok=work();}catch(...){message(L"Local transcription failed. Finished chunks were kept.");}
@@ -192,7 +240,10 @@ extern "C" int hearing_start(const HearingConfig*c){
     if(!c||!c->identity[0]||!c->duration||!c->file_count||c->file_count>HEAR_MAX_FILES||c->existing_count>128||c->language>2||!c->threads||c->threads>128)return 0;
     std::lock_guard<std::mutex> g(lock);if(status.running)return 0;
     if(thread){WaitForSingleObject(thread,INFINITE);CloseHandle(thread);thread=nullptr;}
-    config=*c;completed.clear();status={};cancel=false;pause=false;
+    // Do not clear the old prefix during staging. Once prepare/load is
+    // complete, publish the entire saved prefix (or zero for a new model).
+    if(active_preview.info.revision)saved_preview=std::move(active_preview);
+    active_preview={};++restore_generation;config=*c;status={};cancel=false;pause=false;
     job_began=Clock::now();status.running=1;wcscpy(status.status,L"Starting local transcription…");
     thread=CreateThread(nullptr,0,worker,nullptr,0,nullptr);
     if(!thread){status.running=0;return 0;}return 1;
@@ -200,15 +251,36 @@ extern "C" int hearing_start(const HearingConfig*c){
 extern "C" void hearing_status(HearingStatus*s){std::lock_guard<std::mutex> g(lock);*s=status;if(s->running)s->elapsed=(unsigned)std::chrono::duration_cast<std::chrono::seconds>(Clock::now()-job_began).count();}
 extern "C" void hearing_pause(int on){std::lock_guard<std::mutex> g(lock);if(status.running){pause=on!=0;status.paused=on!=0;}}
 extern "C" void hearing_cancel(){cancel=true;pause=false;}
-extern "C" void hearing_shutdown(){hearing_cancel();if(thread){WaitForSingleObject(thread,INFINITE);CloseHandle(thread);thread=nullptr;}completed.clear();}
-extern "C" int hearing_result(const WCHAR*id,unsigned duration,StoryProposal*out,size_t cap){
+extern "C" void hearing_shutdown(){
+    hearing_cancel();if(thread){WaitForSingleObject(thread,INFINITE);CloseHandle(thread);thread=nullptr;}
+    if(restore_thread){WaitForSingleObject(restore_thread,INFINITE);CloseHandle(restore_thread);restore_thread=nullptr;}
+    active_preview={};saved_preview={};
+}
+extern "C" int hearing_request_saved(const WCHAR*id,unsigned duration){
     std::lock_guard<std::mutex> g(lock);
-    if(!status.success||duration!=config.duration||wcscmp(id,config.identity)||cap<completed.size())return -1;
-    std::copy(completed.begin(),completed.end(),out);return (int)completed.size();
+    if(current_preview(id,duration))return 1;
+    if(restore_running)return duration==restore_duration&&!wcscmp(id,restore_identity);
+    if(restore_thread){WaitForSingleObject(restore_thread,INFINITE);CloseHandle(restore_thread);restore_thread=nullptr;}
+    wcscpy(restore_identity,id);restore_duration=duration;++restore_generation;restore_running=true;
+    restore_thread=CreateThread(nullptr,0,restore_worker,nullptr,0,nullptr);
+    if(!restore_thread){restore_running=false;return 0;}return 1;
+}
+extern "C" int hearing_preview_status(const WCHAR*id,unsigned duration,HearingPreview*out){
+    std::lock_guard<std::mutex> g(lock);
+    auto p=current_preview(id,duration);if(!p)return 0;*out=p->info;return 1;
+}
+extern "C" int hearing_result(const WCHAR*id,unsigned duration,StoryProposal*out,size_t cap,HearingPreview*info){
+    std::lock_guard<std::mutex> g(lock);
+    auto p=current_preview(id,duration);if(!p||cap<p->proposals.size())return -1;
+    std::copy(p->proposals.begin(),p->proposals.end(),out);*info=p->info;return (int)p->proposals.size();
 }
 extern "C" int hearing_delete(const WCHAR*id,unsigned duration){
     std::lock_guard<std::mutex> g(lock);if(status.running)return 0;
     try{hearing::Store db;if(!database(db)||!db.reset(key(id,duration)))return 0;
-        if(duration==config.duration&&!wcscmp(id,config.identity)){completed.clear();status={};}return 1;
+        ++restore_generation;
+        if(saved_preview.matches(id,duration))saved_preview={};
+        if(active_preview.matches(id,duration))active_preview={};
+        if(duration==config.duration&&!wcscmp(id,config.identity))status={};
+        return 1;
     }catch(...){return 0;}
 }

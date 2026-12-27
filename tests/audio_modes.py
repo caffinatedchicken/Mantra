@@ -716,8 +716,8 @@ def check_book(owner,scene):
                     until(lambda:not find("#32770",title_))
                 post(cfg,273,1,0);until(lambda:not find("#32770","MANTRA · Local transcription"))
                 deadline=time.monotonic()+90
-                while "speech segments" not in scene_text(review,6542) and time.monotonic()<deadline: time.sleep(.1)
-                assert "speech segments" in scene_text(review,6542),scene_text(review,6549)
+                while ("Local transcript ready" not in scene_text(review,6549) or "speech segments" not in scene_text(review,6542)) and time.monotonic()<deadline: time.sleep(.1)
+                assert "Local transcript ready" in scene_text(review,6549) and "speech segments" in scene_text(review,6542),scene_text(review,6549)
                 assert send(get_item(review,6503),0x18b,0,0)==1
                 assert send(get_item(review,6537),0x18b,0,0)==1,scene_text(review,6542)
                 send(review,16,0,0);review=open_sensor()
@@ -730,6 +730,48 @@ def check_book(owner,scene):
                 assert send(get_item(review,6503),0x18b,0,0)==1
                 send(review,16,0,0);send(panel,16,0,0)
                 print("PASS local CPU transcription stub, sandbox capabilities, proposal review, reopen and delete")
+            # M3.1: stop after three real decoded chunks, reopen the saved
+            # prefix in a new player process, accept a cue, then continue with
+            # a different thread profile. Nothing is auto-applied.
+            episode_book=Path(folder)/"Episode fixture.m4a"
+            subprocess.run([imageio_ffmpeg.get_ffmpeg_exe(),"-nostdin","-v","error","-f","lavfi","-i",
+                            "anullsrc=r=16000:cl=mono","-t","1850","-c:a","aac","-b:a","24k",str(episode_book)],check=True)
+            with player() as episode_host:
+                panel=open_panel(episode_host);load(episode_book);until(playing)
+                send(panel,273,6103,0);review=open_sensor()
+                send(get_item(review,6563),0x14e,0,0) # 30 min
+                post(review,273,6545,0)
+                cfg=until(lambda:find("#32770","MANTRA · Local transcription"))
+                post(cfg,273,1,0);until(lambda:not find("#32770","MANTRA · Local transcription"))
+                deadline=time.monotonic()+120
+                while "Episode ready" not in scene_text(review,6549) and time.monotonic()<deadline: time.sleep(.1)
+                assert "Episode ready" in scene_text(review,6549),scene_text(review,6549)
+                assert "3 of 4 chunks" in scene_text(review,6565),scene_text(review,6565)
+                count=send(get_item(review,6537),0x18b,0,0)
+                assert count>=2 and send(get_item(review,6503),0x18b,0,0)==0
+                send(review,273,6538,0)
+                assert send(get_item(review,6503),0x18b,0,0)==1
+                send(review,16,0,0);send(panel,16,0,0)
+            with player() as episode_host:
+                panel=open_panel(episode_host);load(episode_book);until(playing)
+                send(panel,273,6103,0);review=open_sensor()
+                until(lambda:"3 of 4 chunks" in scene_text(review,6565) and "speech segments" in scene_text(review,6542))
+                assert send(get_item(review,6537),0x18b,0,0)==count-1
+                assert send(get_item(review,6503),0x18b,0,0)==1
+                send(get_item(review,6563),0x14e,2,0) # rest of book
+                post(review,273,6545,0)
+                cfg=until(lambda:find("#32770","MANTRA · Local transcription"))
+                preset=get_item(cfg,6564);send(preset,0x14e,0,0)
+                send(cfg,273,6564|(1<<16),preset)
+                assert scene_text(cfg,6556)=="6"
+                post(cfg,273,1,0);until(lambda:not find("#32770","MANTRA · Local transcription"))
+                deadline=time.monotonic()+90
+                while "Local transcript ready" not in scene_text(review,6549) and time.monotonic()<deadline: time.sleep(.1)
+                assert "4 of 4 chunks" in scene_text(review,6565),scene_text(review,6549)
+                assert send(get_item(review,6503),0x18b,0,0)==1
+                assert send(get_item(review,6537),0x18b,0,0)>=count-1
+                send(review,16,0,0);send(panel,16,0,0)
+                print("PASS Story Engine episodes, partial reopen after process restart, accept, different thread resume")
         finally:
             worker.unlink(missing_ok=True);real.rename(worker)
 

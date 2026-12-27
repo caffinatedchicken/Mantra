@@ -2,7 +2,7 @@
 #pragma once
 #include "story_hearing_api.h"
 #define HEAR_ROOT L"Software\\MANTRA\\Audiobooks"
-static int hearing_seen;
+static uint64_t hearing_seen;
 static void st_hear_remember(const WCHAR*name,const WCHAR*path){
     DATA_BLOB plain={(DWORD)((wcslen(path)+1)*sizeof(WCHAR)),(BYTE*)path},sealed={0};
     if(CryptProtectData(&plain,NULL,NULL,NULL,NULL,CRYPTPROTECT_UI_FORBIDDEN,&sealed)){
@@ -29,6 +29,14 @@ static void st_hear_files(HWND h,HearingConfig*c){
     SendDlgItemMessageW(h,6557,LB_RESETCONTENT,0,0);
     for(unsigned i=0;i<c->file_count;i++)SendDlgItemMessageW(h,6557,LB_ADDSTRING,0,(LPARAM)c->files[i]);
 }
+static unsigned st_hear_overnight(void){
+    SYSTEM_INFO sys;GetSystemInfo(&sys);
+    return min(128,sys.dwNumberOfProcessors>1?sys.dwNumberOfProcessors-1:1);
+}
+static void st_hear_preset(HWND h,int preset){
+    if(preset!=2)SetDlgItemInt(h,6556,preset==0?6:st_hear_overnight(),FALSE);
+    book_enable(h,6556,preset==2);
+}
 static INT_PTR CALLBACK st_hear_config(HWND h,UINT msg,WPARAM wp,LPARAM lp){
     HearingConfig*c=(HearingConfig*)GetWindowLongPtrW(h,DWLP_USER);
     if(msg==WM_INITDIALOG){
@@ -36,12 +44,17 @@ static INT_PTR CALLBACK st_hear_config(HWND h,UINT msg,WPARAM wp,LPARAM lp){
         SetDlgItemTextW(h,6551,c->model);SetDlgItemTextW(h,6553,c->vad);
         const WCHAR *choices[]={L"Auto",L"English",L"Danish"};chant_choices(h,6555,choices,3);
         SendDlgItemMessageW(h,6555,CB_SETCURSEL,c->language,0);SetDlgItemInt(h,6556,c->threads,FALSE);
+        const WCHAR *presets[]={L"Background (6 threads)",L"Overnight (cores - 1)",L"Custom"};
+        chant_choices(h,6564,presets,3);
+        int preset=book_choice(L"HearingThreadPreset",3,c->threads==6?0:c->threads==st_hear_overnight()?1:2);
+        SendDlgItemMessageW(h,6564,CB_SETCURSEL,preset,0);st_hear_preset(h,preset);
         st_hear_files(h,c);book_enable(h,6558,!c->local_book);book_enable(h,6559,!c->local_book);
         return TRUE;
     }
     if(msg==WM_CLOSE){EndDialog(h,IDCANCEL);return TRUE;}
     if(msg!=WM_COMMAND||!c)return FALSE;
     switch(LOWORD(wp)){
+    case 6564:if(HIWORD(wp)==CBN_SELCHANGE)st_hear_preset(h,(int)SendDlgItemMessageW(h,6564,CB_GETCURSEL,0,0));return TRUE;
     case 6552:
     case 6554:{
         int vad=LOWORD(wp)==6554;WCHAR path[MAX_PATH]=L"";
@@ -64,6 +77,7 @@ static INT_PTR CALLBACK st_hear_config(HWND h,UINT msg,WPARAM wp,LPARAM lp){
         BOOL valid=FALSE;unsigned threads=GetDlgItemInt(h,6556,&valid,FALSE);
         if(!valid||threads<1||threads>128||!c->model[0]||!c->vad[0]||!c->file_count){SetDlgItemTextW(h,6560,L"Choose both models, local audio, and 1–128 CPU threads.");return TRUE;}
         c->threads=threads;c->language=(unsigned)SendDlgItemMessageW(h,6555,CB_GETCURSEL,0,0);
+        book_save_choice(L"HearingThreadPreset",(int)SendDlgItemMessageW(h,6564,CB_GETCURSEL,0,0));
         EndDialog(h,IDOK);return TRUE;
     }
     case IDCANCEL:EndDialog(h,IDCANCEL);return TRUE;
@@ -75,14 +89,18 @@ static void st_hear_start(HWND h){
     wcscpy(c->identity,book.identity);c->duration=book.duration;
     c->local_book=!book.stream[0];
     if(c->local_book){c->file_count=1;wcscpy(c->files[0],book.path);}
-    SYSTEM_INFO sys;GetSystemInfo(&sys);unsigned threads=sys.dwNumberOfProcessors>1?sys.dwNumberOfProcessors-1:1;
-    c->threads=book_choice(L"HearingThreads",129,min(128,threads));c->language=book_choice(L"HearingLanguage",3,0);
+    c->threads=book_choice(L"HearingThreads",129,st_hear_overnight());
+    int choice=(int)SendDlgItemMessageW(h,6563,CB_GETCURSEL,0,0);
+    c->next_chunks=choice==0?3:choice==1?6:0;c->language=book_choice(L"HearingLanguage",3,0);
     st_hear_recall(L"HearingModel",c->model);st_hear_recall(L"HearingVAD",c->vad);
     if(DialogBoxParamW(GetModuleHandleW(NULL),MAKEINTRESOURCEW(6550),h,st_hear_config,(LPARAM)c)==IDOK&&
         IsWindow(h)&&book_ready&&c->duration==book.duration&&!wcscmp(c->identity,book.identity)){
         c->existing_count=score_edit.count;for(unsigned i=0;i<c->existing_count;i++)c->existing[i]=score_edit.cues[i].ms;
         if(hearing_start(c)){
-            hearing_seen=0;st_sensor_free(sensor_result);sensor_result=NULL;st_sensor_list(h);
+            if(sensor_result&&!sensor_result->hearing_preview){
+                st_sensor_free(sensor_result);sensor_result=NULL;st_sensor_list(h);
+            }
+            book_save_choice(L"HearingEpisode",choice);
             st_hear_remember(L"HearingModel",c->model);st_hear_remember(L"HearingVAD",c->vad);
             book_save_choice(L"HearingLanguage",c->language);book_save_choice(L"HearingThreads",c->threads);
         }else st_sensor_status(h,L"Could not start local transcription.");
@@ -90,9 +108,10 @@ static void st_hear_start(HWND h){
     SecureZeroMemory(c,sizeof(*c));free(c);
 }
 static void st_hear_poll(void){
-    HWND h=story_window;if(!h)return;
+    HWND h=story_window;if(!h||!book_ready)return;
     HearingStatus info;hearing_status(&info);
     book_enable(h,6545,!info.running&&!sensor_job);book_enable(h,6536,!info.running&&!sensor_job);
+    book_enable(h,6563,!info.running&&!sensor_job);
     book_enable(h,6546,info.running);book_enable(h,6547,info.running);
     book_enable(h,6548,!info.running&&!sensor_job);book_enable(h,6562,info.model_hash[0]!=0);
     SetDlgItemTextW(h,6546,info.paused?L"Resume":L"Pause");
@@ -103,19 +122,53 @@ static void st_hear_poll(void){
                  min(info.done+1,info.total),info.total,elapsed,info.eta?eta:L"measuring");
     }else wcscpy(line,info.paused?L"Paused":info.status);
     SetDlgItemTextW(h,6549,line);
-    if(info.success&&!hearing_seen&&!sensor_job&&book_ready){
-        size_t cap=book.duration/story_suggest_defaults().min_scene_ms+1;
-        StorySensorJob *job=calloc(1,sizeof(*job));if(!job)return;
-        job->proposals=calloc(cap,sizeof(*job->proposals));job->hidden=calloc(cap,1);
-        if(!job->proposals||!job->hidden){st_sensor_free(job);return;}
-        int n=hearing_result(book.identity,book.duration,job->proposals,cap);
-        if(n<0){st_sensor_free(job);return;}
-        wcscpy(job->identity,book.identity);job->duration=book.duration;job->count=(size_t)n;
-        if(!story_read_discards(job->identity,job->duration,job->proposals,job->hidden,job->count)){st_sensor_free(job);st_sensor_status(h,L"Could not read local discards.");return;}
-        hearing_seen=1;st_sensor_free(sensor_result);sensor_result=job;st_sensor_list(h);
-        swprintf(line,350,L"%u speech segments · %u filtered · %d proposals · nothing auto-applied",info.segments,info.dropped,(int)SendDlgItemMessageW(h,6537,LB_GETCOUNT,0,0));
-        st_sensor_status(h,line);
+    HearingPreview part={0};
+    if(!hearing_preview_status(book.identity,book.duration,&part)){
+        hearing_request_saved(book.identity,book.duration);SetDlgItemTextW(h,6565,L"Looking for locally saved analysis…");return;
     }
+    if(part.error){SetDlgItemTextW(h,6565,L"Could not read locally saved analysis.");return;}
+    SetDlgItemTextW(h,6545,part.done&&part.done<part.total?L"Continue…":L"Transcribe locally…");
+    if(part.total){
+        WCHAR analysed[24],duration[24],ready[24];st_time(analysed,part.analysed);
+        st_time(duration,book.duration);st_time(ready,part.ready);
+        swprintf(line,350,L"Analysed %ls of %ls · proposals up to %ls · %u of %u chunks · saved locally",
+            analysed,duration,ready,part.done,part.total);
+        SetDlgItemTextW(h,6565,line);
+    }else SetDlgItemTextW(h,6565,L"No saved analysis for this edition.");
+    if(part.revision==hearing_seen||sensor_job||(sensor_result&&!sensor_result->hearing_preview))return;
+    size_t cap=book.duration/story_suggest_defaults().min_scene_ms+1;
+    StorySensorJob *job=calloc(1,sizeof(*job));if(!job)return;
+    job->proposals=calloc(cap,sizeof(*job->proposals));job->hidden=calloc(cap,1);
+    if(!job->proposals||!job->hidden){st_sensor_free(job);return;}
+    int n=hearing_result(book.identity,book.duration,job->proposals,cap,&part);
+    if(n<0){st_sensor_free(job);return;}
+    wcscpy(job->identity,book.identity);job->duration=book.duration;job->count=(size_t)n;job->hearing_preview=1;
+    if(!story_read_discards(job->identity,job->duration,job->proposals,job->hidden,job->count)){
+        st_sensor_free(job);st_sensor_status(h,L"Could not read local discards.");return;
+    }
+    // Preserve the selected scene through an append, rather than silently
+    // changing the target of an Accept/Discard click as the next chunk ends.
+    int old=st_sensor_selected(h);unsigned ms=0;int place=-1;
+    if(old>=0){ms=sensor_result->proposals[old].ms;place=sensor_result->proposals[old].place;}
+    hearing_seen=part.revision;st_sensor_free(sensor_result);sensor_result=job;st_sensor_list(h);
+    if(place>=0){
+        int rows=(int)SendDlgItemMessageW(h,6537,LB_GETCOUNT,0,0);
+        for(int r=0;r<rows;r++){
+            LRESULT x=SendDlgItemMessageW(h,6537,LB_GETITEMDATA,r,0);
+            if(x>=0&&(size_t)x<job->count&&job->proposals[x].ms==ms&&job->proposals[x].place==place){
+                SendDlgItemMessageW(h,6537,LB_SETCURSEL,r,0);break;
+            }
+        }
+        st_sensor_buttons(h);
+    }
+    if(!part.total)return; // No cache: preserve the last user action's message.
+    if(!part.done)wcscpy(line,L"Waiting for the first finished chunk.");
+    else if(part.done<part.total)
+        swprintf(line,350,L"%u speech segments · %d proposals · edge waiting for more audio (%u tentative)",
+            part.segments,(int)SendDlgItemMessageW(h,6537,LB_GETCOUNT,0,0),part.waiting);
+    else swprintf(line,350,L"%u speech segments · %u filtered · %d proposals · nothing auto-applied",
+        part.segments,part.dropped,(int)SendDlgItemMessageW(h,6537,LB_GETCOUNT,0,0));
+    st_sensor_status(h,line);
 }
 static void st_hear_action(HWND h,int id){
     HearingStatus s;hearing_status(&s);
@@ -125,7 +178,7 @@ static void st_hear_action(HWND h,int id){
     case 6547:hearing_cancel();break;
     case 6548:
         if(!s.running&&MessageBoxW(h,L"Delete all locally saved transcript chunks for this edition? Accepted cues and discards remain.",L"Delete transcript",MB_YESNO|MB_ICONQUESTION)==IDYES){
-            if(hearing_delete(book.identity,book.duration)){st_sensor_free(sensor_result);sensor_result=NULL;st_sensor_list(h);st_sensor_status(h,L"Local transcript deleted.");}
+            if(hearing_delete(book.identity,book.duration)){hearing_seen=0;st_sensor_free(sensor_result);sensor_result=NULL;st_sensor_list(h);st_sensor_status(h,L"Local transcript deleted.");}
             else st_sensor_status(h,L"Could not delete the local transcript.");
         }break;
     case 6562:{

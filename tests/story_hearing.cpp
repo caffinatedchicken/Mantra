@@ -76,6 +76,100 @@ static void repetition(){
     assert(loop(words("level up level up level up")));
     puts("PASS emphatic LitRPG dialogue retained, dominant repetition loops rejected");
 }
+static bool same(const StoryProposal&a,const StoryProposal&b){
+    return a.ms==b.ms&&a.place==b.place&&a.confidence==b.confidence&&
+        !memcmp(a.evidence,b.evidence,sizeof(a.evidence));
+}
+static std::vector<std::string> fixture(const std::vector<Chunk>&p,unsigned variant){
+    const char* scenes[]={"the market street village square vendors cobblestones",
+        "the forest trees leaves birds undergrowth canopy",
+        "the dungeon labyrinth torches boss chamber corridor",
+        "the guild hall tavern innkeeper poured ale into a tankard",
+        "the mountain snow cliffs summit blizzard"};
+    std::vector<std::string> bodies;
+    for(size_t i=0;i<p.size();i++){
+        auto c=p[i];std::vector<Speech> part;
+        for(unsigned t=1;t+4000<=c.end-c.start;t+=20000){
+            unsigned world=c.offset+c.start+t;
+            // Shift changes against the chunk edge; include sparse dialogue
+            // and ambiguity instead of an uninterrupted keyword stream.
+            unsigned scene=(world/(137000+variant*27000)+variant)%5;
+            if(variant%2&&world%130000<20000)continue;
+            const char* text=world%170000<20000?"Strength 14, Agility 12, Mana 50.":scenes[scene];
+            part.push_back({t,t+4000,text});
+        }
+        // Evidence just before the end, potentially completed in next chunk.
+        if(i+1<p.size()&&p[i+1].file==c.file&&c.end-c.start>60000){
+            unsigned t=c.end-c.start-25000;
+            part.push_back({t,t+4000,"forest trees birds leaves canopy"});
+            t+=10000;part.push_back({t,t+4000,"forest trees birds leaves canopy"});
+        }
+        std::stable_sort(part.begin(),part.end(),[](auto&a,auto&b){return a.start<b.start;});
+        bodies.push_back(encode(part));
+    }
+    return bodies;
+}
+static void episodic_preview(Store&db){
+    const unsigned duration=2450000;
+    for(unsigned variant=0;variant<9;variant++){
+        auto p=variant%2?plan({1300000,1150000}):plan({duration});
+        auto bodies=fixture(p,variant);Prefix all;
+        for(const auto&b:bodies)assert(all.append(p,b,0));
+        Preview full;assert(preview(all,p,duration,full)&&full.ready==duration&&full.waiting==0&&!full.proposals.empty());
+        Prefix partial;
+        for(size_t i=0;i<p.size();i++){
+            assert(partial.append(p,bodies[i],0));Preview pr;
+            assert(preview(partial,p,duration,pr)&&pr.done==i+1);
+            assert(pr.ready==(i+1==p.size()?duration:pr.analysed-preview_margin_ms));
+            size_t n=0;
+            for(const auto&q:full.proposals)if(q.ms<=pr.ready){assert(n<pr.proposals.size()&&same(q,pr.proposals[n]));++n;}
+            assert(n==pr.proposals.size());
+        }
+    }
+    // A book with a real transition near the first analysed edge. Confirmed
+    // early cues must remain; the late cue is withheld until book end.
+    auto p=plan({1200000});Prefix a;
+    std::vector<Speech> s;
+    for(unsigned t=1;t<180000;t+=20000)s.push_back({t,t+4000,"the market street village square vendors cobblestones"});
+    for(unsigned t=500001;t<590000;t+=20000)s.push_back({t,t+4000,"the forest trees leaves birds undergrowth canopy"});
+    assert(a.append(p,encode(s),0));Preview pr;
+    assert(preview(a,p,1200000,pr)&&pr.proposals.size()==1&&pr.waiting==1&&pr.ready==420000);
+    for(size_t i=1;i<p.size();i++)assert(a.append(p,"",0));
+    assert(preview(a,p,1200000,pr)&&pr.proposals.size()==2&&pr.waiting==0);
+    // Persist three chunks, close/reopen the database reader and pick up the
+    // exact fourth chunk. The same signature is used for 15 and 6 threads.
+    auto multi=plan({duration});auto bodies=fixture(multi,3);
+    const auto sig=signature("modelA","vadA",1)+"/sourceA:"+std::to_string(duration);
+    assert(cached_plan(sig,duration).size()==multi.size());
+    assert(cached_plan(sig,duration-1).empty());
+    assert(cached_plan("hearing-v2/modelA/vadA/1/source:99999999999999999999999",duration).empty());
+    const std::string k="episode/"+std::to_string(duration);
+    assert(db.prepare(k,sig));
+    unsigned calls=0;
+    auto run=[&](unsigned threads,unsigned limit){
+        assert(threads==6||threads==15);
+        assert(db.prepare(k,signature("modelA","vadA",1)+"/sourceA:"+std::to_string(duration)));
+        Prefix pre;assert(db.prefix(k,multi,pre));
+        unsigned target=episode_end(pre.done,(unsigned)multi.size(),limit);
+        while(pre.done<target){unsigned i=pre.done;assert(pre.append(multi,bodies[i],0));assert(db.save(k,i,bodies[i],0));++calls;}
+        return pre;
+    };
+    auto first=run(15,3);assert(first.done==3&&calls==3);
+    std::vector<Chunk> restored;Prefix cached;
+    assert(db.saved(k,duration,restored,cached)&&cached.done==3&&encode(cached.speech)==encode(first.speech));
+    auto last=run(6,0);assert(last.done==multi.size()&&calls==multi.size());
+    Prefix uninterrupted;for(auto&b:bodies)assert(uninterrupted.append(multi,b,0));
+    assert(encode(last.speech)==encode(uninterrupted.speech));
+    assert(episode_end(3,10,3)==6&&episode_end(3,10,6)==9&&episode_end(9,10,6)==10);
+    assert(db.reset(k));
+    for(auto different:{signature("modelB","vadA",1),signature("modelA","vadB",1),signature("modelA","vadA",2)}){
+        assert(db.prepare(k,sig));assert(db.save(k,0,bodies[0],0));
+        assert(db.prepare(k,different+"/sourceA:"+std::to_string(duration)));
+        Prefix empty;assert(db.prefix(k,multi,empty)&&empty.done==0);
+    }
+    assert(db.reset(k));
+    puts("PASS episodic preview edge, 9 changing books prefix/full equality, saved prefix, 30 min stop/continue, threads preserve cache, model/VAD/language invalidate");
+}
 int main(int argc,char**argv){
     grouping();repetition();
     assert(argc==3);std::string dbfile=argv[1],file=argv[2];make_wav(file);
@@ -96,5 +190,6 @@ int main(int argc,char**argv){
         assert(db.prepare("book/6000","modelB/vadA/en"));resume(db,"book/6000",file,false,calls);assert(calls==4);
         assert(db.prepare("book/6000","modelB/vadA/da"));resume(db,"book/6000",file,false,calls);assert(calls==6);
         assert(db.reset("book/6000")&&db.prepare("book/6000","modelB/vadA/da"));resume(db,"book/6000",file,false,calls);assert(calls==8);}
+    {Store db;assert(db.open(dbfile));episodic_preview(db);}
     puts("PASS hearing WAV, stationary gate, filters, overlap, two-file offsets, resume, model/language invalidation, deletion");
 }

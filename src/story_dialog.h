@@ -216,6 +216,8 @@ static INT_PTR CALLBACK story_dialog(HWND h,UINT msg,WPARAM wp,LPARAM lp){
         st_list(h,story_row(&score_edit,st_now()));
         st_info(h,L"Set a time in HH:MM:SS and save. Saving at an existing time replaces that scene.");
         SetDlgItemInt(h,6540,85,FALSE);SendDlgItemMessageW(h,6540,EM_SETLIMITTEXT,3,0);
+        const WCHAR *episodes[]={L"30 min",L"1 hour",L"Rest of book"};
+        chant_choices(h,6563,episodes,3);SendDlgItemMessageW(h,6563,CB_SETCURSEL,book_choice(L"HearingEpisode",3,0),0);
         hearing_seen=0;st_sensor_list(h);st_hear_poll();SetTimer(h,1,100,NULL);
         return TRUE;
     }

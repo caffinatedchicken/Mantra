@@ -13,11 +13,11 @@ public:
         if(query("DELETE FROM hearing_chunks WHERE book="+k+";DELETE FROM hearing_meta WHERE book="+k+";")&&query("COMMIT"))return true;
         query("ROLLBACK");return false;
     }
-    bool prepare(const std::string&key,const std::string&sig){
+    bool prepare(const std::string&key,const std::string&sig,bool*changed=nullptr){
         auto k=literal(key);if(!query("BEGIN IMMEDIATE"))return false;
         std::string old;bool ok=get("SELECT signature FROM hearing_meta WHERE book="+k,old);
         if(ok&&old!=sig)ok=query("DELETE FROM hearing_chunks WHERE book="+k+";DELETE FROM hearing_meta WHERE book="+k+";INSERT INTO hearing_meta VALUES("+k+","+literal(sig)+");");
-        if(ok&&query("COMMIT"))return true;query("ROLLBACK");return false;
+        if(ok&&query("COMMIT")){if(changed)*changed=old!=sig;return true;}query("ROLLBACK");return false;
     }
     bool load(const std::string&key,unsigned idx,std::string&body,unsigned&dropped,bool&found){
         auto where=" WHERE book="+literal(key)+" AND idx="+std::to_string(idx);std::string n,length;
@@ -25,6 +25,22 @@ public:
         if(n.empty())return true;
         char*end=nullptr;auto d=strtoul(n.c_str(),&end,10);if(*end||d>UINT32_MAX)return false;
         dropped=(unsigned)d;found=true;if(!get("SELECT length(CAST(body AS BLOB)) FROM hearing_chunks"+where,length)||length.empty()||strtoull(length.c_str(),nullptr,10)>ST_TRANSCRIPT_BYTES)return false;return get("SELECT body FROM hearing_chunks"+where,body);
+    }
+    bool prefix(const std::string&key,const std::vector<Chunk>&p,Prefix&out){
+        for(unsigned i=0;i<p.size();i++){
+            std::string body;unsigned dropped=0;bool found=false;
+            if(!load(key,i,body,dropped,found))return false;
+            if(!found)break;
+            if(!out.append(p,body,dropped))return false;
+        }
+        return true;
+    }
+    // Read a consistent saved prefix, including M3 caches that precede this UI.
+    bool saved(const std::string&key,unsigned duration,std::vector<Chunk>&p,Prefix&out){
+        if(!query("BEGIN"))return false;
+        std::string sig;bool ok=get("SELECT signature FROM hearing_meta WHERE book="+literal(key),sig);
+        if(ok&&!sig.empty()){p=cached_plan(sig,duration);ok=!p.empty()&&prefix(key,p,out);}
+        if(ok&&query("COMMIT"))return true;query("ROLLBACK");return false;
     }
     bool save(const std::string&key,unsigned idx,const std::string&body,unsigned dropped){
         if(body.size()>ST_TRANSCRIPT_BYTES)return false;

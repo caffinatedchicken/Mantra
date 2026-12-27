@@ -176,4 +176,80 @@ inline void merge(std::vector<Speech>&out,const std::vector<Speech>&s,const std:
         out.push_back(std::move(x));
     }
 }
+// Cache signatures intentionally exclude CPU threads and episode size. Keep
+// the v2 spelling so already analysed M3 books can be resumed unchanged.
+inline std::string signature(const std::string&model,const std::string&vad,unsigned language){
+    return "hearing-v2/"+model+"/"+vad+"/"+std::to_string(language);
+}
+inline std::vector<Chunk> cached_plan(const std::string&sig,unsigned duration){
+    if(sig.rfind("hearing-v2/",0)!=0)return {};
+    size_t pos=0;
+    for(int i=0;i<4;i++){pos=sig.find('/',pos);if(pos==std::string::npos)return {};++pos;}
+    std::vector<unsigned> files;uint64_t total=0;
+    while(pos<sig.size()){
+        size_t end=sig.find('/',pos);if(end==std::string::npos)end=sig.size();
+        size_t colon=sig.find(':',pos);
+        if(colon==std::string::npos||colon>=end||colon==pos||colon+1==end||files.size()>=64)return {};
+        uint64_t n=0;
+        for(size_t i=colon+1;i<end;i++){if(sig[i]<'0'||sig[i]>'9')return {};n=n*10+(sig[i]-'0');if(n>UINT32_MAX)return {};}
+        if(!n||total+n>duration)return {};
+        files.push_back((unsigned)n);total+=n;pos=end+1;
+    }
+    return total==duration?plan(files):std::vector<Chunk>{};
+}
+inline unsigned episode_end(unsigned done,unsigned total,unsigned next){
+    return !next||next>=total-done?total:done+next;
+}
+constexpr unsigned preview_margin_ms=180000;
+struct Prefix {
+    std::vector<Speech> speech;
+    size_t bytes=0;
+    unsigned done=0,dropped=0;
+    bool append(const std::vector<Chunk>&p,const std::string&body,unsigned drops){
+        if(done>=p.size()||body.size()>ST_TRANSCRIPT_BYTES-bytes)return false;
+        const auto c=p[done];std::vector<Speech> part;
+        if(!decode(body,c.end-c.start,part))return false;
+        // Whisper windows are capped at 28 seconds; keep the lookahead bound.
+        for(const auto&x:part)if(x.end-x.start>28000)return false;
+        merge(speech,part,p,done);
+        if(speech.size()>ST_TRANSCRIPT_SEGMENTS)return false;
+        bytes+=body.size();dropped+=drops;++done;return true;
+    }
+};
+struct Preview {
+    std::vector<StoryProposal> proposals;
+    unsigned done=0,total=0,analysed=0,ready=0,waiting=0,segments=0,dropped=0;
+};
+// The two agreeing M1 windows can look 75 seconds past a cue. The worker's
+// speech segments are at most 28s; a cross-edge three-segment repetition
+// can retract at most two such segments (+3s gaps and 3s overlap).
+// 180s covers both lookaheads. A partial book never confirms the edge.
+// Refilter a COPY so that resume and full-run filtering see identical input.
+inline bool preview(const Prefix&prefix,const std::vector<Chunk>&p,unsigned duration,
+                    Preview&out,StoryCancel cancel=nullptr,void*arg=nullptr){
+    out={};out.done=prefix.done;out.total=(unsigned)p.size();out.dropped=prefix.dropped;
+    if(!prefix.done)return true;
+    if(prefix.done>p.size())return false;
+    const auto c=p[prefix.done-1];out.analysed=c.offset+c.end;
+    bool complete=prefix.done==p.size();
+    out.ready=complete?duration:out.analysed>preview_margin_ms?out.analysed-preview_margin_ms:0;
+    auto speech=prefix.speech;
+    std::stable_sort(speech.begin(),speech.end(),[](auto&a,auto&b){return a.start<b.start;});
+    out.dropped+=filter(speech);out.segments=(unsigned)speech.size();
+    std::vector<StorySegment> segments;
+    for(auto&x:speech)if(x.start<out.analysed)segments.push_back({x.start,x.end,x.text.c_str()});
+    out.proposals.resize(out.analysed/story_suggest_defaults().min_scene_ms+1);
+    // Hand cues/discards are applied in the editor, not in the classifier:
+    // accepting one episode cannot change the later inference.
+    int n=story_suggest_cancel(segments.data(),segments.size(),out.analysed,nullptr,0,nullptr,
+        out.proposals.data(),out.proposals.size(),cancel,arg);
+    if(n<0)return false;out.proposals.resize(n);
+    if(!complete){
+        auto it=std::remove_if(out.proposals.begin(),out.proposals.end(),[&](const StoryProposal&x){
+            return !out.ready||x.ms>out.ready;});
+        out.waiting=(unsigned)(out.proposals.end()-it);out.proposals.erase(it,out.proposals.end());
+    }
+    return true;
+}
+
 }

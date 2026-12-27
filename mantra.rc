@@ -815,7 +815,7 @@ BEGIN
     PUSHBUTTON "Cancel", 2, 282, 241, 71, 17
 END
 
-6500 DIALOGEX 0, 0, 510, 502
+6500 DIALOGEX 0, 0, 510, 522
 STYLE 0x80ca00c0
 CAPTION "MANTRA · Story Engine"
 FONT 9, "Segoe UI"
@@ -877,15 +877,18 @@ BEGIN
     EDITTEXT 6540, 209, 381, 24, 15, 0x50012080
     LTEXT "% confidence", -1, 237, 383, 78, 13
     LTEXT "", 6542, 17, 400, 475, 16
-    GROUPBOX "Local CPU transcription  ·  no network  ·  whole-book edition", -1, 9, 421, 492, 48
-    PUSHBUTTON "Transcribe locally…", 6545, 17, 433, 99, 17
-    PUSHBUTTON "Pause", 6546, 121, 433, 55, 17
-    PUSHBUTTON "Cancel", 6547, 181, 433, 55, 17
-    PUSHBUTTON "Delete transcript", 6548, 241, 433, 82, 17
-    PUSHBUTTON "Model identity", 6562, 328, 433, 82, 17
-    LTEXT "", 6549, 17, 452, 475, 15
-    LTEXT "", 6525, 12, 473, 411, 26
-    PUSHBUTTON "Close", 2, 434, 472, 65, 19
+    GROUPBOX "Local CPU transcription  ·  no network  ·  whole-book edition", -1, 9, 421, 492, 69
+    PUSHBUTTON "Transcribe locally…", 6545, 17, 433, 103, 17
+    LTEXT "Analyse next:", -1, 124, 436, 56, 12
+    COMBOBOX 6563, 181, 433, 97, 65, 0x50210003
+    PUSHBUTTON "Pause", 6546, 284, 433, 46, 17
+    PUSHBUTTON "Cancel", 6547, 336, 433, 46, 17
+    PUSHBUTTON "Model identity", 6562, 388, 433, 104, 17
+    PUSHBUTTON "Delete transcript", 6548, 17, 453, 88, 17
+    LTEXT "", 6549, 111, 453, 381, 17
+    LTEXT "", 6565, 17, 473, 475, 15
+    LTEXT "", 6525, 12, 493, 411, 26
+    PUSHBUTTON "Close", 2, 434, 492, 65, 19
 END
 
 
@@ -902,9 +905,10 @@ BEGIN
     EDITTEXT 6553, 60, 50, 245, 15, 0x50010880
     PUSHBUTTON "Browse…", 6554, 311, 49, 66, 17
     LTEXT "Language", -1, 12, 76, 48, 12
-    COMBOBOX 6555, 60, 73, 92, 75, 0x50210003
-    LTEXT "CPU threads", -1, 178, 76, 62, 12
-    EDITTEXT 6556, 242, 73, 42, 15, 0x50012080
+    COMBOBOX 6555, 60, 73, 75, 75, 0x50210003
+    COMBOBOX 6564, 144, 73, 154, 75, 0x50210003
+    LTEXT "Threads", -1, 304, 76, 34, 12
+    EDITTEXT 6556, 339, 73, 38, 15, 0x50012080
     LTEXT "Local audio files in whole-book order (must match this edition):", -1, 12, 97, 365, 13
     LISTBOX 6557, 12, 112, 365, 51, 0x50a10101
     PUSHBUTTON "Add next file…", 6558, 12, 168, 85, 17

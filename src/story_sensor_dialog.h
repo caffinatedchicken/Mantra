@@ -16,6 +16,7 @@ typedef struct {
     StoryProposal *proposals;
     unsigned char *hidden;
     size_t count;
+    int hearing_preview;
 } StorySensorJob;
 static StorySensorJob *sensor_job,*sensor_result;
 static void st_sensor_free(StorySensorJob *job){
