@@ -96,6 +96,8 @@ jobs:
           if ($LASTEXITCODE) { throw 'Package failed' }
           Expand-Archive -LiteralPath (Get-ChildItem candidate/*.zip).FullName -DestinationPath extracted
           python -m pip install imageio-ffmpeg==0.6.0
+          python tests/story_hearing_ffmpeg.py extracted/ffmpeg.exe
+          if ($LASTEXITCODE) { throw 'Packaged Story Engine WAV decode failed' }
           python tests/audio_modes.py extracted/MANTRA.exe
           if ($LASTEXITCODE) { throw 'Audio mode tests failed' }
           python tests/discovery_windows.py extracted/MANTRA.exe
