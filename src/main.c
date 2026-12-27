@@ -1125,7 +1125,7 @@ static LRESULT CALLBACK wnd(HWND h,UINT msg,WPARAM wp,LPARAM lp){
         }else DestroyWindow(h);
         return 0;
     }
-    case WM_DESTROY:egg_tick(TRUE);WTSUnRegisterSessionNotification(h);forge_close();if(player_menu){DestroyMenu(player_menu);player_menu=NULL;}free_status_center();if(roulette_window)DestroyWindow(roulette_window);halt();free_playlist();PostQuitMessage(0);return 0;
+    case WM_DESTROY:hearing_shutdown();egg_tick(TRUE);WTSUnRegisterSessionNotification(h);forge_close();if(player_menu){DestroyMenu(player_menu);player_menu=NULL;}free_status_center();if(roulette_window)DestroyWindow(roulette_window);halt();free_playlist();PostQuitMessage(0);return 0;
     }
     return DefWindowProcW(h,msg,wp,lp);
 }

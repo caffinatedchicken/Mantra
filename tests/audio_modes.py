@@ -694,6 +694,45 @@ def check_book(owner,scene):
             send(review,16,0,0)
             send(panel,16,0,0)
             print("PASS Story Engine transcript import, explicit acceptance, edition persistence and durable discard")
+        # M3: the deliberately fake transcriber must run in a zero-capability
+        # AppContainer and see an actual FFmpeg-decoded WAV, not a network route.
+        import shutil
+        worker=exe.parent/"MANTRA-Hearing.exe";real=worker.with_suffix(".real")
+        stub=Path("build/hearing-stub.exe").resolve()
+        model=Path(folder)/"speech-model.bin";vad=Path(folder)/"vad-model.bin"
+        model.write_bytes(b"Model fixture");vad.write_bytes(b"Model fixture")
+        worker.rename(real)
+        try:
+            shutil.copyfile(stub,worker)
+            with player() as hearing_host:
+                panel=open_panel(hearing_host);load(sensor_book);until(playing)
+                send(panel,273,6103,0);review=open_sensor()
+                post(review,273,6545,0)
+                cfg=until(lambda:find("#32770","MANTRA · Local transcription"))
+                for button,path,title_ in ((6552,model,"Choose local speech model"),(6554,vad,"Choose local VAD model")):
+                    post(cfg,273,button,0)
+                    picker=until(lambda:find("#32770",title_))
+                    until(lambda:get_item(picker,2881));story_edit(picker,2881,path);post(picker,273,1,0)
+                    until(lambda:not find("#32770",title_))
+                post(cfg,273,1,0);until(lambda:not find("#32770","MANTRA · Local transcription"))
+                deadline=time.monotonic()+90
+                while "speech segments" not in scene_text(review,6542) and time.monotonic()<deadline: time.sleep(.1)
+                assert "speech segments" in scene_text(review,6542),scene_text(review,6549)
+                assert send(get_item(review,6503),0x18b,0,0)==1
+                assert send(get_item(review,6537),0x18b,0,0)==1,scene_text(review,6542)
+                send(review,16,0,0);review=open_sensor()
+                until(lambda:"speech segments" in scene_text(review,6542))
+                assert send(get_item(review,6537),0x18b,0,0)==1
+                post(review,273,6548,0)
+                confirm=until(lambda:find("#32770","Delete transcript"))
+                post(confirm,273,6,0)
+                until(lambda:"transcript deleted" in scene_text(review,6542).lower())
+                assert send(get_item(review,6503),0x18b,0,0)==1
+                send(review,16,0,0);send(panel,16,0,0)
+                print("PASS local CPU transcription stub, sandbox capabilities, proposal review, reopen and delete")
+        finally:
+            worker.unlink(missing_ok=True);real.rename(worker)
+
         assert hashlib.sha256(source.read_bytes()).digest()==digest
         verify(owner,"Shared",False)
     print("PASS M4B QuickTime titles, dual seeks, chapter controls, speed, skip, bookmarks, restart, rewind, "

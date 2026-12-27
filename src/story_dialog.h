@@ -6,6 +6,7 @@ static HWND story_window;
 static void st_sensor_stop(int wait);
 static void st_sensor_poll(void);
 static void st_sensor_list(HWND h);
+static void st_hear_poll(void);
 static StoryCatalog library_tracks;
 static StoryTimeline score_edit;
 static StoryPlan *preparing;
@@ -197,6 +198,7 @@ static int st_commit(HWND h,StoryTimeline *next,int row){
     return 1;
 }
 #include "story_sensor_dialog.h"
+#include "story_hearing_dialog.h"
 static INT_PTR CALLBACK story_dialog(HWND h,UINT msg,WPARAM wp,LPARAM lp){
     if(msg==WM_INITDIALOG){
         story_window=h;theme_dialog(h);
@@ -214,11 +216,11 @@ static INT_PTR CALLBACK story_dialog(HWND h,UINT msg,WPARAM wp,LPARAM lp){
         st_list(h,story_row(&score_edit,st_now()));
         st_info(h,L"Set a time in HH:MM:SS and save. Saving at an existing time replaces that scene.");
         SetDlgItemInt(h,6540,85,FALSE);SendDlgItemMessageW(h,6540,EM_SETLIMITTEXT,3,0);
-        st_sensor_list(h);SetTimer(h,1,100,NULL);
+        hearing_seen=0;st_sensor_list(h);st_hear_poll();SetTimer(h,1,100,NULL);
         return TRUE;
     }
     if(msg==WM_DESTROY){KillTimer(h,1);story_window=NULL;st_sensor_stop(0);return TRUE;}
-    if(msg==WM_TIMER && wp==1){st_sensor_poll();return TRUE;}
+    if(msg==WM_TIMER && wp==1){st_sensor_poll();st_hear_poll();return TRUE;}
     if(msg==WM_CLOSE || (msg==WM_COMMAND && LOWORD(wp)==IDCANCEL)){DestroyWindow(h);return TRUE;}
     if(msg==WM_NOTIFY){
         NMHDR *note=(NMHDR*)lp;
@@ -233,6 +235,7 @@ static INT_PTR CALLBACK story_dialog(HWND h,UINT msg,WPARAM wp,LPARAM lp){
     if(msg!=WM_COMMAND || !book_ready)return FALSE;
     int row=(int)SendDlgItemMessageW(h,6503,LB_GETCURSEL,0,0);
     int id=LOWORD(wp);
+    if((id>=6545 && id<=6548)||id==6562){st_hear_action(h,id);return TRUE;}
     if(id>=6536 && id<=6544 && id!=6540 && id!=6542){st_sensor_action(h,id);return TRUE;}
     StoryTags tags={st_sel(h,6508),st_sel(h,6509),st_slider(h,6511,6531,-1),st_sel(h,6510)};
     switch(id){

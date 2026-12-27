@@ -1,0 +1,214 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#define NOMINMAX
+#include <windows.h>
+#include <shlobj.h>
+#include <bcrypt.h>
+#include <filesystem>
+#include <atomic>
+#include <mutex>
+#include <memory>
+#include <chrono>
+#include <iomanip>
+#include "shield_storage.h"
+#include "forge_isolation.h"
+#include "book_index.h"
+#include "book_store.h"
+#include "story_hearing_api.h"
+#include "story_hearing_store.h"
+namespace fs=std::filesystem;
+namespace {
+std::mutex lock;
+HearingStatus status{};
+HearingConfig config{};
+std::vector<StoryProposal> completed;
+HANDLE thread=nullptr;
+std::atomic<bool> cancel{false},pause{false};
+using Clock=std::chrono::steady_clock;
+Clock::time_point job_began;
+void message(const wchar_t*s){std::lock_guard<std::mutex> g(lock);wcsncpy(status.status,s,239);status.status[239]=0;}
+bool wait_ready(){while(pause&&!cancel)Sleep(100);return !cancel;}
+std::string utf(const wchar_t*s){
+    int n=WideCharToMultiByte(CP_UTF8,WC_ERR_INVALID_CHARS,s,-1,nullptr,0,nullptr,nullptr);
+    if(n<=1)return {};std::string r(n,0);if(!WideCharToMultiByte(CP_UTF8,WC_ERR_INVALID_CHARS,s,-1,r.data(),n,nullptr,nullptr))return {};r.pop_back();return r;
+}
+std::string key(const wchar_t*id,unsigned duration){return utf(id)+"/"+std::to_string(duration);}
+bool database(hearing::Store&db){
+    WCHAR home[MAX_PATH];if(FAILED(SHGetFolderPathW(nullptr,CSIDL_LOCAL_APPDATA,nullptr,0,home)))return false;
+    auto folder=fs::path(home)/L"MANTRA",path=folder/L"soundtracks.sqlite3";
+    if(!shield_plain_local(path.c_str()))return false;fs::create_directories(folder);
+    return shield_plain_local(path.c_str())&&db.open(path.u8string());
+}
+struct Handle{HANDLE h=nullptr;~Handle(){if(h&&h!=INVALID_HANDLE_VALUE)CloseHandle(h);}};
+struct Hash{
+    BCRYPT_ALG_HANDLE alg=nullptr;BCRYPT_HASH_HANDLE hash=nullptr;std::vector<BYTE> buffer;
+    ~Hash(){if(hash)BCryptDestroyHash(hash);if(alg)BCryptCloseAlgorithmProvider(alg,0);}
+    bool init(){DWORD n=0,got=0;
+        if(BCryptOpenAlgorithmProvider(&alg,BCRYPT_SHA256_ALGORITHM,nullptr,0)<0||
+            BCryptGetProperty(alg,BCRYPT_OBJECT_LENGTH,(PUCHAR)&n,sizeof(n),&got,0)<0||!n||n>65536)return false;
+        buffer.resize(n);return BCryptCreateHash(alg,&hash,buffer.data(),n,nullptr,0,0)>=0;}
+    bool add(BYTE*p,DWORD n){return BCryptHashData(hash,p,n,0)>=0;}
+    bool finish(std::string&s){BYTE digest[32];if(BCryptFinishHash(hash,digest,32,0)<0)return false;const char*h="0123456789abcdef";for(auto c:digest){s+=h[c>>4];s+=h[c&15];}return true;}
+};
+bool copy(const fs::path&from,const fs::path&to,uint64_t limit,uint64_t&size,std::string*sha,WCHAR*identity=nullptr){
+    if(!shield_plain_local(from.c_str())||!shield_plain_local(to.c_str()))return false;
+    Handle file{CreateFileW(from.c_str(),GENERIC_READ,FILE_SHARE_READ,nullptr,OPEN_EXISTING,FILE_FLAG_SEQUENTIAL_SCAN|FILE_FLAG_OPEN_REPARSE_POINT,nullptr)};
+    BY_HANDLE_FILE_INFORMATION info{};
+    if(file.h==INVALID_HANDLE_VALUE||GetFileType(file.h)!=FILE_TYPE_DISK||!GetFileInformationByHandle(file.h,&info)||
+        (info.dwFileAttributes&(FILE_ATTRIBUTE_REPARSE_POINT|FILE_ATTRIBUTE_OFFLINE|FILE_ATTRIBUTE_DIRECTORY|FILE_ATTRIBUTE_DEVICE)))return false;
+    size=(uint64_t(info.nFileSizeHigh)<<32)|info.nFileSizeLow;
+    if(!size||size>limit||(identity&&!book_identity(&info,identity)))return false;
+    Hash hash;if(sha&&!hash.init())return false;
+    std::ofstream out(to,std::ios::binary);BYTE buffer[65536];
+    for(uint64_t left=size;left;){if(!wait_ready())return false;DWORD got=0;
+        if(!ReadFile(file.h,buffer,(DWORD)std::min<uint64_t>(left,sizeof(buffer)),&got,nullptr)||!got||
+            !out.write((char*)buffer,got)||(sha&&!hash.add(buffer,got)))return false;left-=got;}
+    out.close();return bool(out)&&(!sha||hash.finish(*sha));
+}
+std::wstring time_arg(unsigned ms){WCHAR s[32];swprintf(s,32,L"%u.%03u",ms/1000,ms%1000);return s;}
+struct Cleanup{OfflineSandbox &sandbox;~Cleanup(){std::error_code e;if(!sandbox.dir.empty())for(fs::directory_iterator it(sandbox.dir,e),end;!e&&it!=end;it.increment(e)){fs::remove(it->path(),e);}}};
+// Cancel terminates the child within the polling interval. Pause stops the current
+// child and retries only the unfinished chunk, never committing a partial result.
+int run(OfflineSandbox&box,std::wstring cmd,bool speech){
+    Handle job{CreateJobObjectW(nullptr,nullptr)};if(!job.h)return -1;
+    JOBOBJECT_EXTENDED_LIMIT_INFORMATION lim{};
+    lim.BasicLimitInformation.LimitFlags=JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE|JOB_OBJECT_LIMIT_PROCESS_MEMORY;
+    lim.ProcessMemoryLimit=size_t(4)*1024*1024*1024;
+    if(!SetInformationJobObject(job.h,JobObjectExtendedLimitInformation,&lim,sizeof(lim)))return -1;
+    PROCESS_INFORMATION pi{};
+    if(!box.launch(cmd,pi,job.h,nullptr,speech))return -1;
+    Handle proc{pi.hProcess},initial{pi.hThread};
+    for(;;){
+        DWORD w=WaitForSingleObject(proc.h,100);
+        if(w==WAIT_OBJECT_0){DWORD code=5;GetExitCodeProcess(proc.h,&code);return code>5?-1:int(code);}
+        if(cancel||pause||w!=WAIT_TIMEOUT){TerminateJobObject(job.h,1);WaitForSingleObject(proc.h,INFINITE);return cancel?-1:pause?-2:-1;}
+    }
+}
+bool read_small(const fs::path&p,std::string&data,size_t limit){
+    if(!shield_plain_local(p.c_str()))return false;std::ifstream in(p,std::ios::binary|std::ios::ate);auto n=in.tellg();
+    if(n<0||uint64_t(n)>limit)return false;data.resize((size_t)n);in.seekg(0);return data.empty()||bool(in.read(data.data(),n));
+}
+void remove_output(OfflineSandbox&box){for(auto n:{L"speech.wav",L"result.tsv",L"result.count"})DeleteFileW((box.dir/n).c_str());}
+bool work(){
+    auto start=Clock::now();
+    if(!wait_ready())return false;
+    std::wstring failure;OfflineSandbox box(failure,false,true);
+    if(!box.create()){message(L"Could not create an offline sandbox.");return false;}
+    Cleanup cleanup{box};
+    WCHAR exe[MAX_PATH];DWORD n=GetModuleFileNameW(nullptr,exe,MAX_PATH);
+    if(!n||n>=MAX_PATH)return false;
+    auto folder=fs::path(exe).parent_path();uint64_t bytes=0,mb=0,vb=0;std::string model_sha,vad_sha;
+    message(L"Staging and hashing the local models…");
+    if(!copy(folder/L"MANTRA-Hearing.exe",box.dir/L"MANTRA-Hearing.exe",128ull<<20,bytes,nullptr)||
+       !copy(folder/L"ffmpeg.exe",box.dir/L"ffmpeg.exe",256ull<<20,bytes,nullptr)||
+       !copy(config.model,box.dir/L"model.bin",1536ull<<20,mb,&model_sha)||
+       !copy(config.vad,box.dir/L"vad.bin",64ull<<20,vb,&vad_sha)){message(L"Could not stage local workers or models. Check file size, disk space and paths.");return false;}
+    {
+        std::lock_guard<std::mutex> g(lock);status.model_bytes=mb;status.vad_bytes=vb;
+        for(size_t i=0;i<64;i++){status.model_hash[i]=model_sha[i];status.vad_hash[i]=vad_sha[i];}
+    }
+    // Actual model loading occurs only inside the zero-capability AppContainer.
+    auto args=L" "+std::to_wstring(config.language)+L" "+std::to_wstring(config.threads);
+    message(L"Validating both models in the offline sandbox…");
+    int rc;
+    do{if(!wait_ready())return false;rc=run(box,L"MANTRA-Hearing.exe validate"+args,true);}while(rc==-2);
+    if(rc){message(rc==2?L"Invalid or unsupported speech model (Whisper GGML required).":rc==3?L"Invalid or unsupported VAD model.":rc==4?L"This speech model does not support Danish.":L"Model validation failed in the offline worker.");return false;}
+    std::vector<unsigned> durations;std::string sig="hearing-v1/"+model_sha+"/"+vad_sha+"/"+std::to_string(config.language);
+    uint64_t total=0,total_bytes=0;
+    message(L"Preparing local audio files in book order…");
+    for(unsigned i=0;i<config.file_count;i++){
+        WCHAR id[80]{};auto name=box.dir/(L"source"+std::to_wstring(i)+L".media");
+        if(!copy(config.files[i],name,(16ull<<30)-total_bytes,bytes,nullptr,id)){message(L"Cannot copy the local edition (maximum 16 GB total).");return false;}
+        total_bytes+=bytes;
+        if(config.local_book&&(i||wcscmp(id,config.identity))){message(L"The local book changed. Reopen the matching edition.");return false;}
+        std::ifstream in(name,std::ios::binary);auto index=book_index::parse(in,bytes);
+        if(!index.seconds){message(L"Choose unprotected local M4B/M4A files.");return false;}
+        durations.push_back(index.duration);total+=index.duration;sig+="/"+utf(id)+":"+std::to_string(index.duration);
+    }
+    if(total!=config.duration){message(L"Local audio duration does not match this edition. No timings were adjusted.");return false;}
+    auto plan=hearing::plan(durations);if(plan.empty())return false;
+    hearing::Store db;auto k=key(config.identity,config.duration);
+    if(!database(db)||!db.prepare(k,sig)){message(L"Could not open local transcript storage.");return false;}
+    {
+        std::lock_guard<std::mutex> g(lock);status.total=(unsigned)plan.size();
+    }
+    std::vector<hearing::Speech> merged;unsigned drops=0;size_t text_bytes=0;unsigned fresh=0;double measured=0;
+    for(size_t i=0;i<plan.size();++i){
+        if(!wait_ready())return false;
+        auto chunk=plan[i];unsigned dropped=0;std::string body;bool found=false;
+        if(!db.load(k,(unsigned)i,body,dropped,found)){message(L"Could not read the saved chunk.");return false;}
+        if(!found){
+            auto tick=Clock::now();
+            do{
+                if(!wait_ready())return false;
+                remove_output(box);message(L"Decoding the next local audio chunk…");
+                unsigned pre=chunk.start>=1000?1000:0;
+                auto cmd=L"ffmpeg.exe -nostdin -v error -xerror -n -protocol_whitelist file -f mov -ss "+time_arg(chunk.start-pre)+
+                    L" -i source"+std::to_wstring(chunk.file)+L".media -ss "+time_arg(pre)+L" -t "+time_arg(chunk.end-chunk.start)+
+                    L" -map 0:a:0 -vn -sn -dn -map_metadata -1 -map_metadata:s:a -1 -map_chapters -1 -ac 1 -ar 16000 -c:a pcm_s16le speech.wav";
+                rc=run(box,cmd,false);if(rc==-2)continue;
+                if(rc){message(L"Offline audio decoding failed. Finished chunks were kept.");return false;}
+                message(L"Listening locally on CPU…");
+                rc=run(box,L"MANTRA-Hearing.exe transcribe"+args,true);
+            }while(rc==-2);
+            if(rc||cancel){message(L"Offline transcription stopped. Finished chunks were kept.");return false;}
+            std::string counts;
+            if(!read_small(box.dir/L"result.tsv",body,ST_TRANSCRIPT_BYTES)||!read_small(box.dir/L"result.count",counts,16)){message(L"Invalid worker result.");return false;}
+            char*end=nullptr;auto d=strtoul(counts.c_str(),&end,10);
+            if(counts.empty()||*end||d>UINT32_MAX)return false;dropped=(unsigned)d;
+            std::vector<hearing::Speech> verify;
+            if(!hearing::decode(body,chunk.end-chunk.start,verify)||!db.save(k,(unsigned)i,body,dropped)){message(L"Could not validate or save the local chunk.");return false;}
+            remove_output(box);++fresh;measured+=std::chrono::duration<double>(Clock::now()-tick).count();
+        }
+        std::vector<hearing::Speech> part;if(!hearing::decode(body,chunk.end-chunk.start,part))return false;
+        hearing::merge(merged,part,plan,i);drops+=dropped;
+        text_bytes+=body.size();if(merged.size()>ST_TRANSCRIPT_SEGMENTS||text_bytes>ST_TRANSCRIPT_BYTES){message(L"Transcript exceeds the local size limit.");return false;}
+        {
+            std::lock_guard<std::mutex> g(lock);status.done=(unsigned)i+1;
+            status.elapsed=(unsigned)std::chrono::duration_cast<std::chrono::seconds>(Clock::now()-start).count();
+            status.eta=fresh?(unsigned)std::min<double>(UINT32_MAX,measured/fresh*(plan.size()-i-1)):0;
+        }
+    }
+    std::stable_sort(merged.begin(),merged.end(),[](auto&a,auto&b){return a.start<b.start;});
+    drops+=hearing::filter(merged);
+    if(!wait_ready())return false;
+    message(L"Suggesting scenes from the local transcript…");
+    std::vector<StorySegment> segments;for(auto &x:merged)segments.push_back({x.start,x.end,x.text.c_str()});
+    std::vector<StoryProposal> proposals(config.duration/story_suggest_defaults().min_scene_ms+1);
+    auto stopped=[](void*)->int{return cancel?1:0;};
+    int count=story_suggest_cancel(segments.data(),segments.size(),config.duration,config.existing,config.existing_count,nullptr,proposals.data(),proposals.size(),stopped,nullptr);
+    if(count<0)return false;proposals.resize(count);
+    {std::lock_guard<std::mutex> g(lock);completed=std::move(proposals);status.segments=(unsigned)segments.size();status.dropped=drops;}
+    message(L"Local transcript ready; no scenes were saved.");return true;
+}
+DWORD WINAPI worker(void*){
+    SetThreadPriority(GetCurrentThread(),THREAD_MODE_BACKGROUND_BEGIN);
+    bool ok=false;try{ok=work();}catch(...){message(L"Local transcription failed. Finished chunks were kept.");}
+    std::lock_guard<std::mutex> g(lock);status.running=0;status.success=ok&&!cancel;status.paused=0;
+    if(cancel)wcscpy(status.status,L"Cancelled. Finished chunks were kept.");
+    SetThreadPriority(GetCurrentThread(),THREAD_MODE_BACKGROUND_END);return 0;
+}
+}
+extern "C" int hearing_start(const HearingConfig*c){
+    if(!c||!c->identity[0]||!c->duration||!c->file_count||c->file_count>HEAR_MAX_FILES||c->existing_count>128||c->language>2||!c->threads||c->threads>128)return 0;
+    std::lock_guard<std::mutex> g(lock);if(status.running)return 0;
+    if(thread){WaitForSingleObject(thread,INFINITE);CloseHandle(thread);thread=nullptr;}
+    config=*c;completed.clear();status={};cancel=false;pause=false;
+    job_began=Clock::now();status.running=1;wcscpy(status.status,L"Starting local transcription…");
+    thread=CreateThread(nullptr,0,worker,nullptr,0,nullptr);
+    if(!thread){status.running=0;return 0;}return 1;
+}
+extern "C" void hearing_status(HearingStatus*s){std::lock_guard<std::mutex> g(lock);*s=status;if(s->running)s->elapsed=(unsigned)std::chrono::duration_cast<std::chrono::seconds>(Clock::now()-job_began).count();}
+extern "C" void hearing_pause(int on){std::lock_guard<std::mutex> g(lock);if(status.running){pause=on!=0;status.paused=on!=0;}}
+extern "C" void hearing_cancel(){cancel=true;pause=false;}
+extern "C" void hearing_shutdown(){hearing_cancel();if(thread){WaitForSingleObject(thread,INFINITE);CloseHandle(thread);thread=nullptr;}completed.clear();}
+extern "C" int hearing_result(const WCHAR*id,unsigned duration,StoryProposal*out,size_t cap){
+    std::lock_guard<std::mutex> g(lock);
+    if(!status.success||duration!=config.duration||wcscmp(id,config.identity)||cap<completed.size())return -1;
+    std::copy(completed.begin(),completed.end(),out);return (int)completed.size();
+}
+extern "C" int hearing_delete(const WCHAR*id,unsigned duration){
+    std::lock_guard<std::mutex> g(lock);if(status.running)return 0;
+    try{hearing::Store db;if(!database(db)||!db.reset(key(id,duration)))return 0;
+        if(duration==config.duration&&!wcscmp(id,config.identity)){completed.clear();status={};}return 1;
+    }catch(...){return 0;}
+}

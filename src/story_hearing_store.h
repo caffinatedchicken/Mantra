@@ -1,0 +1,34 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#pragma once
+#include "local_sqlite.h"
+#include "story_hearing_core.h"
+namespace hearing {
+class Store:public LocalSqlite {
+    static int value(void*p,int n,char**v,char**){if(n==1&&v[0])*static_cast<std::string*>(p)=v[0];return 0;}
+    bool get(const std::string&q,std::string&v){return query(q,value,&v);}
+public:
+    bool open(const std::string&p){return connect(p,"CREATE TABLE IF NOT EXISTS hearing_meta(book TEXT PRIMARY KEY, signature TEXT NOT NULL);CREATE TABLE IF NOT EXISTS hearing_chunks(book TEXT NOT NULL,idx INTEGER NOT NULL,body TEXT NOT NULL,dropped INTEGER NOT NULL,PRIMARY KEY(book,idx));");}
+    bool reset(const std::string&key){
+        auto k=literal(key);if(!query("BEGIN IMMEDIATE"))return false;
+        if(query("DELETE FROM hearing_chunks WHERE book="+k+";DELETE FROM hearing_meta WHERE book="+k+";")&&query("COMMIT"))return true;
+        query("ROLLBACK");return false;
+    }
+    bool prepare(const std::string&key,const std::string&sig){
+        auto k=literal(key);if(!query("BEGIN IMMEDIATE"))return false;
+        std::string old;bool ok=get("SELECT signature FROM hearing_meta WHERE book="+k,old);
+        if(ok&&old!=sig)ok=query("DELETE FROM hearing_chunks WHERE book="+k+";DELETE FROM hearing_meta WHERE book="+k+";INSERT INTO hearing_meta VALUES("+k+","+literal(sig)+");");
+        if(ok&&query("COMMIT"))return true;query("ROLLBACK");return false;
+    }
+    bool load(const std::string&key,unsigned idx,std::string&body,unsigned&dropped,bool&found){
+        auto where=" WHERE book="+literal(key)+" AND idx="+std::to_string(idx);std::string n,length;
+        found=false;if(!get("SELECT dropped FROM hearing_chunks"+where,n))return false;
+        if(n.empty())return true;
+        char*end=nullptr;auto d=strtoul(n.c_str(),&end,10);if(*end||d>UINT32_MAX)return false;
+        dropped=(unsigned)d;found=true;if(!get("SELECT length(CAST(body AS BLOB)) FROM hearing_chunks"+where,length)||length.empty()||strtoull(length.c_str(),nullptr,10)>ST_TRANSCRIPT_BYTES)return false;return get("SELECT body FROM hearing_chunks"+where,body);
+    }
+    bool save(const std::string&key,unsigned idx,const std::string&body,unsigned dropped){
+        if(body.size()>ST_TRANSCRIPT_BYTES)return false;
+        return query("INSERT INTO hearing_chunks VALUES("+literal(key)+","+std::to_string(idx)+","+literal(body)+","+std::to_string(dropped)+")");
+    }
+};
+}

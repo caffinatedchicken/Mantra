@@ -1,0 +1,143 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#pragma once
+#include <algorithm>
+#include <cmath>
+#include <cstdint>
+#include <fstream>
+#include <string>
+#include <vector>
+#include <sstream>
+#include <limits>
+#include "story_transcript.h"
+
+namespace hearing {
+constexpr unsigned chunk_ms=600000, overlap_ms=3000;
+struct Chunk { unsigned file, start, end, offset; };
+struct Speech { unsigned start,end; std::string text; };
+inline std::vector<Chunk> plan(const std::vector<unsigned>&files) {
+    std::vector<Chunk> r; uint64_t base=0;
+    for(unsigned i=0;i<files.size();++i){
+        if(!files[i] || base+files[i]>UINT32_MAX)return {};
+        for(unsigned start=0;;) {
+            unsigned end=unsigned(std::min<uint64_t>(uint64_t(start)+chunk_ms,files[i]));
+            r.push_back({i,start,end,unsigned(base)});
+            if(end==files[i])break;
+            start=end-overlap_ms;
+        }
+        base+=files[i];
+    }
+    return r;
+}
+inline uint32_t le(const unsigned char *p){return uint32_t(p[0])|(uint32_t(p[1])<<8)|(uint32_t(p[2])<<16)|(uint32_t(p[3])<<24);}
+inline bool wav(const std::string &path,std::vector<float>&out) {
+    std::ifstream f(path,std::ios::binary|std::ios::ate);
+    auto n=f.tellg(); if(n<44 || n>int64_t(2)*16000*(chunk_ms/1000+1)+65536)return false;
+    f.seekg(0);std::vector<unsigned char>b((size_t)n);
+    if(!f.read((char*)b.data(),n)||memcmp(b.data(),"RIFF",4)||memcmp(b.data()+8,"WAVE",4)||le(b.data()+4)+uint64_t(8)!=b.size())return false;
+    bool fmt=false;
+    for(size_t p=12;p+8<=b.size();){
+        unsigned len=le(&b[p+4]);size_t d=p+8;
+        if(len>b.size()-d)return false;
+        if(!memcmp(&b[p],"fmt ",4)){
+            if(len<16||b[d]!=1||b[d+1]||b[d+2]!=1||b[d+3]||le(&b[d+4])!=16000||le(&b[d+8])!=32000||b[d+12]!=2||b[d+13]||b[d+14]!=16||b[d+15])return false;
+            fmt=true;
+        }else if(!memcmp(&b[p],"data",4)){
+            if(!fmt||len%2||!len)return false;
+            out.resize(len/2);
+            for(size_t i=0;i<out.size();++i){unsigned x=b[d+i*2]|unsigned(b[d+i*2+1])<<8;out[i]=float((x<32768?int(x):int(x)-65536))/32768.f;}
+            return true;
+        }
+        p=d+len+(len&1);
+    }
+    return false;
+}
+// Conservative stationary-audio gate. Learned VAD is still required for real jobs.
+// A steady tone, stationary noise, and silence are not speech evidence.
+inline bool energy_speech(const std::vector<float>&s){
+    constexpr size_t frame=320, block=25;
+    for(size_t k=0;k+frame*block<=s.size();k+=frame*block){
+        double lo=1,hi=0,avg=0;
+        for(size_t j=0;j<block;++j){double e=0;for(size_t i=0;i<frame;++i){double x=s[k+j*frame+i];e+=x*x;}e=std::sqrt(e/frame);lo=std::min(lo,e);hi=std::max(hi,e);avg+=e;}
+        if(hi>.008 && avg/block>.002 && hi>3*lo+.006)return true;
+    }
+    return false;
+}
+inline std::vector<std::string> words(const std::string&s){
+    std::vector<std::string> r;std::string t;
+    const auto *p=(const unsigned char*)s.data(),*end=p+s.size();
+    while(p<end){const auto *start=p;unsigned c=st_suggest_cp(&p,end);
+        if(c!=0xfffd&&st_suggest_wordchar(c)&&!(c>=0x2190&&c<=0x2bff)&&!(c>=0x1f000&&c<=0x1faff)){
+            if(c>='A'&&c<='Z')t+=char(c+32);else t.append((const char*)start,(size_t)(p-start));
+        }else if(!t.empty()){r.push_back(t);t.clear();}
+    }
+    if(!t.empty())r.push_back(t);return r;
+}
+inline std::string normalized(const std::string&s){std::string r;for(auto&w:words(s)){if(!r.empty())r+=' ';r+=w;}return r;}
+inline bool loop(const std::vector<std::string>&w){
+    for(size_t i=0;i<w.size();++i)for(size_t n=1;n<=12&&i+3*n<=w.size();++n)
+        if(std::equal(w.begin()+i,w.begin()+i+n,w.begin()+i+n)&&std::equal(w.begin()+i,w.begin()+i+n,w.begin()+i+2*n))return true;
+    return false;
+}
+inline bool filler(const std::string&s){
+    static const char *exact[]={"thank you for watching","thanks for watching","please subscribe","subscribe to my channel"};
+    for(auto t:exact)if(s==t)return true;
+    return s=="subtitles by"||s.rfind("subtitles by ",0)==0;
+}
+inline bool sound_only(const std::string &s){
+    auto a=s.find_first_not_of(" \t\r\n"),b=s.find_last_not_of(" \t\r\n");
+    if(a==std::string::npos)return true;
+    if((s[a]=='['&&s[b]==']')||(s[a]=='('&&s[b]==')')){
+        auto t=normalized(s);static const char* tags[]={"music","applause","silence","noise","instrumental","background music","sound effect","laughter","inaudible"};
+        for(auto tag:tags)if(t==tag)return true;
+    }
+    auto t=s;for(auto mark:{"♪","♫","♬"})for(size_t p;(p=t.find(mark))!=std::string::npos;)t.erase(p,strlen(mark));
+    return words(t).empty();
+}
+inline bool valid_text(const std::string&s){
+    for(size_t i=0;i<s.size();){auto c=(unsigned char)s[i];if(c<32&&c!=' '&&c!='\t'&&c!='\n'&&c!='\r')return false;
+        unsigned n=st_tr_utf8((const unsigned char*)s.data()+i,s.size()-i);if(!n)return false;i+=n;}
+    return !s.empty()&&s.size()<=ST_TRANSCRIPT_TEXT;
+}
+inline unsigned filter(std::vector<Speech>&s){
+    std::vector<bool> bad(s.size());std::vector<std::string> norm(s.size());unsigned dropped=0;
+    for(size_t i=0;i<s.size();++i){
+        auto &x=s[i];auto w=words(x.text);norm[i]=normalized(x.text);
+        uint64_t ms=x.end>x.start?x.end-x.start:0;
+        bad[i]=!ms||!valid_text(x.text)||sound_only(x.text)||loop(w)||uint64_t(w.size())*1000>8*ms+2000||(ms>=6000&&uint64_t(w.size())*4000<ms);
+    }
+    // Check neighbouring actual speech, not punctuation or rejected sound tags.
+    for(size_t i=0;i<s.size();++i)if(!bad[i]&&filler(norm[i])){
+        bool near=false;
+        for(size_t j=i;j>0;){--j;if(uint64_t(s[j].end)+2000<s[i].start)break;if(!bad[j]&&!filler(norm[j])){near=true;break;}}
+        for(size_t j=i+1;!near&&j<s.size()&&uint64_t(s[i].end)+2000>=s[j].start;++j)if(!bad[j]&&!filler(norm[j]))near=true;
+        if(!near)bad[i]=true;
+    }
+    for(size_t i=0;i<s.size();){size_t j=i+1;while(j<s.size()&&!norm[i].empty()&&norm[j]==norm[i]&&uint64_t(s[j-1].end)+3000>=s[j].start)++j;if(j-i>=3)for(size_t k=i;k<j;k++)bad[k]=true;i=j;}
+    size_t n=0;for(size_t i=0;i<s.size();++i){if(bad[i])++dropped;else {if(n!=i)s[n]=std::move(s[i]);++n;}}s.resize(n);return dropped;
+}
+inline std::string encode(const std::vector<Speech>&s){
+    std::string r;for(auto &x:s){r+=std::to_string(x.start)+'\t'+std::to_string(x.end)+'\t';
+        for(char c:x.text)r+=c=='\t'||c=='\r'||c=='\n'?' ':c;r+='\n';}return r;
+}
+inline bool decode(const std::string&s,unsigned duration,std::vector<Speech>&out){
+    if(s.empty())return true;
+    auto t=story_transcript_parse((const unsigned char*)s.data(),s.size(),ST_TR_TSV,duration,nullptr,nullptr);
+    bool ok=!t.error&&!t.skipped_invalid&&!t.dropped_past_end&&!t.truncated;
+    if(ok)for(size_t i=0;i<t.count;++i){auto &x=t.segments[i];if(x.end_ms>duration){ok=false;break;}out.push_back({x.start_ms,x.end_ms,x.text});}
+    story_transcript_free(&t);return ok;
+}
+// Assign ownership by overlap midpoint; this chooses the chunk farthest from its edge.
+inline void merge(std::vector<Speech>&out,const std::vector<Speech>&s,const std::vector<Chunk>&p,size_t i){
+    auto c=p[i];unsigned low=c.start,high=c.end;
+    if(i&&p[i-1].file==c.file)low+=overlap_ms/2;
+    if(i+1<p.size()&&p[i+1].file==c.file)high-=overlap_ms/2;
+    for(auto x:s){
+        if(x.end>c.end-c.start||x.start>=x.end)continue;
+        unsigned mid=c.start+x.start+(x.end-x.start)/2;
+        if(mid<low||mid>=high)continue;
+        x.start+=c.offset+c.start;x.end+=c.offset+c.start;
+        if(!out.empty()&&x.start<out.back().end&&normalized(x.text)==normalized(out.back().text))continue;
+        out.push_back(std::move(x));
+    }
+}
+}
