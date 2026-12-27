@@ -9,6 +9,8 @@ cc -std=c11 -O2 tests/world.c -lm -o "$out/world"
 "$out/world"
 cc -std=c11 -O2 tests/story.c -lm -o "$out/story"
 "$out/story"
+cc -std=c11 -O2 tests/story_suggest.c -o "$out/story_suggest"
+"$out/story_suggest"
 c++ -std=c++17 tests/story_store.cpp -ldl -o "$out/story_store"
 "$out/story_store" "$out/scores.db"
 for test in book shelf metadata_results metadata_fetch brainz_retry lyrics_text; do
