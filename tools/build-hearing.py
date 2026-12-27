@@ -14,7 +14,7 @@ out=pathlib.Path("build/hearing-objects");out.mkdir(parents=True,exist_ok=True)
 def compiler(cpp):
     return [os.environ.get("ZIG","zig"),"c++" if cpp else "cc","-target","x86_64-windows-gnu"] if win else [os.environ.get("CXX" if cpp else "CC","g++" if cpp else "gcc")]
 flags=["-O2","-DNDEBUG","-DGGML_USE_CPU",'-DGGML_VERSION="0.9.4"','-DGGML_COMMIT="vendored"','-DWHISPER_VERSION="1.8.2"']+["-I"+str(x) for x in (base/"include",base/"ggml/include",gg,cpu)]
-flags+=["-D_CRT_SECURE_NO_WARNINGS","-D_USE_MATH_DEFINES","-DM_PI=3.14159265358979323846"] if win else ["-D_GNU_SOURCE","-pthread"]
+flags+=["-D_CRT_SECURE_NO_WARNINGS","-DM_PI=3.14159265358979323846"] if win else ["-D_GNU_SOURCE","-pthread"]
 def compile_one(item):
     i,p=item;cpp=p.suffix==".cpp";obj=out/(str(i)+".o")
     subprocess.run(compiler(cpp)+["-std=c++17" if cpp else "-std=gnu11"]+flags+["-c",str(p),"-o",str(obj)],check=True)

@@ -107,10 +107,10 @@ inline unsigned filter(std::vector<Speech>&s){
     }
     // Check neighbouring actual speech, not punctuation or rejected sound tags.
     for(size_t i=0;i<s.size();++i)if(!bad[i]&&filler(norm[i])){
-        bool near=false;
-        for(size_t j=i;j>0;){--j;if(uint64_t(s[j].end)+2000<s[i].start)break;if(!bad[j]&&!filler(norm[j])){near=true;break;}}
-        for(size_t j=i+1;!near&&j<s.size()&&uint64_t(s[i].end)+2000>=s[j].start;++j)if(!bad[j]&&!filler(norm[j]))near=true;
-        if(!near)bad[i]=true;
+        bool neighboring_speech=false;
+        for(size_t j=i;j>0;){--j;if(uint64_t(s[j].end)+2000<s[i].start)break;if(!bad[j]&&!filler(norm[j])){neighboring_speech=true;break;}}
+        for(size_t j=i+1;!neighboring_speech&&j<s.size()&&uint64_t(s[i].end)+2000>=s[j].start;++j)if(!bad[j]&&!filler(norm[j]))neighboring_speech=true;
+        if(!neighboring_speech)bad[i]=true;
     }
     for(size_t i=0;i<s.size();){size_t j=i+1;while(j<s.size()&&!norm[i].empty()&&norm[j]==norm[i]&&uint64_t(s[j-1].end)+3000>=s[j].start)++j;if(j-i>=3)for(size_t k=i;k<j;k++)bad[k]=true;i=j;}
     size_t n=0;for(size_t i=0;i<s.size();++i){if(bad[i])++dropped;else {if(n!=i)s[n]=std::move(s[i]);++n;}}s.resize(n);return dropped;
