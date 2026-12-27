@@ -112,7 +112,7 @@ bool work(){
     int rc;
     do{if(!wait_ready())return false;rc=run(box,L"MANTRA-Hearing.exe validate"+args,true);}while(rc==-2);
     if(rc){message(rc==2?L"Invalid or unsupported speech model (Whisper GGML required).":rc==3?L"Invalid or unsupported VAD model.":rc==4?L"This speech model does not support Danish.":L"Model validation failed in the offline worker.");return false;}
-    std::vector<unsigned> durations;std::string sig="hearing-v1/"+model_sha+"/"+vad_sha+"/"+std::to_string(config.language);
+    std::vector<unsigned> durations;std::string sig="hearing-v2/"+model_sha+"/"+vad_sha+"/"+std::to_string(config.language);
     uint64_t total=0,total_bytes=0;
     message(L"Preparing local audio files in book order…");
     for(unsigned i=0;i<config.file_count;i++){

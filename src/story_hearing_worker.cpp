@@ -36,7 +36,7 @@ int main(int argc,char**argv){
         std::vector<float> audio;if(!hearing::wav("speech.wav",audio))return 5;
         std::vector<hearing::Speech> result;unsigned dropped=0;
         if(hearing::energy_speech(audio)){
-            auto v=whisper_vad_default_params();v.max_speech_duration_s=28.0f;
+            auto v=whisper_vad_default_params();v.max_speech_duration_s=28.0f;v.min_silence_duration_ms=500;
             std::unique_ptr<whisper_vad_segments,decltype(&whisper_vad_free_segments)> regions(
                 whisper_vad_segments_from_samples(vad.get(),v,audio.data(),(int)audio.size()),whisper_vad_free_segments);
             if(!regions)return 5;
@@ -45,11 +45,18 @@ int main(int argc,char**argv){
             p.print_progress=p.print_realtime=p.print_special=p.print_timestamps=false;
             p.language=language==2?"da":(language==1||!multilingual)?"en":"auto";
             p.detect_language=false;
+            std::vector<hearing::AudioRange> speech;
             for(int i=0;i<whisper_vad_segments_n_segments(regions.get());++i){
                 auto a=whisper_vad_segments_get_segment_t0(regions.get(),i),b=whisper_vad_segments_get_segment_t1(regions.get(),i);
                 if(!std::isfinite(a)||!std::isfinite(b)||a<0||b<=a)continue;
                 size_t start=(size_t)std::min<double>(audio.size(),a*160.0),end=(size_t)std::min<double>(audio.size(),b*160.0);
-                if(end<=start)continue;
+                if(end>start)speech.push_back({start,end});
+            }
+            // Group short VAD regions in the original audio, not a compressed
+            // speech-only buffer: Whisper's local centisecond times still map
+            // to the same chunk by adding this exact window's sample offset.
+            for(auto window:hearing::speech_windows(std::move(speech),audio.size())){
+                size_t start=window.start,end=window.end;
                 if(whisper_full(ctx.get(),p,audio.data()+start,(int)(end-start)))return 5;
                 for(int j=0;j<whisper_full_n_segments(ctx.get());++j){
                     if(whisper_full_get_segment_no_speech_prob(ctx.get(),j)>p.no_speech_thold){++dropped;continue;}

@@ -12,6 +12,32 @@
 
 namespace hearing {
 constexpr unsigned chunk_ms=600000, overlap_ms=3000;
+constexpr size_t whisper_window_samples=28*16000, speech_gap_samples=16000;
+struct AudioRange { size_t start,end; };
+// Preserve original sample offsets. Coalesce only nearby speech, leaving long
+// non-speech gaps out; never feed more than 28 s into one Whisper call.
+inline std::vector<AudioRange> speech_windows(std::vector<AudioRange> regions,size_t samples){
+    std::sort(regions.begin(),regions.end(),[](auto a,auto b){return a.start<b.start;});
+    std::vector<AudioRange> unioned,out;
+    for(auto r:regions){
+        r.start=std::min(r.start,samples);r.end=std::min(r.end,samples);
+        if(r.start>=r.end)continue;
+        if(!unioned.empty()&&r.start<=unioned.back().end)
+            unioned.back().end=std::max(unioned.back().end,r.end);
+        else unioned.push_back(r);
+    }
+    for(auto r:unioned){
+        if(!out.empty()&&r.start-out.back().end<=speech_gap_samples&&r.end-out.back().start<=whisper_window_samples){
+            out.back().end=r.end;continue;
+        }
+        // VAD padding can produce a region slightly longer than its limit.
+        while(r.end-r.start>whisper_window_samples){
+            out.push_back({r.start,r.start+whisper_window_samples});r.start+=whisper_window_samples;
+        }
+        out.push_back(r);
+    }
+    return out;
+}
 struct Chunk { unsigned file, start, end, offset; };
 struct Speech { unsigned start,end; std::string text; };
 inline std::vector<Chunk> plan(const std::vector<unsigned>&files) {
@@ -74,8 +100,18 @@ inline std::vector<std::string> words(const std::string&s){
 }
 inline std::string normalized(const std::string&s){std::string r;for(auto&w:words(s)){if(!r.empty())r+=' ';r+=w;}return r;}
 inline bool loop(const std::vector<std::string>&w){
-    for(size_t i=0;i<w.size();++i)for(size_t n=1;n<=12&&i+3*n<=w.size();++n)
-        if(std::equal(w.begin()+i,w.begin()+i+n,w.begin()+i+n)&&std::equal(w.begin()+i,w.begin()+i+n,w.begin()+i+2*n))return true;
+    // Ordinary emphatic dialogue may repeat a short unit three times. Reject
+    // only a dominant repeated run, with stronger evidence for shorter units.
+    for(size_t i=0;i<w.size();++i)for(size_t n=1;n<=12&&i+3*n<=w.size();++n){
+        size_t repeats=1;
+        while(i+(repeats+1)*n<=w.size()&&
+              std::equal(w.begin()+i,w.begin()+i+n,w.begin()+i+repeats*n))++repeats;
+        size_t covered=repeats*n,minimum=n==1?5:n==2?4:3;
+        // A whole segment consisting of three identical two-word phrases is
+        // still a loop (the existing "trees leaves" regression).
+        bool entire_pair_loop=n==2&&repeats==3&&covered==w.size();
+        if((repeats>=minimum||entire_pair_loop)&&covered*5>=w.size()*3)return true;
+    }
     return false;
 }
 inline bool filler(const std::string&s){
