@@ -4,6 +4,8 @@ This preview extends Worlds Beyond. It keeps the portable player's 0.58 version 
 
 ## First listening pass
 
+To try the river on its own, enable the soundtrack, set Start to 00:00:00 and World to River, leave Music and Ambience empty and click **Save scene at time**. Look for River in the timeline and **Ready** above it. **Match music** only searches the local music library. An extra clip plays on top of the selected world, so remove any previously imported water clip from this scene when comparing. The River preset generates two independent streams, panned left and right, without birds or leaves. Previously saved World Forge mixes keep their own layer lists.
+
 1. Open a local M4B, press Play, pause and open Story Engine. Keep standalone Soundscapes stopped to hear just this mix.
 2. Check **Enable soundtrack**. Enter **0** for Start, choose Forest and save. Enter **15** and choose Tavern, then save again. Enter **30**, click **Clear layers** and save. The last scene should show Silence.
 3. Select the first row and use **Go to**, resume and listen. Try both directions at 1× and 1.5×. The forest should start fading into the tavern at book second 15. After book second 30, allow the last sound and reverb to decay. Pause should stop the layers with the book. Check that the quietest words remain clear.
