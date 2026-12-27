@@ -52,6 +52,44 @@ static void subtitles(void){
     r=parse("0\t1000\tvalid\n2000\t1000\treversed\n2000\t2000\tzero\ninvalid\n",ST_TR_TSV,5000);
     assert(!r.error && r.count==1 && r.skipped_invalid==3);story_transcript_free(&r);
 }
+static void messy_subtitles(void){
+    // No blank separators: recover the exact times, without leaking indices
+    // or timestamps into the earlier cue. Both numbered and index-free SRT.
+    StoryTranscript r=parse("1\n00:00:01,000 --> 00:00:03,000\nThe tavern.\n2\n"
+        "00:00:05,000 --> 00:00:07,000\nThe forest.",ST_TR_SRT,8000);
+    assert(!r.error && r.count==2 && r.read==2 && !r.skipped_invalid);
+    assert(r.segments[0].start_ms==1000 && r.segments[0].end_ms==3000 &&
+           !strcmp(r.segments[0].text,"The tavern."));
+    assert(r.segments[1].start_ms==5000 && r.segments[1].end_ms==7000 &&
+           !strcmp(r.segments[1].text,"The forest."));story_transcript_free(&r);
+    const char *late="00:00:01.000 --> 00:00:03.000\r\n42\r\nHe counted.\r\n"
+        "00:10:00.001 --> 00:10:02.000\r\nThe crypt.\r\n99";
+    r=parse(late,ST_TR_SRT,603000);
+    assert(!r.error && r.count==2 && !r.skipped_invalid);
+    assert(!strcmp(r.segments[0].text,"42 He counted.") &&
+           r.segments[1].start_ms==600001 && !strcmp(r.segments[1].text,"The crypt. 99"));
+    story_transcript_free(&r);
+    error(parse(late,ST_TR_SRT,5000),ST_TR_EDITION);
+    r=parse("1\n00:00:01,000 --> 00:00:01,000\n2\n00:00:05,000 --> 00:00:07,000\nForest",
+        ST_TR_SRT,8000);
+    assert(!r.error && r.read==2 && r.count==1 && r.skipped_invalid==1 &&
+           r.segments[0].start_ms==5000);story_transcript_free(&r);
+    error(parse("00:00:01,000 --> 00:00:03,000\nTavern\n2\n1194:00:00,000 --> 1194:00:01,000\nCrypt",
+        ST_TR_SRT,UINT_MAX),ST_TR_TIME);
+    r=parse("WEBVTT\n00:00:01.000 --> 00:00:03.000\nThe tavern.\n\n"
+        "00:05.000 --> 00:07.000\nThe forest.",ST_TR_VTT,8000);
+    assert(!r.error && r.count==2 && r.read==2 && !r.skipped_invalid &&
+           r.segments[0].start_ms==1000 && !strcmp(r.segments[0].text,"The tavern.") &&
+           r.segments[1].start_ms==5000);story_transcript_free(&r);
+    r=parse("WEBVTT\nKind: captions\nNOTE timing inside comment\n00:01.000 --> 00:02.000\nIgnore\n\n"
+        "first-id\n00:03.000 --> 00:04.000\nForest",ST_TR_VTT,5000);
+    assert(!r.error && r.count==1 && r.segments[0].start_ms==3000);story_transcript_free(&r);
+    r=parse("0\t1000\tinn&apos;s inn&#8217;s inn&#x2019;s &#x1F600; &#160;x &#0; &#xD800; &#1114112;",
+        ST_TR_TSV,2000);
+    assert(!r.error && r.count==1 &&
+           !strcmp(r.segments[0].text,"inn's inn’s inn’s 😀  x &#0; &#xD800; &#1114112;"));
+    story_transcript_free(&r);
+}
 static void order_edition_limits(void){
     StoryTranscript r=parse("20\t400\tz\n0\t500\tfirst\n20\t400\ta\n20\t400\tz\n20\t500\tz\n",ST_TR_TSV,1000);
     assert(!r.error && r.count==4 && r.duplicates==1);
@@ -78,8 +116,8 @@ static unsigned rng=12345;
 static unsigned random_number(void){rng=rng*1664525u+1013904223u;return rng;}
 static int cancel(void *p){return ++*(unsigned*)p>=2;}
 static void mutations(void){
-    const char *seeds[]={"WEBVTT\n\nNOTE anything\n\n00:01.000 --> 00:02.000\n<v x>forest &amp; trees\n",
-        "5\r\n00:00:01,000 --> 00:01:00,000\r\n{\\an8}<i>snow</i>\r\n",
+    const char *seeds[]={"WEBVTT\n00:01.000 --> 00:02.000\n<v x>forest &amp; trees &#x2019;\n00:03.000 --> 00:04.000\ncrypt\n",
+        "5\r\n00:00:01,000 --> 00:01:00,000\r\n{\\an8}<i>snow</i>\r\n6\r\n00:01:01.000 --> 00:01:02.000\r\nforest",
         "0\t1000\tthe tavern\n19999999999999999999999999999999999999999\t123\tx\n"};
     for(unsigned i=0;i<6000;i++){
         unsigned f=i%3;const char *s=seeds[f];unsigned char buf[128];size_t n=strlen(s);
@@ -121,7 +159,7 @@ static void accept(void){
            !s.cues[127].music && !s.cues[127].bed);
 }
 int main(void){
-    encoding();subtitles();order_edition_limits();mutations();accept();
-    puts("PASS transcript encodings, subtitle formats, ordering, edition guard, limits, mutations and safe acceptance");
+    encoding();subtitles();messy_subtitles();order_edition_limits();mutations();accept();
+    puts("PASS transcript encodings, subtitle formats and missing separators, entities, ordering, edition guard, limits, mutations and safe acceptance");
     return 0;
 }

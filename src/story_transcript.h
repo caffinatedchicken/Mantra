@@ -82,6 +82,13 @@ static inline char *st_tr_line(char **p){
     *p=q;return s;
 }
 static inline int st_tr_blank(const char *p){while(st_tr_space(*p))p++;return !*p;}
+// Defer a numeric-only SRT line until we know if it is the next cue index.
+static inline int st_tr_index(const char *p){
+    while(st_tr_space(*p))p++;
+    if(*p<'0' || *p>'9')return 0;
+    while(*p>='0' && *p<='9')p++;
+    return st_tr_blank(p);
+}
 static inline int st_tr_prefix(const char *p,const char *s){
     size_t n=strlen(s);return !strncmp(p,s,n) && (!p[n] || st_tr_space(p[n]));
 }
@@ -107,7 +114,7 @@ static inline int st_tr_stamp(const char **p,StoryTranscriptFormat f,unsigned *m
         if(r<=0)return r;
         if(k!=2 || b>=60)return 0;
     }else if(f!=ST_TR_VTT || a>=60)return 0;
-    if(**p!=(f==ST_TR_SRT?',':'.'))return 0;
+    if(**p!='.' && (f!=ST_TR_SRT || **p!=','))return 0;
     (*p)++;r=st_tr_digits(p,&d,&k);if(r<=0)return r;
     if(k!=3)return 0;
     c=d;uint64_t t=((uint64_t)h*3600+a*60+b)*1000+c;
@@ -136,9 +143,26 @@ static inline int st_tr_tag(const char *p){
     return ((*p=='i'||*p=='b'||*p=='u'||*p=='v'||*p=='c') && (p[1]=='>'||p[1]=='.'||st_tr_space(p[1]))) ||
            (!strncmp(p,"font",4) && (p[4]=='>'||st_tr_space(p[4])));
 }
+// Decode a bounded numeric XML/HTML entity without guessing encodings,
+// introducing NUL bytes, or accepting invalid Unicode scalar values.
+static inline size_t st_tr_numeric_entity(const char *p,char out[4],unsigned *bytes){
+    if(p[0]!='&' || p[1]!='#')return 0;
+    const char *q=p+2;unsigned base=10,c=0,digits=0;
+    if(*q=='x' || *q=='X'){base=16;q++;}
+    while(*q && *q!=';'){
+        unsigned d=*q>='0' && *q<='9'?(unsigned)(*q-'0'):
+                   *q>='a' && *q<='f'?(unsigned)(*q-'a'+10):
+                   *q>='A' && *q<='F'?(unsigned)(*q-'A'+10):16;
+        if(++digits>16 || d>=base || c>(0x10ffffu-d)/base)return 0;
+        c=c*base+d;q++;
+    }
+    if(*q!=';' || !digits || !c || (c>=0xd800 && c<=0xdfff))return 0;
+    if(c<32 || (c>=127 && c<=160))c=' ';
+    *bytes=st_tr_encode(out,c);return (size_t)(q+1-p);
+}
 static inline void st_tr_text(StTrText *t,const char *p){
     if(t->n && *p)st_tr_append(t," ",1);
-    static const char *const entities[]={"&amp;","&lt;","&gt;","&quot;","&#39;","&nbsp;"};
+    static const char *const entities[]={"&amp;","&lt;","&gt;","&quot;","&apos;","&nbsp;"};
     static const char values[]="&<>\"' ";
     // Do not repeatedly search a malformed tail for a terminator.
     const char *no_angle=NULL,*no_brace=NULL,*end=p+strlen(p);
@@ -154,6 +178,9 @@ static inline void st_tr_text(StTrText *t,const char *p){
                 size_t n=strlen(entities[i]);if(!strncmp(p,entities[i],n)){st_tr_append(t,values+i,1);p+=n;found=1;break;}
             }
             if(found)continue;
+            char decoded[4];unsigned bytes=0;
+            size_t n=st_tr_numeric_entity(p,decoded,&bytes);
+            if(n){st_tr_append(t,decoded,bytes);p+=n;continue;}
         }
         unsigned n=st_tr_utf8((const unsigned char*)p,(size_t)(end-p));
         if(!n)break;st_tr_append(t,p,n);p+=n;
@@ -197,8 +224,13 @@ static inline StoryTranscript story_transcript_parse(const void *data,size_t byt
     char *cursor=buf,*line=st_tr_line(&cursor);
     if(f==ST_TR_VTT){
         if(!line || !st_tr_prefix(line,"WEBVTT")){r.error=ST_TR_FORMAT;goto finish;}
-        while((line=st_tr_line(&cursor)) && !st_tr_blank(line)){}
-        line=st_tr_line(&cursor);
+        // Some exporters omit the empty line after WEBVTT. Do not consume
+        // the first timing line (or a special block) as header metadata.
+        while((line=st_tr_line(&cursor)) && !st_tr_blank(line)){
+            if(st_tr_cancel(cancel,arg)){r.error=ST_TR_CANCELLED;goto finish;}
+            if(strstr(line,"-->") || st_tr_prefix(line,"NOTE") ||
+               st_tr_prefix(line,"STYLE") || st_tr_prefix(line,"REGION"))break;
+        }
     }
     while(line){
         if(st_tr_cancel(cancel,arg)){r.error=ST_TR_CANCELLED;goto finish;}
@@ -223,10 +255,24 @@ static inline StoryTranscript story_transcript_parse(const void *data,size_t byt
             if(ok)st_tr_text(&t,payload);
             line=st_tr_line(&cursor);
         }else if(line && !st_tr_blank(line)){
+            char *index=NULL;
             while((line=st_tr_line(&cursor)) && !st_tr_blank(line)){
-                if(ok)st_tr_text(&t,line);
                 if(st_tr_cancel(cancel,arg)){r.error=ST_TR_CANCELLED;goto finish;}
+                // Recover a missing blank separator, even after truncated
+                // text or an invalid cue. The outer loop owns this timing line.
+                if(strstr(line,"-->")){
+                    unsigned next_a,next_b;const char *unused=NULL;
+                    int next=st_tr_timing(line,f,&next_a,&next_b,&unused);
+                    if(next<0){r.error=ST_TR_TIME;goto finish;}
+                    if(next){index=NULL;break;}
+                }
+                if(index && ok)st_tr_text(&t,index);
+                index=NULL;
+                if(f==ST_TR_SRT && st_tr_index(line))index=line;
+                else if(ok)st_tr_text(&t,line);
             }
+            // A standalone number elsewhere is spoken text, not an index.
+            if(index && ok)st_tr_text(&t,index);
         }
         if(!ok){if(++r.read>ST_TRANSCRIPT_SEGMENTS){r.error=ST_TR_LIMIT;goto finish;}r.skipped_invalid++;}
         else if(!st_tr_add(&r,&rows,&n,&cap,a,b,&t))goto finish;
