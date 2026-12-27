@@ -3,6 +3,21 @@
 // Owned entirely by ScSynth, including a separate random stream per voice.
 // One retiring voice per slot gives room for overlapping scene changes.
 typedef struct {
+    double low,band;
+} WfBand;
+typedef struct {
+    double level,goal,pitch,phase,timbre;
+    unsigned left,syllables;
+    WfBand chest,mouth,air;
+} WfTalk;
+typedef struct {
+    double x,y,step,damping;
+} WfBubble;
+typedef struct {
+    union {
+        WfTalk talk[6];
+        WfBubble bubble[10];
+    };
     WorldLayer spec;
     uint32_t seed;
     double gain,goal,step,pan,level,pitch,age,length,next,cycle,move;
@@ -36,6 +51,9 @@ static void wf_trigger(WorldVoice *v){
     v->pitch=1+.24*variation*(wf_rand(v)-.5);
     v->level=1-.42*variation*wf_rand(v);
     v->move=(wf_rand(v)-.5)*.62*variation;
+    // Keep both river banks balanced. Variation still affects the current
+    // and bubble density without moving a whole bank on every restart.
+    if(v->spec.kind==W_RIVER){v->level=.88;v->move=0;}
     v->age=0;
     double length=3.0,gap=1;
     switch(v->spec.kind){
@@ -64,6 +82,73 @@ static double wf_trim(int kind){
     case W_TAVERN:case W_PORTAL:case W_ALIEN:case W_FALLS:return .88;
     default:return 1;
     }
+}
+// A few overlapping bursts of distant conversation. Each speaker rests
+// between phrases. Change the vocal resonances on syllable boundaries only.
+static double wf_band(WfBand *b,double x,double f,double damping){
+    b->low+=f*b->band;
+    b->band+=f*(x-b->low-damping*b->band);
+    return b->band;
+}
+static double wf_crowd(WorldVoice *v,double activity,double variation){
+    double sum=0;
+    for(int j=0;j<6;j++){
+        WfTalk *q=v->talk+j;
+        if(!q->left){
+            if(q->syllables){
+                --q->syllables;
+                q->left=(unsigned)(SC_RATE*(.075+.18*wf_rand(v)));
+                q->goal=.15+.85*wf_rand(v);
+                q->pitch=(105+22*j)*(1+variation*.35*(wf_rand(v)-.5))/SC_RATE;
+                q->timbre=wf_rand(v);
+            }else{
+                q->left=(unsigned)(SC_RATE*(.12+(.38+1.6*(1-activity))*wf_rand(v)));
+                q->goal=0;
+                q->syllables=2+(unsigned)(7*wf_rand(v));
+            }
+        }
+        --q->left;
+        q->level+=.0012*(q->goal*fmin(1,q->left/1200.)-q->level);
+        if(q->level<.0001)continue;
+        q->phase+=q->pitch;
+        double pulse=0;
+        if(q->phase>=1){
+            q->phase-=.88+.24*wf_rand(v);
+            pulse=5+4*wf_rand(v);
+        }
+        double x=pulse+2*wf_rand(v)-1;
+        double chest=wf_band(&q->chest,x,.025+.003*j,.49);
+        double mouth=wf_band(&q->mouth,x,.045+.051*q->timbre,.29);
+        double air=wf_band(&q->air,x,.143+.086*(1-q->timbre),.24);
+        sum+=q->level*(1.05*chest+.49*mouth+.105*air);
+    }
+    return sum;
+}
+// Air entrained by the current produces many brief, overlapping resonances.
+// Retire the quietest one and start its replacement at zero amplitude.
+static double wf_ripples(WorldVoice *v,double rate){
+    WfBubble *b=v->bubble;
+    if(wf_rand(v)*SC_RATE<rate){
+        double quiet=1e9;
+        WfBubble *q=b;
+        for(int i=0;i<10;i++){
+            double e=b[i].x*b[i].x+b[i].y*b[i].y;
+            if(e<quiet){quiet=e;q=b+i;}
+        }
+        double size=wf_rand(v),power=wf_rand(v);
+        q->step=(sc_tau/SC_RATE)*(440+2230*size*size);
+        q->damping=.045+.115*wf_rand(v);
+        q->x=0;
+        q->y=(.11+.49*power*power)*(1-.25*size);
+    }
+    double sum=0;
+    for(int i=0;i<10;i++){
+        WfBubble *q=b+i;
+        q->x+=q->step*q->y;
+        q->y-=q->step*(q->x+q->damping*q->y);
+        sum+=q->x;
+    }
+    return sum;
 }
 // Beds use slowly evolving filtered noise. Short gestures use paired impacts,
 // falling resonances or inharmonic partials. No recorded speech or samples.
@@ -101,10 +186,12 @@ static double wf_sound(WorldVoice *v){
     switch(k){
     case W_WIND:x=wave*(rumble+.20*wind+.40*wave*wf_osc(&v->a,235+125*wave+15*drift));break;
     case W_RIVER:{
-        // Soft current, scattered rising bubbles with changing pitch.
-        if(white>.99988-.00034*activity){v->b=1;v->c=340+610*wf_rand(v);v->a=0;}
-        v->b*=.9992;
-        x=.32*wind+.07*edge*wave+.39*rumble+1.65*v->b*(1-v->b)*wf_osc(&v->a,v->c*(1.34-.34*v->b));break;
+        if(white>.99980)v->detail=wf_rand(v);
+        v->detail*=.99978;
+        double rate=(175+470*activity)*(1+.2*drift+variation*v->detail);
+        swell=1+.32*drift;
+        x=.35*wind+.072*edge+.155*rumble+wf_ripples(v,rate);
+        break;
     }
     case W_FALLS:x=.57*rumble+.32*wind+.085*edge*wave;break;
     case W_FOREST:x=wave*(.85*rumble+.23*wind+.045*edge*wave);break;
@@ -129,21 +216,9 @@ static double wf_sound(WorldVoice *v){
         x=1.5*a*wf_osc(&v->a,f*(k==W_BIRD?1770+970*a:790+400*sin(23*t)));break;
     }
     case W_CITY:x=.47*rumble+.11*wind+.37*wf_osc(&v->a,255+95*motion)*wave;break;
-    case W_TAVERN:case W_MARKET:{
-        // A low room bed with independently phrased, muffled voices.
-        double murmur=0;
-        for(int j=0;j<3;j++){
-            double phrase=sin(sc_tau*(v->cycle*(3+j)+.31*j)+drift);
-            double syllable=sin(sc_tau*(v->cycle*(27+6*j)+.14*j)+2*phrase);
-            double hz=(109+36*j)*f*(1+.1*phrase+.035*syllable+.02*wind);
-            double *phase=j==0?&v->a:j==1?&v->b:&v->c;
-            double tone=wf_osc(phase,hz);
-            murmur+=(.54+.46*phrase)*(.64+.36*syllable)*
-                (tone+.46*sin(sc_tau*3*(*phase))+.23*sin(sc_tau*5*(*phase)));
-        }
-        x=.38*rumble+.105*wind+(k==W_MARKET?.62:.49)*murmur;
+    case W_TAVERN:case W_MARKET:
+        x=.26*rumble+.065*wind+(k==W_MARKET?1.32:.82)*wf_crowd(v,activity,variation);
         break;
-    }
     case W_FIRE:{
         if(white>.99988-.00046*drive*(.25+activity)*wave){
             v->b=.30+.70*wf_rand(v);

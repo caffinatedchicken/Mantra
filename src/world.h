@@ -58,7 +58,7 @@ static void world_profile(WorldMix *m,int id,int weight){
         {W_FOREST,W_LEAVES,W_BIRD},{W_DRONE,W_DOOR,W_WHISPER},{W_TRAIL,W_WIND},
         {W_WIND,W_STORM,W_STONE},{W_RUIN,W_DRIP,W_DRONE},{W_FIRE,W_TAVERN,W_WOOD},
         {W_SEA,W_WIND,W_WOOD},{W_FRIDGE,W_VENT,W_LIGHT,W_CART},{W_SHIP,W_REACTOR,W_MACHINE},
-        {W_TEMPLE,W_BOWL,W_CHANT},{W_FOREST,W_CRYSTAL,W_SPRITE},{W_RIVER,W_LEAVES,W_BIRD},
+        {W_TEMPLE,W_BOWL,W_CHANT},{W_FOREST,W_CRYSTAL,W_SPRITE},{W_RIVER,W_RIVER},
         {W_MARKET,W_HOOF,W_FORGE},{0}
     };
     // Mix for each scene, independently of slot order. Leave headroom for
@@ -66,12 +66,15 @@ static void world_profile(WorldMix *m,int id,int weight){
     static const int levels[WP_COUNT][4]={
         {62,39,48},{52,55,43},{46,46},{48,35,36},{49,48,31},{54,50,54},
         {45,32,55},{55,34,32,44},{52,39,34},{47,40,28},{59,37,48},
-        {48,29,44},{51,38,32},{0}
+        {34,34},{51,38,32},{0}
     },pan[]={-14,32,-40,48};
     world_enable(m);
     if((unsigned)id>=WP_COUNT)return;
     for(int j=0;j<4 && sounds[id][j];j++){
-        int i=world_add(m,sounds[id][j],levels[id][j]*weight/100,pan[j]);
+        // River-06: two independent currents. Equal-power pan at +/-70
+        // sends about 0.92 to the near ear and 0.39 to the other.
+        int position=id==WP_RIVER?(j?70:-70):pan[j];
+        int i=world_add(m,sounds[id][j],levels[id][j]*weight/100,position);
         if(i<0)break;
         WorldLayer *l=&m->layer[i];
         if(id==WP_CRYPT || id==WP_TEMPLE)l->v[W_REVERB]=76;

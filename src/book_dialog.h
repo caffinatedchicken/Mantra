@@ -27,10 +27,14 @@ static void book_enable(HWND h,int id,BOOL on){
     HWND control=GetDlgItem(h,id);
     if(!!IsWindowEnabled(control)!=!!on)EnableWindow(control,on);
 }
+static void book_seek(HWND,int,BOOL);
+#include "story_dialog.h"
 static void book_busy(HWND h,BOOL busy){
     book_enable(h,6133,!busy);book_enable(h,6135,FALSE);
     book_enable(h,6101,!busy);book_enable(h,6102,!busy);book_enable(h,6104,busy);
     if(!busy){
+        book_enable(h,6136,FALSE);
+        SetDlgItemTextW(h,6137,L"Open a book to edit its soundtrack.");
         book_ready=FALSE;book_enable(h,6103,TRUE);
         SetDlgItemTextW(h,6103,L"Play");
         const int disabled[]={6105,6106,6107,6108,6121,6123,6124,6128,6129,6130,6131,6132};
@@ -92,6 +96,7 @@ static void book_stop(void){
     book_checkpoint(book.position,book.state,TRUE);
     shelf_status(book_window,book.shelf,FALSE);
     book_busy(book_window,FALSE);
+    story_close();
     world_end_book();
     SetDlgItemTextW(book_window,6120,book.failure?book.failure:book_save_failed?L"Stopped. Could not save progress.":
         book.state==BOOK_FINISHED?L"Finished  ·  Play again from the beginning.":L"Stopped");
@@ -162,6 +167,7 @@ static void book_populate(HWND h){
     for(int i=6105;i<=6107;i++)book_enable(h,i,TRUE);
     mark_count=book_load_marks(book.identity,marks,book.duration);
     book_marks(h,0);book_ready=TRUE;
+    story_open_book(h);
 }
 static void book_progress(HWND h,unsigned at,unsigned total){
     WCHAR here[24],end[24],left[24],text[160];
@@ -210,6 +216,7 @@ static void book_update(HWND h){
     if(total){
         if(!book_ready)book_populate(h);
         book_progress(h,at,total);
+        story_update(h,at);
         if(!hold && sync!=SHELF_CONFLICT && sync!=SHELF_DONE)world_follow(at);
         if(!hold)book_checkpoint(at,state,FALSE);
         if(sync && sync!=SHELF_BUSY){
@@ -414,6 +421,7 @@ static INT_PTR CALLBACK book_dialog(HWND h,UINT msg,WPARAM wp,LPARAM lp){
         if(shield_file_picker_mode(&picker,FALSE,FALSE,TRUE))SetDlgItemTextW(h,6101,path);
         return TRUE;
     }
+    case 6136:if(book_ready)story_open(h);return TRUE;
     case 6133:{
         if(book_thread)return TRUE;
         WCHAR path[MAX_PATH];

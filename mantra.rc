@@ -614,10 +614,10 @@ BEGIN
     EDITTEXT 5763, 47, 52, 74, 15, 0x50010080
     LTEXT "End", -1, 138, 55, 25, 12
     EDITTEXT 5764, 163, 52, 74, 15, 0x50010080
-    LTEXT "HH:MM:SS  ·  max 2 min", -1, 247, 55, 104, 13
+    LTEXT "HH:MM:SS  ·  max 2 min", 5769, 247, 55, 104, 13
     LTEXT "Clip name", -1, 12, 82, 50, 12
     EDITTEXT 5765, 67, 79, 282, 15, 0x50010080
-    LTEXT "Preview plays just the selected interval once. Import saves a private stereo FLAC in MANTRA and selects it for this mix.", -1, 12, 104, 337, 26
+    LTEXT "Preview plays just the selected interval once. Import saves a private stereo FLAC in MANTRA and selects it for this mix.", 5770, 12, 104, 337, 26
     LTEXT "Ready", 5768, 12, 132, 337, 26
     PUSHBUTTON "Preview", 5766, 12, 164, 90, 18
     DEFPUSHBUTTON "Import", 5767, 171, 164, 86, 18
@@ -649,7 +649,7 @@ BEGIN
     PUSHBUTTON "Cancel", 2, 349, 256, 65, 18
 END
 
-6100 DIALOGEX 0, 0, 438, 367
+6100 DIALOGEX 0, 0, 438, 395
 STYLE 0x80ca00c0
 CAPTION "MANTRA · Audiobooks"
 FONT 9, "Segoe UI"
@@ -699,6 +699,8 @@ BEGIN
     PUSHBUTTON "Audiobookshelf…", 6133, 12, 338, 97, 19
     LTEXT "Local playback", 6134, 116, 337, 236, 26
     PUSHBUTTON "Sync", 6135, 356, 338, 70, 19
+    PUSHBUTTON "Story Engine…", 6136, 12, 365, 97, 19
+    LTEXT "Open a book to edit its soundtrack.", 6137, 116, 367, 310, 21
 END
 
 6200 DIALOGEX 0, 0, 416, 300
@@ -811,4 +813,59 @@ BEGIN
     PUSHBUTTON "Defaults", 6404, 12, 241, 76, 17
     DEFPUSHBUTTON "Save locally", 1, 190, 241, 83, 17
     PUSHBUTTON "Cancel", 2, 282, 241, 71, 17
+END
+
+6500 DIALOGEX 0, 0, 510, 325
+STYLE 0x80ca00c0
+CAPTION "MANTRA · Story Engine"
+FONT 9, "Segoe UI"
+BEGIN
+    CONTROL "Enable soundtrack", 6501, "Button", 0x50010003, 12, 11, 99, 14
+    LTEXT "", 6502, 119, 11, 378, 15
+    GROUPBOX "Book timeline  ·  each scene lasts until the next", -1, 9, 31, 220, 187
+    LISTBOX 6503, 17, 47, 204, 125, 0x50a10101
+    PUSHBUTTON "Go to", 6504, 17, 177, 52, 17
+    PUSHBUTTON "Delete", 6505, 75, 177, 54, 17
+    PUSHBUTTON "New at playhead", 6506, 135, 177, 86, 17
+    LTEXT "Choose a row to edit it or set a new time.", -1, 17, 199, 205, 14
+    GROUPBOX "Scene  ·  tags also apply to new imports", -1, 236, 31, 265, 187
+    LTEXT "Start", -1, 245, 50, 37, 12
+    EDITTEXT 6507, 283, 47, 70, 15, 0x50010080
+    LTEXT "World", -1, 361, 50, 30, 12
+    COMBOBOX 6508, 392, 47, 100, 145, 0x50210003
+    LTEXT "Mood", -1, 245, 73, 37, 12
+    COMBOBOX 6509, 283, 70, 70, 96, 0x50210003
+    LTEXT "Style", -1, 361, 73, 30, 12
+    COMBOBOX 6510, 392, 70, 100, 96, 0x50210003
+    LTEXT "Energy", -1, 245, 94, 37, 12
+    CONTROL "Energy", 6511, "msctls_trackbar32", 0x50010010, 280, 91, 87, 16
+    RTEXT "", 6531, 368, 94, 24, 12
+    PUSHBUTTON "Match music", 6512, 402, 90, 90, 17
+    LTEXT "Music", -1, 245, 116, 37, 12
+    COMBOBOX 6513, 283, 113, 144, 125, 0x50210003
+    PUSHBUTTON "Import…", 6514, 433, 112, 59, 17
+    LTEXT "Ambience", -1, 245, 139, 38, 12
+    COMBOBOX 6515, 283, 136, 144, 125, 0x50210003
+    PUSHBUTTON "Import…", 6516, 433, 135, 59, 17
+    LTEXT "Choose Silence and two empty tracks for narration alone.", -1, 245, 158, 247, 22
+    PUSHBUTTON "Clear layers", 6517, 245, 185, 87, 19
+    DEFPUSHBUTTON "Save scene at time", 6518, 338, 185, 154, 19
+    GROUPBOX "Mix  ·  narration volume is in Audiobooks", -1, 9, 223, 492, 65
+    LTEXT "Profile", -1, 18, 242, 40, 12
+    COMBOBOX 6519, 56, 239, 79, 91, 0x50210003
+    PUSHBUTTON "Save custom", 6520, 56, 260, 79, 16
+    LTEXT "Music", -1, 150, 242, 40, 12
+    CONTROL "Music", 6521, "msctls_trackbar32", 0x50010010, 197, 239, 94, 16
+    RTEXT "", 6532, 292, 242, 25, 12
+    LTEXT "Ambience", -1, 150, 264, 46, 12
+    CONTROL "Ambience", 6522, "msctls_trackbar32", 0x50010010, 197, 261, 94, 16
+    RTEXT "", 6533, 292, 264, 25, 12
+    LTEXT "Ducking", -1, 330, 242, 45, 12
+    CONTROL "Ducking", 6523, "msctls_trackbar32", 0x50010010, 378, 239, 84, 16
+    RTEXT "", 6534, 465, 242, 26, 12
+    LTEXT "Min. match", -1, 330, 264, 46, 12
+    CONTROL "Min match", 6524, "msctls_trackbar32", 0x50010010, 378, 261, 84, 16
+    RTEXT "", 6535, 465, 264, 26, 12
+    LTEXT "", 6525, 12, 295, 411, 26
+    PUSHBUTTON "Close", 2, 434, 294, 65, 19
 END

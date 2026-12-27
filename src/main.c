@@ -1202,7 +1202,8 @@ int WINAPI wWinMain(HINSTANCE instance,HINSTANCE previous,LPWSTR cmd,int show){
             SendMessageW(win,WM_COMMAND,MENU_FIRST,0);
             continue;
         }
-        if(!(world_window && IsDialogMessageW(world_window,&m)) &&
+        if(!(story_window && IsDialogMessageW(story_window,&m)) &&
+           !(world_window && IsDialogMessageW(world_window,&m)) &&
            !(chant_window && IsDialogMessageW(chant_window,&m)) &&
            !(book_window && IsDialogMessageW(book_window,&m)) &&
            !(scene_music_window && IsDialogMessageW(scene_music_window,&m)) &&

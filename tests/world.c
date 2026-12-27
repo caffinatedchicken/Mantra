@@ -52,8 +52,50 @@ static void check_balance(void){
     assert(peak>.008 && peak<.15);
     puts("PASS World Forge preset balance, background brightness, first cue and silence");
 }
+// A single long, rising tone made the stream whistle even when RMS and
+// brightness were in range. Count strongly periodic 20 ms windows at a
+// 1.5 ms lag, near the middle of the old oscillator's pitch range.
+static void check_river(void){
+    SceneMix mix=blank();
+    world_profile(&mix.world,WP_RIVER,100);
+    assert(mix.world.layer[0].kind==W_RIVER && mix.world.layer[1].kind==W_RIVER);
+    for(int i=2;i<WF_SLOTS;i++)assert(!mix.world.layer[i].kind);
+    sc_init(&a,&mix,590012);
+    enum { window=SC_RATE/50, lag=SC_RATE*3/2000 };
+    unsigned tonal=0,total=0;
+    double left=0,right=0,cross=0;
+    for(int second=0;second<10;second++){
+        sc_render(&a,&mix,samples,SC_RATE);
+        if(second<3)continue;
+        for(int i=0;i<SC_RATE;i++){
+            double l=samples[2*i],r=samples[2*i+1];
+            left+=l*l;right+=r*r;cross+=l*r;
+        }
+        for(int start=0;start+window<=SC_RATE;start+=window){
+            double xx=0,yy=0,xy=0;
+            for(int i=start;i<start+window-lag;i++){
+                double x=samples[2*i],y=samples[2*(i+lag)];
+                xx+=x*x;yy+=y*y;xy+=x*y;
+            }
+            assert(xx>0 && yy>0);
+            if(fabs(xy)>.55*sqrt(xx*yy))tonal++;
+            total++;
+        }
+    }
+    assert(tonal*20<total);
+    // Both banks must be audible, with shared sound but distinct detail.
+    double correlation=cross/sqrt(left*right);
+    assert(left>.8*right && right>.8*left);
+    assert(correlation>.55 && correlation<.85);
+    b=a;
+    sc_render(&a,&mix,samples,SC_RATE);
+    sc_render(&b,&mix,copy,821);sc_render(&b,&mix,copy+1642,SC_RATE-821);
+    assert(!memcmp(samples,copy,sizeof(copy)));
+    puts("PASS River resonance, stereo balance and continuity");
+}
 int main(void){
     check_balance();
+    check_river();
     WorldRules r;
     assert(wf_parse(&r,world_defaults,0));
     WorldMatch m=wf_match(&r,L"The Haunted Forest");

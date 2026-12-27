@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "book.h"
+#include "story_mix.h"
 // One shared endpoint client, independent of both music and Soundscapes.
 // The producer publishes a single prefetched block. No I/O in this loop.
 DWORD WINAPI book_render(void *context){
@@ -12,6 +13,8 @@ DWORD WINAPI book_render(void *context){
     UINT32 capacity=0;
     BOOL started=FALSE,last=FALSE,finished=FALSE;
     SceneClip active={0};
+    static StoryDSP story; // Only one book renderer is active at a time.
+    story.generation=0;
     unsigned serial=0,cursor=0,base=0,fade=0;
     uint64_t played=0;
     EqStage eq={0},old={0};
@@ -74,7 +77,8 @@ DWORD WINAPI book_render(void *context){
             double target=p->volume/100.0;
             unsigned n=min(frames-done,active.frames-cursor);
             played+=n;p->listened+=n;
-            unsigned now=base+book_elapsed(played,CLIP_RATE,p->speed);
+            unsigned speed=p->speed;
+            unsigned now=base+book_elapsed(played,CLIP_RATE,speed);
             p->position=min(now,p->duration-1);
             ReleaseSRWLockExclusive(&p->lock);
             EqSettings curve=voice_curve(tone);
@@ -90,6 +94,9 @@ DWORD WINAPI book_render(void *context){
                 out[2*i+1]=(int16_t)(out[2*i+1]*gain);
                 if(abs((int)out[2*i])>300 || abs((int)out[2*i+1])>300)speaking=TRUE;
             }
+            AcquireSRWLockShared(&p->storyLock);
+            story_mix(&story,p->score,p->levels,out,n,serial,base,played-n,speed);
+            ReleaseSRWLockShared(&p->storyLock);
             done+=n;cursor+=n;
             if(cursor==active.frames){
                 free(active.pcm);active=(SceneClip){0};cursor=0;
