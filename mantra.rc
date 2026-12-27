@@ -815,7 +815,7 @@ BEGIN
     PUSHBUTTON "Cancel", 2, 282, 241, 71, 17
 END
 
-6500 DIALOGEX 0, 0, 510, 325
+6500 DIALOGEX 0, 0, 510, 452
 STYLE 0x80ca00c0
 CAPTION "MANTRA · Story Engine"
 FONT 9, "Segoe UI"
@@ -866,6 +866,17 @@ BEGIN
     LTEXT "Min. match", -1, 330, 264, 46, 12
     CONTROL "Min match", 6524, "msctls_trackbar32", 0x50010010, 378, 261, 84, 16
     RTEXT "", 6535, 465, 264, 26, 12
-    LTEXT "", 6525, 12, 295, 411, 26
-    PUSHBUTTON "Close", 2, 434, 294, 65, 19
+    GROUPBOX "Scene suggestions  ·  local whole-book transcript (matching edition)", -1, 9, 292, 492, 126
+    PUSHBUTTON "Suggest scenes…", 6536, 17, 306, 90, 17
+    PUSHBUTTON "Cancel analysis", 6544, 112, 306, 80, 17
+    PUSHBUTTON "Show discarded again", 6543, 384, 306, 108, 17
+    LISTBOX 6537, 17, 328, 475, 47, 0x50b10101
+    PUSHBUTTON "Accept", 6538, 17, 380, 50, 17
+    PUSHBUTTON "Discard", 6541, 72, 380, 54, 17
+    PUSHBUTTON "Accept all ≥", 6539, 139, 380, 66, 17
+    EDITTEXT 6540, 209, 381, 24, 15, 0x50012080
+    LTEXT "% confidence", -1, 237, 383, 78, 13
+    LTEXT "", 6542, 17, 400, 475, 16
+    LTEXT "", 6525, 12, 423, 411, 26
+    PUSHBUTTON "Close", 2, 434, 422, 65, 19
 END

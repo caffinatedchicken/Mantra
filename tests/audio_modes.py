@@ -646,6 +646,54 @@ def check_book(owner,scene):
             panel=open_panel(restarted)
             assert not scene_text(panel,6101) and scene_text(panel,6103)=="Play"
             send(panel,16,0,0)
+        # Whole-book transcript review, using synthetic captions and a long,
+        # low-bitrate test book. No transcript path or text should be persisted.
+        sensor_book=Path(folder)/"Sensor fixture.m4a"
+        transcript=Path(folder)/"Sensor fixture.tsv"
+        subprocess.run([imageio_ffmpeg.get_ffmpeg_exe(),"-nostdin","-v","error","-f","lavfi","-i",
+                        "anullsrc=r=16000:cl=mono","-t","260","-c:a","aac","-b:a","24k",str(sensor_book)],check=True)
+        transcript.write_text("".join(
+            f"{ms}\t{ms+5000}\t{words}\n"
+            for start,words in ((1,"market, street, town square, village, vendors, cobblestones"),
+                                (180001,"forest, trees, leaves, birds, undergrowth, canopy"))
+            for ms in range(start,start+80000,20000)),encoding="utf-8")
+        with player() as sensor_host:
+            panel=open_panel(sensor_host)
+            load(sensor_book)
+            until(playing)
+            send(panel,273,6103,0)
+            def open_sensor():
+                post(panel,273,6136,0)
+                return until(lambda:find("#32770","MANTRA · Story Engine"))
+            def proposals(h,n):
+                post(h,273,6536,0)
+                picker=until(lambda:find("#32770","Choose local whole-book transcript"))
+                until(lambda:get_item(picker,2881))
+                story_edit(picker,2881,transcript)
+                post(picker,273,1,0)
+                until(lambda:not find("#32770","Choose local whole-book transcript"))
+                until(lambda:"cues read" in scene_text(h,6542))
+                assert send(get_item(h,6537),0x18b,0,0)==n,scene_text(h,6542)
+            review=open_sensor()
+            proposals(review,2)
+            send(review,273,6538,0)
+            assert send(get_item(review,6503),0x18b,0,0)==1,scene_text(review,6542)
+            assert scene_text(review,6507)=="00:00:00.001"
+            send(review,273,6541,0)
+            assert send(get_item(review,6537),0x18b,0,0)==0
+            send(review,16,0,0)
+            send(panel,273,6104,0)
+            load(sensor_book)
+            until(playing)
+            send(panel,273,6103,0)
+            review=open_sensor()
+            assert send(get_item(review,6503),0x18b,0,0)==1
+            proposals(review,0)
+            send(review,273,6543,0)
+            assert send(get_item(review,6537),0x18b,0,0)==1
+            send(review,16,0,0)
+            send(panel,16,0,0)
+            print("PASS Story Engine transcript import, explicit acceptance, edition persistence and durable discard")
         assert hashlib.sha256(source.read_bytes()).digest()==digest
         verify(owner,"Shared",False)
     print("PASS M4B QuickTime titles, dual seeks, chapter controls, speed, skip, bookmarks, restart, rewind, "
