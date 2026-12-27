@@ -208,58 +208,124 @@ static inline int st_suggest_number(const char *word){
 static inline int st_suggest_stat(const char *word){
     return st_suggest_matches("strength|agility|dexterity|constitution|vitality|intelligence|wisdom|charisma|endurance|luck|perception|stamina|health|hp|mp|mana|experience|xp|level|armor|defense|defence|attack|damage|magic|spellpower|spell|spells|skill|skills|rune|runes|styrke|smidighed|udholdenhed|intelligens|visdom|karisma|held|helbred|niveau",word);
 }
-// Suppress obvious stat reads and notification lines before language or
-// evidence scoring. Numeric and spoken numbers are recognized. A single
-// label/value pair only suffices at the start; two pairs also catch lists
-// introduced by a narrator. This is intentionally not an RPG parser.
-static inline int st_suggest_line_info(const unsigned char *p,const unsigned char *end,
-                                      unsigned *en,unsigned *da){
-    char prefix[6][ST_SUGGEST_WORD]={{0}},word[ST_SUGGEST_WORD];
-    unsigned a=0,b=0;
-    int pos=0,waiting=0,initial=0,pairs=0;
-    while(p<end){
-        int ok=st_suggest_token(&p,end,word,NULL);
+static inline int st_suggest_stat_unit(const char *word){
+    return st_suggest_matches("points|point|slots|slot|score|value|max|maximum|plus|minus|pointtal|regeneration|regen|capacity|pool|resistance|power",word);
+}
+// Return the end of a recognized notification prefix, or the original
+// pointer. Recognized character-sheet headers use the same trimming rules.
+// All pointers refer to caller memory.
+static inline const unsigned char *st_suggest_notice(const unsigned char *p,const unsigned char *end){
+    const unsigned char *start=p,*after[6];
+    char prefix[6][ST_SUGGEST_WORD]={{0}};
+    for(int i=0;i<6;i++){
+        int ok=st_suggest_token(&p,end,prefix[i],NULL);
+        if(ok<=0)prefix[i][0]=0;
+        after[i]=p;
         if(!ok)break;
-        if(pos<6 && ok>0)strcpy(prefix[pos],word);
-        if(ok<0){waiting=0;if(pos<6)pos++;continue;}
-        if(waiting && st_suggest_number(word)){
-            if(initial || ++pairs>=2)return 0;
-            waiting=0;
-        }else if(waiting && st_suggest_matches("points|point|slots|slot|score|value|max|maximum|plus|minus|pointtal|regeneration|regen|capacity|pool|resistance|power",word)){
-            // Optional unit between a stat label and its value.
-        }else{
-            waiting=st_suggest_stat(word);
-            initial=waiting && pos==0;
-        }
-        // Avoid words shared by both languages (notably "at", "her", "i").
-        if(st_suggest_matches("the|and|of|was|he|she|they|were|with|this|that|from|their|his|you|to",word)){
-            if(a<UINT_MAX)++a;
-        }
-        if(st_suggest_matches("og|det|en|han|hun|der|den|ikke|med|til|som|var|har|de|sig|et|på",word)){
-            if(b<UINT_MAX)++b;
-        }
-        if(pos<6)pos++;
+        if(i==0 && !st_suggest_matches("level|quest|achievement|new|skill|you|system|character|stat|status|stats",prefix[0]))
+            return start;
     }
-    if((!strcmp(prefix[0],"character") && !strcmp(prefix[1],"sheet")) ||
-       (!strcmp(prefix[0],"stat") && !strcmp(prefix[1],"block")) ||
-       (!strcmp(prefix[0],"status") && !strcmp(prefix[1],"screen")) ||
-       !strcmp(prefix[0],"stats"))return 0;
     int offset=0;
     if(!strcmp(prefix[0],"system")){
         offset=1;
         if(st_suggest_matches("notification|message",prefix[1]))offset=2;
     }
     const char *x=prefix[offset],*y=prefix[offset+1];
+    if((!strcmp(x,"character") && !strcmp(y,"sheet")) ||
+       (!strcmp(x,"stat") && !strcmp(y,"block")) ||
+       (!strcmp(x,"status") && !strcmp(y,"screen")) || !strcmp(x,"stats")){
+        return after[offset+(!strcmp(x,"stats")?0:1)];
+    }
     if((!strcmp(x,"level") && !strcmp(y,"up")) ||
        (!strcmp(x,"quest") && st_suggest_matches("complete|completed|accepted",y)) ||
        (!strcmp(x,"achievement") && !strcmp(y,"unlocked")) ||
        (!strcmp(x,"new") && !strcmp(y,"skill")) ||
-       (!strcmp(x,"skill") && !strcmp(y,"acquired")) ||
-       (!strcmp(x,"you") && !strcmp(y,"have") && !strcmp(prefix[offset+2],"reached") &&
-        !strcmp(prefix[offset+3],"level")))return 0;
-    if(en)*en=UINT_MAX-*en<a?UINT_MAX:*en+a;
-    if(da)*da=UINT_MAX-*da<b?UINT_MAX:*da+b;
-    return 1;
+       (!strcmp(x,"skill") && !strcmp(y,"acquired")))return after[offset+1];
+    if(!strcmp(x,"you") && !strcmp(y,"have") &&
+       !strcmp(prefix[offset+2],"reached") && !strcmp(prefix[offset+3],"level"))
+        return after[offset+3];
+    return start;
+}
+// Keep prose on the same caption line as a stat or notification. Return
+// the start of its retained suffix (end means no evidence); language votes
+// are counted over that same suffix. No transcript is retained or exported.
+static inline const unsigned char *st_suggest_line_info(const unsigned char *p,const unsigned char *end,
+                                                        unsigned *en,unsigned *da){
+    for(;;){
+        int notice=0,colon=0;
+        // Strip explicit bracketed UI spans, then allow further notifications
+        // or narration. No unbounded look-ahead; every iteration advances.
+        for(;;){
+            const unsigned char *after=st_suggest_notice(p,end);
+            if(after==p)break;
+            const unsigned char *q=p;
+            while(q<after && (*q==' ' || *q=='\t'))++q;
+            if(q<after && *q=='['){
+                const unsigned char *close=(const unsigned char *)memchr(after,']',(size_t)(end-after));
+                if(close){p=close+1;continue;}
+            }
+            q=after;
+            while(q<end && (*q==' ' || *q=='\t'))++q;
+            colon=q<end && *q==':';
+            notice=1;
+            p=after;
+            break;
+        }
+        const unsigned char *start=p;
+        char word[ST_SUGGEST_WORD];
+        unsigned a=0,b=0;
+        size_t tokens=0,structured=0,pairs=0,label_pos=0,pending=0;
+        int state=0,initial=0,prose=0,trimmed=0;
+        while(p<end){
+            int ok=st_suggest_token(&p,end,word,NULL);
+            if(!ok)break;
+            size_t pos=tokens++;
+            if(ok<0){state=0;continue;}
+            if(state && st_suggest_number(word)){
+                if(state==1){
+                    structured+=pending+1;
+                    ++pairs;
+                    if(label_pos==0)initial=1;
+                    state=2;
+                }else ++structured; // 50/100, one hundred twenty, etc.
+            }else if(state && (st_suggest_stat_unit(word) ||
+                              (state==2 && !strcmp(word,"and")))){
+                if(state==1)++pending;
+                else ++structured;
+            }else if(st_suggest_stat(word)){
+                state=1;pending=1;label_pos=pos;
+            }else state=0;
+
+            // A stat-only leading sentence can share a caption with prose.
+            // Trim it at a clear sentence break, not a decimal point, and
+            // restart both language and place scoring on the remaining text.
+            if(state==2 && structured==tokens && p<end &&
+               (*p=='.' || *p==';' || *p=='!') &&
+               p+1<end && (p[1]==' ' || p[1]=='\t')){
+                ++p;trimmed=1;break;
+            }
+            if(st_suggest_matches("he|she|they|i|we|you|was|were|is|are|han|hun|jeg|var",word))prose=1;
+            // Avoid words shared by both languages (notably "at", "her", "i").
+            if(st_suggest_matches("the|and|of|was|he|she|they|were|with|this|that|from|their|his|you|to",word)){
+                if(a<UINT_MAX)++a;
+            }
+            if(st_suggest_matches("og|det|en|han|hun|der|den|ikke|med|til|som|var|har|de|sig|et|på",word)){
+                if(b<UINT_MAX)++b;
+            }
+        }
+        if(trimmed)continue;
+        // A compact notification may contain a dungeon/skill name. Long
+        // unbracketed lines, or short prose continuations, retain their suffix.
+        if(notice && tokens<=6 && (colon || !prose))return end;
+        // Only matched label/value runs count towards list shape. Do not treat
+        // an ordinary sentence starting "Level three of the dungeon..." or
+        // containing two stat-like mentions as a stat block.
+        if((pairs==1 && initial && tokens-structured<=1) ||
+           (pairs>=2 && structured>=tokens-tokens/3))return end;
+        if(en)*en=UINT_MAX-*en<a?UINT_MAX:*en+a;
+        if(da)*da=UINT_MAX-*da<b?UINT_MAX:*da+b;
+        return start;
+    }
 }
 static inline const unsigned char *st_suggest_line_end(const unsigned char *p){
     const unsigned char *end=p;
@@ -318,9 +384,7 @@ static inline void st_suggest_scan(StorySuggestHit *hits,const StorySegment *s,i
     const unsigned char *p=(const unsigned char *)s->text;
     while(*p){
         const unsigned char *end=st_suggest_line_end(p);
-        if(!st_suggest_line_info(p,end,NULL,NULL)){
-            p=*end?end+1:end;continue;
-        }
+        p=st_suggest_line_info(p,end,NULL,NULL);
         while(p<end){
             char word[ST_SUGGEST_WORD],nextword[ST_SUGGEST_WORD],phrase[ST_SUGGEST_WORD];
             if(st_suggest_token(&p,end,word,NULL)<=0)continue;

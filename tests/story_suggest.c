@@ -123,6 +123,13 @@ static void check_danish_forms(void){
 static void check_litrpg(void){
     expect_place("The dungeon corridor, torches, the boss chamber ahead.",WP_CRYPT);
     expect_place("On floor 14 of the dungeon they crossed the labyrinth into a cavern.",WP_CRYPT);
+    expect_place("Level three of the dungeon was dark, torches flickered, the boss chamber lay ahead in the labyrinth.",WP_CRYPT);
+    expect_place("Level up, he thought, walking into the guild hall where the tavern keeper poured ale into a tankard.",WP_TAVERN);
+    expect_place("Level Up! The dungeon corridor, torches, the boss chamber ahead in the labyrinth.",WP_CRYPT);
+    expect_place("Strength 14 was enough and agility 12 had helped; the dungeon corridor led to the boss chamber through the labyrinth.",WP_CRYPT);
+    expect_place("Character sheet in hand, he entered the guild hall where the innkeeper offered ale.",WP_TAVERN);
+
+
     expect_place("The guild hall had a hearth and the innkeeper served ale.",WP_TAVERN);
     expect_place("The guildhall had a hearth and the innkeeper served ale.",WP_TAVERN);
     expect_place("The starting town, town square, the marketplace and the safe zone.",WP_VILLAGE);
@@ -149,6 +156,33 @@ static void check_litrpg(void){
     for(int i=0;i<WP_COUNT;i++)assert(!scores[i].score);
     StoryProposal p[4];
     assert(!story_suggest(stats,LEN(stats),90000,NULL,0,NULL,p,LEN(p)));
+    // Explicit messages remain silent, even with usable scene vocabulary.
+    const StorySegment short_ui[]={
+        SEG(0,"Strength 14, Agility 12, Mana 50"),
+        SEG(20,"Mana 50/100"),
+        SEG(40,"Quest complete: dungeon boss chamber torches"),
+        SEG(60,"Character sheet mana runes spell")
+    };
+    window_scores(short_ui,LEN(short_ui),scores);
+    for(int i=0;i<WP_COUNT;i++)assert(!scores[i].score);
+    // Keep a following narrative sentence but discard bracketed payload.
+    const StorySegment mixed_ui[]={
+        SEG(0,"[Level Up! New skill: dungeon boss chamber torches] The guild hall had a hearth and the innkeeper served ale."),
+        SEG(20,"[Quest complete: dungeon boss chamber torches] The guild hall had a hearth and the innkeeper served ale."),
+        SEG(40,"[System notification: New skill: mana runes spell] The guild hall had a hearth and the innkeeper served ale.")
+    };
+    assert(window_scores(mixed_ui,LEN(mixed_ui),scores)==SS_EN);
+    assert(!scores[WP_CRYPT].score && !scores[WP_MAGIC].score && scores[WP_TAVERN].score>=12);
+    assert(story_suggest(mixed_ui,LEN(mixed_ui),90000,NULL,0,NULL,p,LEN(p))==1 && p[0].place==WP_TAVERN);
+    const StorySegment mixed_stats[]={
+        SEG(0,"Mana 50, Runes 3, Spell slots 2. The guild hall had a hearth and the innkeeper served ale."),
+        SEG(20,"Mana 50/100. The guild hall had a hearth and the innkeeper served ale."),
+        SEG(40,"Strength fourteen; Runes 3; Spell slots 2. The guild hall had a hearth and the innkeeper served ale.")
+    };
+    assert(window_scores(mixed_stats,LEN(mixed_stats),scores)==SS_EN);
+    assert(!scores[WP_MAGIC].score && scores[WP_TAVERN].score>=12);
+    assert(story_suggest(mixed_stats,LEN(mixed_stats),90000,NULL,0,NULL,p,LEN(p))==1 && p[0].place==WP_TAVERN);
+
     expect_none("Level Up!");
     expect_none("[System notification: Level Up! dungeon boss chamber torches]");
     expect_none("Character sheet: mana runes spell");
