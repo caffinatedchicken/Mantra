@@ -10,8 +10,8 @@
 // destination and user's music folder never receive an AppContainer ACL.
 struct OfflineSandbox {
     std::wstring &failure;
-    const bool visual;
-    explicit OfflineSandbox(std::wstring &message,bool renderer=false):failure(message),visual(renderer){}
+    const bool visual,hearing;
+    explicit OfflineSandbox(std::wstring &message,bool renderer=false,bool sensor=false):failure(message),visual(renderer),hearing(sensor){}
     OfflineSandbox(const OfflineSandbox &)=delete;
     OfflineSandbox &operator=(const OfflineSandbox &)=delete;
     bool failed(const wchar_t *operation,DWORD code){
@@ -30,8 +30,8 @@ struct OfflineSandbox {
     bool create(){
         GUID guid;WCHAR id[40];
         if(FAILED(CoCreateGuid(&guid)) || !StringFromGUID2(guid,id,40))return false;
-        name=(visual?L"MANTRA.Visual.":L"MANTRA.Forge.")+std::wstring(id+1,36);
-        HRESULT profile=CreateAppContainerProfile(name.c_str(),visual?L"MANTRA Visualizer":L"MANTRA Album Forge",L"Offline worker",nullptr,0,&sid);
+        name=(visual?L"MANTRA.Visual.":hearing?L"MANTRA.Hearing.":L"MANTRA.Forge.")+std::wstring(id+1,36);
+        HRESULT profile=CreateAppContainerProfile(name.c_str(),visual?L"MANTRA Visualizer":hearing?L"MANTRA Story Sensor":L"MANTRA Album Forge",L"Offline worker",nullptr,0,&sid);
         if(FAILED(profile))return failed(L"Could not create the offline encoder profile",profile);
         LPWSTR text=nullptr,path=nullptr;
         if(!ConvertSidToStringSidW(sid,&text))return false;
@@ -39,10 +39,10 @@ struct OfflineSandbox {
         LocalFree(text);
         if(FAILED(hr))return failed(L"Could not locate offline encoder storage",hr);
         dir=path;CoTaskMemFree(path);
-        if(visual?!shield_plain_local(dir.c_str()):protected_share(dir.c_str()))return failed(L"Offline worker requires local storage",ERROR_BAD_PATHNAME);
+        if((visual||hearing)?!shield_plain_local(dir.c_str()):protected_share(dir.c_str()))return failed(L"Offline worker requires local storage",ERROR_BAD_PATHNAME);
         // FFmpeg must write into the profile’s application data directory.
         dir/=L"LocalState";
-        if(visual?!shield_plain_local(dir.c_str()):protected_share(dir.c_str()))return failed(L"Offline worker storage is unavailable",ERROR_BAD_PATHNAME);
+        if((visual||hearing)?!shield_plain_local(dir.c_str()):protected_share(dir.c_str()))return failed(L"Offline worker storage is unavailable",ERROR_BAD_PATHNAME);
         std::error_code error;
         std::filesystem::create_directory(dir,error);
         return !error || failed(L"Could not prepare offline encoder storage",error.value());
@@ -58,13 +58,13 @@ struct OfflineSandbox {
         }
         out.close();return in.eof() && bool(out);
     }
-    bool launch(std::wstring &cmd,PROCESS_INFORMATION &pi,HANDLE job=nullptr,HANDLE *frames=nullptr){
-        if(!sid || (visual && (!job || !frames)) || (!visual && (job || frames)))return false;
+    bool launch(std::wstring &cmd,PROCESS_INFORMATION &pi,HANDLE job=nullptr,HANDLE *frames=nullptr,bool transcribe=false){
+        if(!sid || (visual && (!job || !frames)) || (!visual && frames) || (hearing && !job) || (!visual && !hearing && job) || (transcribe && !hearing))return false;
         const DWORD count=visual?3:2;
         // Windows derives the AppContainer profile from LOCALAPPDATA.
         // Supply only OS folder locations, never the player's full environment.
         std::wstring environment;
-        if(visual){
+        if(visual||hearing){
             WCHAR path[32768];
             for(auto key:{L"APPDATA",L"LOCALAPPDATA",L"SystemRoot"}){
                 DWORD n=GetEnvironmentVariableW(key,path,32768);
@@ -84,14 +84,14 @@ struct OfflineSandbox {
         SECURITY_CAPABILITIES caps{};caps.AppContainerSid=sid;
         DWORD no_children=PROCESS_CREATION_CHILD_PROCESS_RESTRICTED;
         STARTUPINFOEXW si{};si.StartupInfo.cb=sizeof(si);si.lpAttributeList=attrs;
-        const auto exe=dir/(visual?L"MANTRA-Visual.exe":L"ffmpeg.exe");
+        const auto exe=dir/(visual?L"MANTRA-Visual.exe":transcribe?L"MANTRA-Hearing.exe":L"ffmpeg.exe");
         bool ok=(!visual || UpdateProcThreadAttribute(attrs,0,PROC_THREAD_ATTRIBUTE_HANDLE_LIST,frames,
                                                        2*sizeof(HANDLE),nullptr,nullptr)) &&
                 UpdateProcThreadAttribute(attrs,0,PROC_THREAD_ATTRIBUTE_SECURITY_CAPABILITIES,&caps,sizeof(caps),nullptr,nullptr) &&
                 UpdateProcThreadAttribute(attrs,0,PROC_THREAD_ATTRIBUTE_CHILD_PROCESS_POLICY,&no_children,sizeof(no_children),nullptr,nullptr) &&
                 CreateProcessW(exe.c_str(),cmd.data(),nullptr,nullptr,visual,
                                DETACHED_PROCESS|CREATE_SUSPENDED|EXTENDED_STARTUPINFO_PRESENT|
-                               (visual?CREATE_UNICODE_ENVIRONMENT:0),visual?environment.data():nullptr,dir.c_str(),&si.StartupInfo,&pi);
+                               ((visual||hearing)?CREATE_UNICODE_ENVIRONMENT:0)|(hearing?BELOW_NORMAL_PRIORITY_CLASS:0),(visual||hearing)?environment.data():nullptr,dir.c_str(),&si.StartupInfo,&pi);
         DWORD launchError=ok?ERROR_SUCCESS:GetLastError();
         DeleteProcThreadAttributeList(attrs);
         if(!ok)return failed(L"Could not start the isolated worker",launchError);
@@ -103,7 +103,7 @@ struct OfflineSandbox {
            GetTokenInformation(token,TokenAppContainerSid,identity,sizeof(identity),&bytesUsed) &&
            EqualSid(reinterpret_cast<TOKEN_APPCONTAINER_INFORMATION*>(identity)->TokenAppContainer,sid) &&
            GetTokenInformation(token,TokenCapabilities,&capabilities,sizeof(capabilities),&bytesUsed) && !capabilities.GroupCount;
-        if(ok && visual)ok=AssignProcessToJobObject(job,pi.hProcess)!=FALSE;
+        if(ok && (visual||hearing))ok=AssignProcessToJobObject(job,pi.hProcess)!=FALSE;
         DWORD tokenError=ok?ERROR_SUCCESS:GetLastError();
         if(token)CloseHandle(token);
         if(ok && ResumeThread(pi.hThread)!=(DWORD)-1)return true;

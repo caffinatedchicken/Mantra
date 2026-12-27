@@ -2,6 +2,7 @@
 #pragma once
 #include "story_transcript.h"
 #include "story_proposal.h"
+#include "story_hearing_api.h"
 
 // One disposable job per import. The worker has no HWND or mutable book state.
 // Only lexicon evidence and counts survive parsing; paths and text are freed.
@@ -15,6 +16,7 @@ typedef struct {
     StoryProposal *proposals;
     unsigned char *hidden;
     size_t count;
+    int hearing_preview;
 } StorySensorJob;
 static StorySensorJob *sensor_job,*sensor_result;
 static void st_sensor_free(StorySensorJob *job){
@@ -84,7 +86,7 @@ static void st_sensor_status(HWND h,const WCHAR *s){SetDlgItemTextW(h,6542,s);}
 static void st_sensor_buttons(HWND h){
     int selected=(int)SendDlgItemMessageW(h,6537,LB_GETCURSEL,0,0)>=0;
     int rows=(int)SendDlgItemMessageW(h,6537,LB_GETCOUNT,0,0)>0;
-    book_enable(h,6536,!sensor_job);
+    HearingStatus hearing;hearing_status(&hearing);book_enable(h,6536,!sensor_job&&!hearing.running);
     book_enable(h,6538,selected && !sensor_job);
     book_enable(h,6539,rows && !sensor_job);
     book_enable(h,6541,selected && !sensor_job);
@@ -142,7 +144,7 @@ static void st_sensor_poll(void){
     st_sensor_status(h,status);
 }
 static void st_sensor_start(HWND h){
-    if(sensor_job)return;
+    HearingStatus hearing;hearing_status(&hearing);if(sensor_job||hearing.running)return;
     StorySensorJob *job=calloc(1,sizeof(*job));
     if(!job){st_sensor_status(h,L"Not enough memory.");return;}
     wcscpy(job->identity,book.identity);job->duration=book.duration;

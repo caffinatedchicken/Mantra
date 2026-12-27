@@ -15,6 +15,26 @@ function Connect-AlternateControl {
         }
     } finally { $c.Dispose() }
 }
+# WireGuard can report Up before Windows finishes IPv6 address/route setup
+# or before the new tunnel completes its handshake with the reused peer.
+# Establish readiness before taking a measurement. Failure remains fatal:
+# no retry of the protected request or its measured positive controls.
+function Wait-AlternateReady($nic) {
+    $limit=[DateTime]::UtcNow.AddSeconds(25)
+    $last='IPv6 address or route not ready'
+    do {
+        $address=Get-NetIPAddress -InterfaceIndex $nic.ifIndex -AddressFamily IPv6 -IPAddress 'fd37:97c3::89' -ErrorAction SilentlyContinue
+        $route=Get-NetRoute -InterfaceIndex $nic.ifIndex -AddressFamily IPv6 -DestinationPrefix 'fd37:97c3::78/128' -ErrorAction SilentlyContinue
+        if (($address.AddressState -eq 'Preferred') -and $route) {
+            try {
+                Connect-AlternateControl
+                return
+            } catch { $last=$_.Exception.Message }
+        }
+        Start-Sleep -Milliseconds 250
+    } while ([DateTime]::UtcNow -lt $limit)
+    throw "Alternate IPv6 fixture did not become ready: $last"
+}
 function Test-AlternateIPv6($primaryConfig,$manager,$peer,$primaryGuid) {
     $backup=Join-Path ([IO.Path]::GetDirectoryName($primaryConfig)) 'mantra-alt6.conf'
     $config=([IO.File]::ReadAllText($primaryConfig)) -replace '(?m)^Address = [^\r\n]+','Address = fd37:97c3::89/128' -replace '(?m)^AllowedIPs = [^\r\n]+','AllowedIPs = fd37:97c3::78/128'
@@ -29,6 +49,7 @@ function Test-AlternateIPv6($primaryConfig,$manager,$peer,$primaryGuid) {
             Start-Sleep -Milliseconds 250
         } while ([DateTime]::UtcNow -lt $limit)
         if ($nic.Status -ne 'Up' -or $nic.InterfaceGuid -eq $primaryGuid) { throw 'Alternate adapter identity unavailable' }
+        Wait-AlternateReady $nic
         $baseline=Read-AlternateCount $peer
         Connect-AlternateControl
         $start=Read-AlternateCount $peer

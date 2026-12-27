@@ -17,6 +17,8 @@ c++ -x c++ -std=c++17 -O2 tests/story_transcript.c -o "$out/story_transcript_cpp
 "$out/story_transcript_cpp"
 cc -std=c11 -g -O1 -fsanitize=address,undefined -fno-omit-frame-pointer -fno-sanitize-recover=all tests/story_transcript.c -o "$out/story_transcript_san"
 "$out/story_transcript_san"
+c++ -std=c++17 -O1 -g -fsanitize=address,undefined -fno-omit-frame-pointer -fno-sanitize-recover=all tests/story_hearing.cpp -ldl -o "$out/story_hearing"
+"$out/story_hearing" "$out/hearing.db" "$out/hearing.wav"
 c++ -std=c++17 tests/story_store.cpp -ldl -o "$out/story_store"
 "$out/story_store" "$out/scores.db"
 for test in book shelf metadata_results metadata_fetch brainz_retry lyrics_text; do

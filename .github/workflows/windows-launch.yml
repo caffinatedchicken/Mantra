@@ -18,6 +18,9 @@ on:
       - 'mantra.rc'
       - '.github/workflows/windows-launch.yml'
       - 'tools/test-package-launch.ps1'
+      - 'tools/build-hearing.py'
+      - 'tests/story_hearing*'
+      - 'third_party/whisper.cpp/**'
 permissions:
   contents: read
 jobs:
@@ -52,6 +55,7 @@ jobs:
           cc -std=c11 -O2 tests/ambient_spectrum.c -lm -o /tmp/mantra-spectrum && /tmp/mantra-spectrum
           cc -std=c11 tests/now_fields.c -o /tmp/mantra-fields && /tmp/mantra-fields
           sh build.sh
+          "$ZIG" c++ -target x86_64-windows-gnu -std=c++17 -O2 -static tests/story_hearing_stub.cpp -ladvapi32 -o build/hearing-stub.exe
           sh tools/ffmpeg-windows.sh
           python -m pip install mutagen==1.47.0
           c++ -std=c++17 tests/forge_command.cpp -o /tmp/forge-command
@@ -67,6 +71,8 @@ jobs:
             build/MANTRA.exe
             build/WebView2Loader.dll
             build/ffmpeg.exe
+            build/MANTRA-Hearing.exe
+            build/hearing-stub.exe
             build/ffmpeg-source/
   audio-modes:
     needs: compile
@@ -90,6 +96,8 @@ jobs:
           if ($LASTEXITCODE) { throw 'Package failed' }
           Expand-Archive -LiteralPath (Get-ChildItem candidate/*.zip).FullName -DestinationPath extracted
           python -m pip install imageio-ffmpeg==0.6.0
+          python tests/story_hearing_ffmpeg.py extracted/ffmpeg.exe
+          if ($LASTEXITCODE) { throw 'Packaged Story Engine WAV decode failed' }
           python tests/audio_modes.py extracted/MANTRA.exe
           if ($LASTEXITCODE) { throw 'Audio mode tests failed' }
           python tests/discovery_windows.py extracted/MANTRA.exe
