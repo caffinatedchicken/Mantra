@@ -169,3 +169,16 @@ int story_register(const StoryTrack *track){
         return story_database(db) && db.add(*track,utf(track->name));
     }catch(...){return 0;}
 }
+
+int story_read_discards(const WCHAR *identity,unsigned duration,const StoryProposal *p,unsigned char *hidden,size_t count){
+    try{StoryStore db;return story_database(db) && db.discarded(story_key(identity,duration),p,hidden,count);}
+    catch(...){return 0;}
+}
+int story_write_discard(const WCHAR *identity,unsigned duration,unsigned ms,int place){
+    try{StoryStore db;return ms<duration && story_database(db) && db.discard(story_key(identity,duration),ms,place);}
+    catch(...){return 0;}
+}
+int story_clear_discards(const WCHAR *identity,unsigned duration){
+    try{StoryStore db;return story_database(db) && db.clear_discards(story_key(identity,duration));}
+    catch(...){return 0;}
+}

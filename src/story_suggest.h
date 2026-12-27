@@ -9,6 +9,7 @@
 // The sensor has no I/O, persistence, audio work or knowledge of a book's
 // identity. The caller owns the sorted UTF-8 segments and the proposal buffer.
 enum { ST_SUGGEST_WORD=32, ST_SUGGEST_EVIDENCE=3, ST_SUGGEST_CUE_RADIUS=30000 };
+typedef int (*StoryCancel)(void *);
 typedef struct { unsigned start_ms,end_ms; const char *text; } StorySegment;
 typedef struct {
     unsigned ms;
@@ -332,9 +333,10 @@ static inline const unsigned char *st_suggest_line_end(const unsigned char *p){
     while(*end && *end!='\n' && *end!='\r')++end;
     return end;
 }
-static inline int st_suggest_language(const StorySegment *segments,size_t first,size_t end){
+static inline int st_suggest_language_cancel(const StorySegment *segments,size_t first,size_t end,StoryCancel cancel,void *arg){
     unsigned en=0,da=0;
     for(size_t i=first;i<end;i++){
+        if(cancel && cancel(arg))return -1;
         const unsigned char *p=(const unsigned char *)segments[i].text;
         while(*p){
             const unsigned char *line=st_suggest_line_end(p);
@@ -347,6 +349,9 @@ static inline int st_suggest_language(const StorySegment *segments,size_t first,
     if(en>da && en-da>=2 && (uint64_t)en>=2ull*da)return SS_EN;
     if(da>en && da-en>=2 && (uint64_t)da>=2ull*en)return SS_DA;
     return SS_UNKNOWN;
+}
+static inline int st_suggest_language(const StorySegment *segments,size_t first,size_t end){
+    return st_suggest_language_cancel(segments,first,end,NULL,NULL);
 }
 static inline int st_suggest_strength(const StorySuggestWord *w,const char *word,int lang){
     if((lang!=SS_DA && st_suggest_matches(w->en,word)) ||
@@ -445,12 +450,16 @@ static inline void st_suggest_tally(StorySuggestHit *hits,StorySuggestScore *sco
     }
 }
 static inline int st_suggest_window(const StorySegment *segments,size_t first,size_t end,
-                                    const StorySuggestOptions *o,StoryProposal *out){
+                                    const StorySuggestOptions *o,StoryProposal *out,StoryCancel cancel,void *arg){
     StorySuggestHit hits[ST_SUGGEST_TERMS]={0};
     StorySuggestScore scores[WP_COUNT]={0};
     for(int p=0;p<WP_COUNT;p++)scores[p].first=UINT_MAX;
-    int lang=st_suggest_language(segments,first,end);
-    for(size_t i=first;i<end;i++)st_suggest_scan(hits,segments+i,lang);
+    int lang=st_suggest_language_cancel(segments,first,end,cancel,arg);
+    if(lang<0)return -1;
+    for(size_t i=first;i<end;i++){
+        if(cancel && cancel(arg))return -1;
+        st_suggest_scan(hits,segments+i,lang);
+    }
     st_suggest_tally(hits,scores);
     // Weather-only Mountain yields to a supported location.
     if(!scores[WP_PASS].nonweather)
@@ -502,19 +511,21 @@ static inline int st_suggest_window(const StorySegment *segments,size_t first,si
 // not its full duration, so long captions cannot fabricate repeated evidence.
 // existing_ms is a read-only snapshot of all existing cue starts. A confirmed
 // nearby scene is consumed even if suppressed, so it cannot reappear later.
-static inline int story_suggest(const StorySegment *segments,size_t count,unsigned duration,
+static inline int story_suggest_cancel(const StorySegment *segments,size_t count,unsigned duration,
                                 const unsigned *existing_ms,size_t existing_count,
-                                const StorySuggestOptions *options,StoryProposal *out,size_t capacity){
+                                const StorySuggestOptions *options,StoryProposal *out,size_t capacity,StoryCancel cancel,void *arg){
     StorySuggestOptions defaults=story_suggest_defaults();
     const StorySuggestOptions *o=options?options:&defaults;
     if((count && !segments) || (existing_count && !existing_ms) ||
        (capacity && !out) || capacity>INT_MAX || o->step_ms<1000 ||
        o->step_ms>o->window_ms/2 || o->min_scene_ms<o->step_ms ||
        o->min_confidence<1 || o->min_confidence>100 || o->score_margin<1)return -1;
-    for(size_t i=0;i<count;i++)
+    for(size_t i=0;i<count;i++){
+        if(cancel && cancel(arg))return -1;
         if(!segments[i].text || segments[i].start_ms>=duration ||
            segments[i].end_ms<=segments[i].start_ms ||
            (i && segments[i].start_ms<segments[i-1].start_ms))return -1;
+    }
     if(!count || !capacity)return 0;
 
     StoryProposal pending;
@@ -522,12 +533,15 @@ static inline int story_suggest(const StorySegment *segments,size_t count,unsign
     unsigned last_switch=0;
     size_t first=0,end=0;
     for(uint64_t w=0;w<duration;w+=o->step_ms){
+        if(cancel && cancel(arg))return -1;
         while(first<count && segments[first].start_ms<w)first++;
         if(first==count)break;
         if(end<first)end=first;
         while(end<count && segments[end].start_ms<w+o->window_ms)end++;
         StoryProposal candidate;
-        if(!st_suggest_window(segments,first,end,o,&candidate) || candidate.place==active){
+        int found=st_suggest_window(segments,first,end,o,&candidate,cancel,arg);
+        if(found<0)return -1;
+        if(!found || candidate.place==active){
             have_pending=0;continue;
         }
         if(!have_pending || candidate.place!=pending.place){
@@ -540,15 +554,21 @@ static inline int story_suggest(const StorySegment *segments,size_t count,unsign
         }
         if(candidate.confidence<pending.confidence)pending.confidence=candidate.confidence;
         active=pending.place;last_switch=pending.ms;have_pending=0;
-        int near=0;
+        int cue_nearby=0;
         for(size_t i=0;i<existing_count;i++){
             unsigned t=existing_ms[i],m=pending.ms;
-            if((t>m?t-m:m-t)<=ST_SUGGEST_CUE_RADIUS){near=1;break;}
+            if((t>m?t-m:m-t)<=ST_SUGGEST_CUE_RADIUS){cue_nearby=1;break;}
         }
-        if(!near){
+        if(!cue_nearby){
             out[n++]=pending;
             if((size_t)n==capacity)break;
         }
     }
     return n;
+}
+
+static inline int story_suggest(const StorySegment *segments,size_t count,unsigned duration,
+                                const unsigned *existing_ms,size_t existing_count,
+                                const StorySuggestOptions *options,StoryProposal *out,size_t capacity){
+    return story_suggest_cancel(segments,count,duration,existing_ms,existing_count,options,out,capacity,NULL,NULL);
 }

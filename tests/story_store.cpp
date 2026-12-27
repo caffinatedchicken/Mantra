@@ -21,6 +21,8 @@ int main(int argc,char **argv){
         assert(story_put(&s,StoryCue{1000,t,1,3},200000)==0);
         assert(db.save("book-a",200000,s) && db.save("book-b",200000,s));
         assert(!db.save("book-a",1000,s));
+        assert(db.discard("book-a",100000,WP_CRYPT));
+        assert(db.discard("book-a",100000,WP_CRYPT));
     }
     StoryStore db;
     assert(db.open(argv[1]) && db.read("book-a",200000,c,s,decode));
@@ -33,5 +35,15 @@ int main(int argc,char **argv){
     assert(!story_match(&c,t,50000,0,75,&score));
     assert(db.save("book-a",200000,s));
     assert(db.read("book-b",200000,c,s,decode) && s.count==1 && c.tracks[0].uses==1);
+    StoryProposal proposals[5]={};
+    const unsigned ms[]={69999,70000,100000,130000,130001};
+    for(int i=0;i<5;i++){proposals[i].ms=ms[i];proposals[i].place=i==2?WP_FOREST:WP_CRYPT;}
+    unsigned char hidden[5];
+    assert(db.discarded("book-a",proposals,hidden,5));
+    assert(!hidden[0] && hidden[1] && !hidden[2] && hidden[3] && !hidden[4]);
+    assert(db.discarded("book-b",proposals,hidden,5));
+    for(auto b:hidden)assert(!b);
+    assert(db.clear_discards("book-a") && db.discarded("book-a",proposals,hidden,5));
+    for(auto b:hidden)assert(!b);
     puts("PASS Soundtrack Library persistence, cross-book reuse, tags, threshold and variety");
 }
