@@ -3,6 +3,8 @@
 #include "world.h"
 #include <stddef.h>
 #include <limits.h>
+#include <string.h>
+#include <stdint.h>
 
 // The sensor has no I/O, persistence, audio work or knowledge of a book's
 // identity. The caller owns the sorted UTF-8 segments and the proposal buffer.
@@ -23,103 +25,129 @@ static inline StorySuggestOptions story_suggest_defaults(void){
     return o;
 }
 
-// Each row is one concept, not one spelling: inflections/translations cannot
-// inflate distinct evidence. Pipe-separated complete lowercase words, UTF-8.
-// Generic terms have less weight. Weather alone is a fallback for Mountain.
-typedef struct { int place,weight,weather; const char *forms; } StorySuggestWord;
+// One row per concept: inflections/translations cannot inflate distinct
+// evidence. All forms are UTF-8 lowercase words or two-word phrases.
+// EN/DA anchors are separate; weak forms only support established anchors.
+// da_only forms collide with English words and require a clear Danish window.
+// The spell flag restores a weak English spell to anchor weight only in a
+// window with two independent Magic anchors (e.g. mana and runes).
+enum { SS_UNKNOWN,SS_EN,SS_DA };
+enum { SS_WEAK=1,SS_ANCHOR=2 };
+typedef struct {
+    int place,weight,weather,spell;
+    const char *en,*da,*en_weak,*da_weak,*da_only;
+} StorySuggestWord;
+#define SS_WORD(p,w,en,da) {p,w,0,0,en,da,NULL,NULL,NULL}
+#define SS_WEATHER(w,en,da) {WP_PASS,w,1,0,en,da,NULL,NULL,NULL}
 static const StorySuggestWord st_suggest_words[]={
-    {WP_VILLAGE,4,0,"market|markets|marked|markedet|markeder"},
-    {WP_VILLAGE,4,0,"street|streets|gade|gaden|gader"},
-    {WP_VILLAGE,4,0,"square|squares|torv|torvet|torve"},
-    {WP_VILLAGE,3,0,"crowd|crowds|menneskemængde|menneskemængden|folkemængde"},
-    {WP_VILLAGE,4,0,"village|villages|landsby|landsbyen|landsbyer"},
-    {WP_VILLAGE,3,0,"city|town|cities|towns|by|byen|byer"},
-    {WP_VILLAGE,3,0,"vendor|vendors|stall|stalls|bod|boder|handlende"},
-    {WP_VILLAGE,3,0,"cobblestones|brosten"},
-    {WP_FOREST,4,0,"forest|forests|woods|woodland|skov|skoven|skove"},
-    {WP_FOREST,4,0,"tree|trees|træ|træer|træerne"},
-    {WP_FOREST,3,0,"path|paths|sti|stien|stier"},
-    {WP_FOREST,4,0,"leaf|leaves|blad|bladene|blade|løv"},
-    {WP_FOREST,3,0,"bird|birds|fugl|fugle|fuglene"},
-    {WP_FOREST,4,0,"undergrowth|brushwood|underskov|krat"},
-    {WP_FOREST,4,0,"canopy|treetops|trætoppe|trækroner"},
-    {WP_PASS,3,1,"storm|storms|stormen|storme"},
-    {WP_PASS,4,1,"snow|snowfall|sne|sneen|snefald"},
-    {WP_PASS,4,1,"blizzard|blizzards|snestorm|snestormen"},
-    {WP_PASS,3,1,"hail|sleet|hagl|slud"},
-    {WP_PASS,3,1,"freezing|frost|frostvejr"},
-    {WP_PASS,4,0,"mountain|mountains|bjerg|bjerge|bjerget"},
-    {WP_PASS,4,0,"summit|peak|peaks|bjergtop|bjergtoppe"},
-    {WP_PASS,4,0,"cliff|cliffs|precipice|klippe|klipper"},
-    {WP_PASS,4,0,"ridge|ridges|bjergkam|bjergkammen"},
-    {WP_PASS,4,0,"glacier|glaciers|gletsjer|gletsjeren"},
-    {WP_TAVERN,4,0,"tavern|taverns|inn|inns|kro|kroen|kroer"},
-    {WP_TAVERN,4,0,"ale|beer|øl|øllen"},
-    {WP_TAVERN,4,0,"tankard|tankards|mug|mugs|ølkrus|krus"},
-    {WP_TAVERN,4,0,"bartender|innkeeper|barmaid|krovært|kroværten"},
-    {WP_TAVERN,3,0,"hearth|fireplace|ildsted|pejs|pejsen"},
-    {WP_TAVERN,3,0,"patrons|drunkards|stamgæster|drukkenbolte"},
-    {WP_OCEAN,4,0,"ocean|sea|hav|havet"},
-    {WP_OCEAN,4,0,"waves|surf|bølger|brænding"},
-    {WP_OCEAN,4,0,"shoreline|coast|kyst|kysten|kyster"},
-    {WP_OCEAN,3,0,"seagull|seagulls|måge|måger"},
-    {WP_OCEAN,4,0,"sail|sails|sejl|sejlene"},
-    {WP_RIVER,4,0,"river|rivers|flod|floden|floder"},
-    {WP_RIVER,4,0,"brook|stream|brooklet|bæk|bækken|vandløb"},
-    {WP_RIVER,4,0,"riverbank|riverbanks|flodbred|flodbredden"},
-    {WP_RIVER,4,0,"rapids|waterfall|waterfalls|strømhvirvler|vandfald"},
-    {WP_RIVER,3,0,"current|currents|strømmen|vandstrøm"},
-    {WP_CRYPT,4,0,"crypt|crypts|krypt|krypten"},
-    {WP_CRYPT,4,0,"tomb|tombs|gravkammer|gravkamre"},
-    {WP_CRYPT,4,0,"sarcophagus|sarcophagi|sarkofag|sarkofager"},
-    {WP_CRYPT,4,0,"coffin|coffins|kiste|ligkiste|ligkister"},
-    {WP_CRYPT,3,0,"catacombs|katakomber|katakomberne"},
-    {WP_HORROR,4,0,"haunting|haunted|hjemsøgt|hjemsøgelse"},
-    {WP_HORROR,4,0,"apparition|apparitions|gespenst|genfærd"},
-    {WP_HORROR,3,0,"screams|screaming|rædselsskrig|skrig"},
-    {WP_HORROR,3,0,"nightmare|nightmares|mareridt|mareridtet"},
-    {WP_HORROR,3,0,"whispers|whispering|hvisken|hviskede"},
-    {WP_WALK,3,0,"walking|walked|vandrede|vandring"},
-    {WP_WALK,4,0,"footsteps|footfall|fodtrin"},
-    {WP_WALK,4,0,"trail|trails|vandresti|vandrestier"},
-    {WP_WALK,3,0,"gravel|grus|gruset"},
-    {WP_WALK,3,0,"pavement|sidewalk|fortov|fortovet"},
-    {WP_STORE,4,0,"supermarket|supermarkets|supermarked|supermarkedet"},
-    {WP_STORE,4,0,"checkout|checkouts|kassebånd|kasseapparat"},
-    {WP_STORE,4,0,"trolley|cart|carts|indkøbsvogn|indkøbsvogne"},
-    {WP_STORE,4,0,"aisles|aisle|varegang|varegange"},
-    {WP_STORE,3,0,"groceries|dagligvarer|købmandsvarer"},
-    {WP_SHIP,4,0,"starship|spaceship|rumskib|rumskibet"},
-    {WP_SHIP,4,0,"airlock|airlocks|luftsluse|luftslusen"},
-    {WP_SHIP,4,0,"reactor|reactors|reaktor|reaktoren"},
-    {WP_SHIP,4,0,"thrusters|thruster|manøvremotor|manøvremotorer"},
-    {WP_SHIP,4,0,"cockpit|cockpits|førerkabine"},
-    {WP_TEMPLE,4,0,"temple|temples|tempel|templet|templer"},
-    {WP_TEMPLE,4,0,"altar|altars|alter|alteret"},
-    {WP_TEMPLE,4,0,"incense|røgelse|røgelsen"},
-    {WP_TEMPLE,3,0,"priests|priest|præst|præster"},
-    {WP_TEMPLE,3,0,"chanting|chants|messede|messende"},
-    {WP_MAGIC,4,0,"spell|spells|trylleformular|trylleformularer"},
-    {WP_MAGIC,4,0,"enchanted|enchantment|fortryllet|fortryllelse"},
-    {WP_MAGIC,4,0,"runes|rune|runer|runerne"},
-    {WP_MAGIC,3,0,"crystal|crystals|krystal|krystaller"},
-    {WP_MAGIC,4,0,"sorcery|witchcraft|trolddom|heksekunst"}
+    {WP_VILLAGE,4,0,0,"market|markets|marketplace|marketplaces","markedet|markeder|markederne|markedsplads|markedspladsen|markedspladser|markedspladserne",NULL,NULL,"marked"},
+    SS_WORD(WP_VILLAGE,4,"street|streets","gade|gaden|gader|gaderne"),
+    {WP_VILLAGE,4,0,0,"town square|town squares","torv|torvet|torve|torvene","square|squares",NULL,NULL},
+    {WP_VILLAGE,3,0,0,NULL,"menneskemængde|menneskemængden|menneskemængder|menneskemængderne|folkemængde|folkemængden|folkemængder|folkemængderne","crowd|crowds",NULL,NULL},
+    SS_WORD(WP_VILLAGE,4,"village|villages|starting village","landsby|landsbyen|landsbyer|landsbyerne"),
+    {WP_VILLAGE,3,0,0,"city|town|cities|towns|starting town","byen|byer|byerne",NULL,NULL,"by"},
+    {WP_VILLAGE,3,0,0,"vendor|vendors","bod|boden|boder|boderne|handlende","stall|stalls",NULL,NULL},
+    SS_WORD(WP_VILLAGE,3,"cobblestones","brosten|brostenen|brostenene"),
+    {WP_VILLAGE,3,0,0,NULL,NULL,"safe zone|safe zones","sikker zone",NULL},
+    SS_WORD(WP_FOREST,4,"forest|forests|woods|woodland","skov|skoven|skove|skovene"),
+    SS_WORD(WP_FOREST,4,"tree|trees","træ|træet|træer|træerne"),
+    SS_WORD(WP_FOREST,3,"path|paths","sti|stien|stier|stierne|skovsti|skovstien|skovstier|skovstierne"),
+    {WP_FOREST,4,0,0,"leaf|leaves","blad|bladet|bladene|løv|løvet",NULL,NULL,"blade"},
+    SS_WORD(WP_FOREST,3,"bird|birds","fugl|fuglen|fugle|fuglene"),
+    SS_WORD(WP_FOREST,4,"undergrowth|brushwood","underskov|underskoven|krat|krattet|skovbund|skovbunden"),
+    SS_WORD(WP_FOREST,4,"canopy|treetops","trætop|trætoppen|trætoppe|trætoppene|trækroner|trækronerne"),
+    SS_WEATHER(3,"storm|storms","storm|stormen|storme|stormene"),
+    SS_WEATHER(4,"snow|snowfall","sne|sneen|snefald|snefaldet"),
+    SS_WEATHER(4,"blizzard|blizzards","snestorm|snestormen|snestorme|snestormene"),
+    {WP_PASS,3,1,0,"sleet","slud","hail", "hagl",NULL},
+    SS_WEATHER(3,"freezing|frost","frost|frostvejr"),
+    SS_WEATHER(4,"snowdrift|snowdrifts","snedrive|snedriven|snedriver|snedriverne"),
+    SS_WORD(WP_PASS,4,"mountain|mountains","bjerg|bjerget|bjerge|bjergene"),
+    SS_WORD(WP_PASS,4,"summit|peak|peaks","bjergtop|bjergtoppen|bjergtoppe|bjergtoppene"),
+    SS_WORD(WP_PASS,4,"cliff|cliffs|precipice","klippe|klippen|klipper|klipperne"),
+    SS_WORD(WP_PASS,4,"ridge|ridges","bjergkam|bjergkammen|bjergkamme|bjergkammene"),
+    SS_WORD(WP_PASS,4,"glacier|glaciers","gletsjer|gletsjeren|gletsjere|gletsjerne"),
+    SS_WORD(WP_PASS,4,"mountain pass|mountain trail","bjergsti|bjergstien|bjergstier|bjergstierne|bjergpas|bjergpasset|bjergpassene"),
+    SS_WORD(WP_TAVERN,4,"tavern|taverns|inn|inns","kro|kroen|kroer|kroerne"),
+    SS_WORD(WP_TAVERN,4,"ale|beer","øl|øllen"),
+    {WP_TAVERN,4,0,0,"tankard|tankards","ølkrus|ølkruset|krus|kruset|krusene","mug|mugs",NULL,NULL},
+    SS_WORD(WP_TAVERN,4,"bartender|innkeeper|barmaid","krovært|kroværten|kroværter|kroværterne"),
+    SS_WORD(WP_TAVERN,3,"hearth|fireplace","ildsted|ildstedet|pejs|pejsen|pejse|pejsene"),
+    SS_WORD(WP_TAVERN,3,"patrons|drunkards","stamgæst|stamgæsten|stamgæster|stamgæsterne|drukkenbolte"),
+    SS_WORD(WP_TAVERN,4,"guild hall|guild halls|guildhall|guildhalls","laugshal|laugshallen"),
+    SS_WORD(WP_OCEAN,4,"ocean|sea","hav|havet|havene"),
+    SS_WORD(WP_OCEAN,4,"waves|surf","bølge|bølgen|bølger|bølgerne|brænding|brændingen"),
+    SS_WORD(WP_OCEAN,4,"shoreline|coast","kyst|kysten|kyster|kysterne"),
+    SS_WORD(WP_OCEAN,3,"seagull|seagulls","måge|mågen|måger|mågerne"),
+    {WP_OCEAN,4,0,0,NULL,"sejl|sejlet|sejlene","sail|sails",NULL,NULL},
+    SS_WORD(WP_OCEAN,4,"seabed|seafloor","havbund|havbunden"),
+    SS_WORD(WP_RIVER,4,"river|rivers","flod|floden|floder|floderne"),
+    {WP_RIVER,4,0,0,"brook|brooks|brooklet","bæk|bækken|bække|bækkene|vandløb|vandløbet|vandløbene","stream|streams",NULL,NULL},
+    SS_WORD(WP_RIVER,4,"riverbank|riverbanks","flodbred|flodbredden|flodbredder|flodbredderne"),
+    SS_WORD(WP_RIVER,4,"rapids|waterfall|waterfalls","strømhvirvler|vandfald|vandfaldet|vandfaldene"),
+    {WP_RIVER,3,0,0,NULL,"vandstrøm|vandstrømmen","current|currents","strømmen",NULL},
+    SS_WORD(WP_CRYPT,4,"crypt|crypts","krypt|krypten|krypter|krypterne"),
+    SS_WORD(WP_CRYPT,4,"tomb|tombs","gravkammer|gravkammeret|gravkamret|gravkamre|gravkamrene"),
+    SS_WORD(WP_CRYPT,4,"sarcophagus|sarcophagi","sarkofag|sarkofagen|sarkofager|sarkofagerne"),
+    SS_WORD(WP_CRYPT,4,"coffin|coffins","kiste|kisten|kister|kisterne|ligkiste|ligkisten|ligkister|ligkisterne"),
+    SS_WORD(WP_CRYPT,3,"catacombs","katakomber|katakomberne"),
+    // "Floor N of the dungeon" matches the dungeon anchor; floors alone do not.
+    SS_WORD(WP_CRYPT,4,"dungeon|dungeons|dungeon corridor|dungeon corridors|dungeon floor|dungeon floors","fangekælder|fangekælderen|fangekældre|fangekældrene"),
+    SS_WORD(WP_CRYPT,4,"labyrinth|labyrinths","labyrint|labyrinten|labyrinter|labyrinterne"),
+    SS_WORD(WP_CRYPT,4,"cave|caves|cavern|caverns","hule|hulen|huler|hulerne|grotte|grotten|grotter|grotterne"),
+    SS_WORD(WP_CRYPT,5,"boss room|boss rooms|boss chamber|boss chambers",NULL),
+    {WP_CRYPT,3,0,0,NULL,NULL,"torch|torches","fakkel|faklen|fakler|faklerne",NULL},
+    {WP_CRYPT,3,0,0,NULL,NULL,"graveyard|graveyards","kirkegård|kirkegården|kirkegårde|kirkegårdene",NULL},
+    SS_WORD(WP_HORROR,4,"haunting|haunted","hjemsøgt|hjemsøgelse"),
+    SS_WORD(WP_HORROR,4,"apparition|apparitions","gespenst|genfærd"),
+    SS_WORD(WP_HORROR,3,"screams|screaming","rædselsskrig|skrig"),
+    SS_WORD(WP_HORROR,3,"nightmare|nightmares","mareridt|mareridtet"),
+    SS_WORD(WP_HORROR,3,"whispers|whispering","hvisken|hviskede"),
+    SS_WORD(WP_WALK,3,"walking|walked","vandrede|vandring"),
+    SS_WORD(WP_WALK,4,"footsteps|footfall","fodtrin"),
+    SS_WORD(WP_WALK,4,"trail|trails","vandresti|vandrestien|vandrestier|vandrestierne"),
+    SS_WORD(WP_WALK,3,"gravel","grus|gruset"),
+    SS_WORD(WP_WALK,3,"pavement|sidewalk","fortov|fortovet|fortove|fortovene"),
+    SS_WORD(WP_STORE,4,"supermarket|supermarkets","supermarked|supermarkedet|supermarkeder|supermarkederne"),
+    SS_WORD(WP_STORE,4,"checkout|checkouts","kassebånd|kassebåndet|kasseapparat|kasseapparatet"),
+    {WP_STORE,4,0,0,"shopping cart|shopping carts","indkøbsvogn|indkøbsvognen|indkøbsvogne|indkøbsvognene","trolley|cart|carts",NULL,NULL},
+    SS_WORD(WP_STORE,4,"aisles|aisle","varegang|varegangen|varegange|varegangene"),
+    SS_WORD(WP_STORE,3,"groceries","dagligvarer|købmandsvarer"),
+    SS_WORD(WP_SHIP,4,"starship|spaceship","rumskib|rumskibet|rumskibe|rumskibene"),
+    SS_WORD(WP_SHIP,4,"airlock|airlocks","luftsluse|luftslusen|luftsluser|luftsluserne"),
+    SS_WORD(WP_SHIP,4,"reactor|reactors","reaktor|reaktoren|reaktorer|reaktorerne"),
+    SS_WORD(WP_SHIP,4,"thrusters|thruster","manøvremotor|manøvremotoren|manøvremotorer|manøvremotorerne"),
+    SS_WORD(WP_SHIP,4,"cockpit|cockpits","førerkabine|førerkabinen"),
+    SS_WORD(WP_TEMPLE,4,"temple|temples","tempel|templet|templer|templerne"),
+    {WP_TEMPLE,4,0,0,"altar|altars","alteret|altre|altrene",NULL,NULL,"alter"},
+    SS_WORD(WP_TEMPLE,4,"incense","røgelse|røgelsen"),
+    SS_WORD(WP_TEMPLE,3,"priests|priest","præst|præsten|præster|præsterne"),
+    SS_WORD(WP_TEMPLE,3,"chanting|chants","messede|messende"),
+    {WP_MAGIC,4,0,1,"incantation|incantations|spellcasting","trylleformular|trylleformularen|trylleformularer|trylleformularerne","spell|spells",NULL,NULL},
+    SS_WORD(WP_MAGIC,4,"mana","mana"),
+    SS_WORD(WP_MAGIC,4,"enchanted|enchantment","fortryllet|fortryllelse"),
+    SS_WORD(WP_MAGIC,4,"runes|rune","rune|runen|runer|runerne"),
+    SS_WORD(WP_MAGIC,3,"crystal|crystals","krystal|krystallen|krystaller|krystallerne"),
+    SS_WORD(WP_MAGIC,4,"sorcery|witchcraft","trolddom|heksekunst")
 };
+#undef SS_WORD
+#undef SS_WEATHER
 enum { ST_SUGGEST_TERMS=sizeof(st_suggest_words)/sizeof(st_suggest_words[0]) };
 typedef struct {
     unsigned first,last;
-    char word[ST_SUGGEST_WORD]; // Only a matched lexicon word, never arbitrary text.
+    int strength;
+    char word[ST_SUGGEST_WORD]; // Only a matched lexicon form, never arbitrary text.
 } StorySuggestHit;
-
-// Locale-independent decoding; malformed UTF-8 and other alphabets cannot
-// accidentally produce a partial English or Danish word.
-static inline unsigned st_suggest_cp(const unsigned char **p){
+// Locale-independent bounded decoding: malformed UTF-8 cannot become a
+// partial word or cross a caption line. Only Danish non-ASCII letters match.
+static inline unsigned st_suggest_cp(const unsigned char **p,const unsigned char *end){
     unsigned c=*(*p)++;
     if(c<128)return c;
     int n=c>=0xc2 && c<=0xdf?1:c>=0xe0 && c<=0xef?2:c>=0xf0 && c<=0xf4?3:0;
     if(!n)return 0xfffd;
     c&=(1u<<(6-n))-1;
     for(int i=0;i<n;i++){
+        if(*p==end)return 0xfffd;
         unsigned next=**p;
         if((next&0xc0)!=0x80)return 0xfffd;
         ++*p;c=(c<<6)|(next&63);
@@ -131,31 +159,35 @@ static inline unsigned st_suggest_cp(const unsigned char **p){
 static inline int st_suggest_wordchar(unsigned c){
     if(c<128)return (c>='a' && c<='z') || (c>='A' && c<='Z') ||
         (c>='0' && c<='9') || c=='_';
-    // Unicode whitespace, guillemets, typographic punctuation, BOM.
     return !(c==0xa0 || c==0xab || c==0xbb || c==0x1680 ||
              (c>=0x2000 && c<=0x206f) || c==0x3000 || c==0xfeff);
 }
-static inline int st_suggest_token(const unsigned char **p,char *word){
-    int len=0,valid=1;
-    while(**p){
+// Leave the separator after a token unconsumed so phrase matching can
+// distinguish ordinary whitespace/hyphens from sentence punctuation.
+static inline int st_suggest_token(const unsigned char **p,const unsigned char *end,
+                                   char *word,const unsigned char **begin){
+    int len=0,valid=1,started=0;
+    while(*p<end){
         const unsigned char *next=*p;
-        unsigned c=st_suggest_cp(&next);
-        *p=next;
+        unsigned c=st_suggest_cp(&next,end);
         if(!st_suggest_wordchar(c)){
-            if(len || !valid)break;
-            continue;
+            if(started)break;
+            *p=next;continue;
         }
+        if(!started){if(begin)*begin=*p;started=1;}
+        *p=next;
         if(c>='A' && c<='Z')c+=32;
-        if(c==0xc6 || c==0xd8 || c==0xc5)c+=32; // Æ Ø Å
+        if(c==0xc6 || c==0xd8 || c==0xc5)c+=32;
         if(c<128 && len<ST_SUGGEST_WORD-1)word[len++]=(char)c;
         else if((c==0xe6 || c==0xf8 || c==0xe5) && len<ST_SUGGEST_WORD-2){
             word[len++]=(char)0xc3;word[len++]=(char)(0x80|(c&63));
         }else valid=0;
     }
     word[len]=0;
-    return valid && len;
+    return !started?0:valid && len?1:-1;
 }
 static inline int st_suggest_matches(const char *forms,const char *word){
+    if(!forms)return 0;
     size_t n=strlen(word);
     do{
         const char *end=strchr(forms,'|');
@@ -166,76 +198,232 @@ static inline int st_suggest_matches(const char *forms,const char *word){
     }while(*forms);
     return 0;
 }
-static inline void st_suggest_scan(StorySuggestHit *hits,const StorySegment *s){
-    const unsigned char *p=(const unsigned char *)s->text;
-    char word[ST_SUGGEST_WORD];
-    while(*p){
-        if(!st_suggest_token(&p,word))continue;
-        for(int i=0;i<ST_SUGGEST_TERMS;i++){
-            if(!st_suggest_matches(st_suggest_words[i].forms,word))continue;
-            StorySuggestHit *h=hits+i;
-            if(!h->word[0]){
-                h->first=s->start_ms;
-                strcpy(h->word,word);
-            }
-            h->last=s->start_ms;
+
+static inline int st_suggest_number(const char *word){
+    const char *p=word;
+    while(*p>='0' && *p<='9')++p;
+    if(p!=word && !*p)return 1;
+    return st_suggest_matches("zero|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|hundred|thousand|nul|tre|fem|seks|syv|otte|ni|ti|elleve|tolv|tretten|fjorten|femten|seksten|sytten|atten|nitten|tyve|tredive|fyrre|halvtreds|tres|halvfjerds|firs|halvfems|hundrede|tusind",word);
+}
+static inline int st_suggest_stat(const char *word){
+    return st_suggest_matches("strength|agility|dexterity|constitution|vitality|intelligence|wisdom|charisma|endurance|luck|perception|stamina|health|hp|mp|mana|experience|xp|level|armor|defense|defence|attack|damage|magic|spellpower|spell|spells|skill|skills|rune|runes|styrke|smidighed|udholdenhed|intelligens|visdom|karisma|held|helbred|niveau",word);
+}
+// Suppress obvious stat reads and notification lines before language or
+// evidence scoring. Numeric and spoken numbers are recognized. A single
+// label/value pair only suffices at the start; two pairs also catch lists
+// introduced by a narrator. This is intentionally not an RPG parser.
+static inline int st_suggest_line_info(const unsigned char *p,const unsigned char *end,
+                                      unsigned *en,unsigned *da){
+    char prefix[6][ST_SUGGEST_WORD]={{0}},word[ST_SUGGEST_WORD];
+    unsigned a=0,b=0;
+    int pos=0,waiting=0,initial=0,pairs=0;
+    while(p<end){
+        int ok=st_suggest_token(&p,end,word,NULL);
+        if(!ok)break;
+        if(pos<6 && ok>0)strcpy(prefix[pos],word);
+        if(ok<0){waiting=0;if(pos<6)pos++;continue;}
+        if(waiting && st_suggest_number(word)){
+            if(initial || ++pairs>=2)return 0;
+            waiting=0;
+        }else if(waiting && st_suggest_matches("points|point|slots|slot|score|value|max|maximum|plus|minus|pointtal|regeneration|regen|capacity|pool|resistance|power",word)){
+            // Optional unit between a stat label and its value.
+        }else{
+            waiting=st_suggest_stat(word);
+            initial=waiting && pos==0;
         }
+        // Avoid words shared by both languages (notably "at", "her", "i").
+        if(st_suggest_matches("the|and|of|was|he|she|they|were|with|this|that|from|their|his|you|to",word)){
+            if(a<UINT_MAX)++a;
+        }
+        if(st_suggest_matches("og|det|en|han|hun|der|den|ikke|med|til|som|var|har|de|sig|et|på",word)){
+            if(b<UINT_MAX)++b;
+        }
+        if(pos<6)pos++;
+    }
+    if((!strcmp(prefix[0],"character") && !strcmp(prefix[1],"sheet")) ||
+       (!strcmp(prefix[0],"stat") && !strcmp(prefix[1],"block")) ||
+       (!strcmp(prefix[0],"status") && !strcmp(prefix[1],"screen")) ||
+       !strcmp(prefix[0],"stats"))return 0;
+    int offset=0;
+    if(!strcmp(prefix[0],"system")){
+        offset=1;
+        if(st_suggest_matches("notification|message",prefix[1]))offset=2;
+    }
+    const char *x=prefix[offset],*y=prefix[offset+1];
+    if((!strcmp(x,"level") && !strcmp(y,"up")) ||
+       (!strcmp(x,"quest") && st_suggest_matches("complete|completed|accepted",y)) ||
+       (!strcmp(x,"achievement") && !strcmp(y,"unlocked")) ||
+       (!strcmp(x,"new") && !strcmp(y,"skill")) ||
+       (!strcmp(x,"skill") && !strcmp(y,"acquired")) ||
+       (!strcmp(x,"you") && !strcmp(y,"have") && !strcmp(prefix[offset+2],"reached") &&
+        !strcmp(prefix[offset+3],"level")))return 0;
+    if(en)*en=UINT_MAX-*en<a?UINT_MAX:*en+a;
+    if(da)*da=UINT_MAX-*da<b?UINT_MAX:*da+b;
+    return 1;
+}
+static inline const unsigned char *st_suggest_line_end(const unsigned char *p){
+    const unsigned char *end=p;
+    while(*end && *end!='\n' && *end!='\r')++end;
+    return end;
+}
+static inline int st_suggest_language(const StorySegment *segments,size_t first,size_t end){
+    unsigned en=0,da=0;
+    for(size_t i=first;i<end;i++){
+        const unsigned char *p=(const unsigned char *)segments[i].text;
+        while(*p){
+            const unsigned char *line=st_suggest_line_end(p);
+            st_suggest_line_info(p,line,&en,&da);
+            p=*line?line+1:line;
+        }
+    }
+    // Require two more votes and at least twice as many. Keyword-only or
+    // mixed-language windows use safe forms in both languages, never da_only.
+    if(en>da && en-da>=2 && (uint64_t)en>=2ull*da)return SS_EN;
+    if(da>en && da-en>=2 && (uint64_t)da>=2ull*en)return SS_DA;
+    return SS_UNKNOWN;
+}
+static inline int st_suggest_strength(const StorySuggestWord *w,const char *word,int lang){
+    if((lang!=SS_DA && st_suggest_matches(w->en,word)) ||
+       (lang!=SS_EN && st_suggest_matches(w->da,word)) ||
+       (lang==SS_DA && st_suggest_matches(w->da_only,word)))return SS_ANCHOR;
+    if((lang!=SS_DA && st_suggest_matches(w->en_weak,word)) ||
+       (lang!=SS_EN && st_suggest_matches(w->da_weak,word)))return SS_WEAK;
+    return 0;
+}
+static inline int st_suggest_match(StorySuggestHit *hits,const char *word,unsigned ms,int lang){
+    int found=0;
+    for(int i=0;i<ST_SUGGEST_TERMS;i++){
+        int strength=st_suggest_strength(st_suggest_words+i,word,lang);
+        if(!strength)continue;
+        found=1;
+        StorySuggestHit *h=hits+i;
+        // A later anchor replaces earlier weak evidence of the same concept.
+        // Weak hits never extend the first/last interval of a real anchor.
+        if(strength>h->strength){
+            h->strength=strength;h->first=ms;strcpy(h->word,word);
+        }
+        if(strength==h->strength)h->last=ms;
+    }
+    return found;
+}
+static inline int st_suggest_joinable(const unsigned char *p,const unsigned char *end){
+    if(p==end)return 0;
+    while(p<end){
+        unsigned c=st_suggest_cp(&p,end);
+        if(c!=' ' && c!='\t' && c!='-' && c!=0xa0 && c!=0x2010 && c!=0x2011)return 0;
+    }
+    return 1;
+}
+static inline void st_suggest_scan(StorySuggestHit *hits,const StorySegment *s,int lang){
+    const unsigned char *p=(const unsigned char *)s->text;
+    while(*p){
+        const unsigned char *end=st_suggest_line_end(p);
+        if(!st_suggest_line_info(p,end,NULL,NULL)){
+            p=*end?end+1:end;continue;
+        }
+        while(p<end){
+            char word[ST_SUGGEST_WORD],nextword[ST_SUGGEST_WORD],phrase[ST_SUGGEST_WORD];
+            if(st_suggest_token(&p,end,word,NULL)<=0)continue;
+            const unsigned char *next=p,*begin=NULL;
+            if(st_suggest_token(&next,end,nextword,&begin)>0 && st_suggest_joinable(p,begin)){
+                size_t a=strlen(word),b=strlen(nextword);
+                if(a+b+1<sizeof(phrase)){
+                    memcpy(phrase,word,a);phrase[a]=' ';memcpy(phrase+a+1,nextword,b+1);
+                    // Match longer forms first: a phrase is one concept,
+                    // not two hits for its component words.
+                    if(!strcmp(phrase,"spell out") || !strcmp(phrase,"spells out") ||
+                       st_suggest_match(hits,phrase,s->start_ms,lang)){
+                        p=next;continue;
+                    }
+                }
+            }
+            st_suggest_match(hits,word,s->start_ms,lang);
+        }
+        p=*end?end+1:end;
     }
 }
 
-typedef struct { int score,distinct,anchor; unsigned first,last; } StorySuggestScore;
+typedef struct { int score,distinct,anchors,nonweather; unsigned first,last; } StorySuggestScore;
 static inline int st_suggest_confidence(int score){return score>=20?100:score*5;}
+static inline int st_suggest_sustained(const StorySuggestScore *s,const StorySuggestOptions *o){
+    return s->anchors>=2 && s->distinct>=3 && s->last-s->first>=o->step_ms;
+}
 static inline int st_suggest_eligible(const StorySuggestScore *s,const StorySuggestOptions *o){
-    return s->distinct>=3 && s->last-s->first>=o->step_ms &&
-        st_suggest_confidence(s->score)>=o->min_confidence;
+    return st_suggest_sustained(s,o) && st_suggest_confidence(s->score)>=o->min_confidence;
+}
+static inline void st_suggest_tally(StorySuggestHit *hits,StorySuggestScore *scores){
+    for(int i=0;i<ST_SUGGEST_TERMS;i++)
+        if(hits[i].strength==SS_ANCHOR)++scores[st_suggest_words[i].place].anchors;
+    // In a fantasy context, spell/spells carry their full weight; otherwise
+    // the English word can only support existing Magic anchors.
+    if(scores[WP_MAGIC].anchors>=2)
+        for(int i=0;i<ST_SUGGEST_TERMS;i++)
+            if(st_suggest_words[i].spell && hits[i].strength==SS_WEAK){
+                hits[i].strength=SS_ANCHOR;++scores[WP_MAGIC].anchors;
+            }
+    for(int i=0;i<ST_SUGGEST_TERMS;i++){
+        const StorySuggestHit *h=hits+i;
+        const StorySuggestWord *w=st_suggest_words+i;
+        StorySuggestScore *s=scores+w->place;
+        if(!h->strength)continue;
+        if(h->strength==SS_WEAK){
+            // Weak terms cannot start a location or extend its temporal
+            // evidence. No repeat bonus on weak terms.
+            if(s->anchors>=2){s->score++;s->distinct++;}
+            continue;
+        }
+        // Only anchors establish the time range; repetition is capped at one.
+        if(h->first<s->first)s->first=h->first;
+        if(h->last>s->last)s->last=h->last;
+        s->score+=w->weight+(h->last>h->first);
+        s->distinct++;
+        if(!w->weather)s->nonweather=1;
+    }
 }
 static inline int st_suggest_window(const StorySegment *segments,size_t first,size_t end,
                                     const StorySuggestOptions *o,StoryProposal *out){
     StorySuggestHit hits[ST_SUGGEST_TERMS]={0};
     StorySuggestScore scores[WP_COUNT]={0};
-    for(size_t i=first;i<end;i++)st_suggest_scan(hits,segments+i);
-    for(int i=0;i<ST_SUGGEST_TERMS;i++){
-        const StorySuggestHit *h=hits+i;
-        const StorySuggestWord *w=st_suggest_words+i;
-        if(!h->word[0])continue;
-        StorySuggestScore *s=scores+w->place;
-        // Repeat bonus is capped at one; a word repeated 100 times in a
-        // single line contributes no more than a word said once.
-        s->score+=w->weight+(h->last>h->first);
-        if(!s->distinct || h->first<s->first)s->first=h->first;
-        if(h->last>s->last)s->last=h->last;
-        s->distinct++;
-        if(!w->weather)s->anchor=1;
-    }
-    // Weather-only Mountain yields to a supported location, not to an
-    // isolated mention of another place. Ambiguous locations still abstain.
-    if(!scores[WP_PASS].anchor)
+    for(int p=0;p<WP_COUNT;p++)scores[p].first=UINT_MAX;
+    int lang=st_suggest_language(segments,first,end);
+    for(size_t i=first;i<end;i++)st_suggest_scan(hits,segments+i,lang);
+    st_suggest_tally(hits,scores);
+    // Weather-only Mountain yields to a supported location.
+    if(!scores[WP_PASS].nonweather)
         for(int p=0;p<WP_SILENCE;p++)
             if(p!=WP_PASS && st_suggest_eligible(scores+p,o)){
                 scores[WP_PASS].score=0;break;
             }
-    int best=-1,second=0;
+    int best=-1,second=-1;
     for(int p=0;p<WP_SILENCE;p++){
+        // A single dense mention cannot outweigh sustained evidence.
+        if(!st_suggest_sustained(scores+p,o))continue;
         if(best<0 || scores[p].score>scores[best].score){
-            if(best>=0)second=scores[best].score;
-            best=p;
-        }else if(scores[p].score>second)second=scores[p].score;
+            second=best;best=p;
+        }else if(second<0 || scores[p].score>scores[second].score)second=p;
     }
     if(best<0 || !st_suggest_eligible(scores+best,o) ||
-       scores[best].score-second<o->score_margin)return 0;
+       (scores[best].score-(second>=0?scores[second].score:0)<o->score_margin))return 0;
+    // When two places have independent, sustained anchors, demand a much
+    // clearer win. Demoting ambiguous words must not turn a mixed window
+    // (e.g. alternating village and forest) into false certainty.
+    for(int p=0;p<WP_SILENCE;p++)
+        if(p!=best && st_suggest_eligible(scores+p,o) &&
+           scores[best].score<2*scores[p].score)return 0;
 
     memset(out,0,sizeof(*out));
     out->ms=scores[best].first;
     out->place=best;
     out->confidence=st_suggest_confidence(scores[best].score);
-    // Pick up to three distinct concepts, strongest first; table order
-    // breaks ties. Copy only matched, normalized lexicon words.
+    // Strong anchors first; table order breaks ties. Copy only matched
+    // normalized lexicon forms (including fixed two-word phrases).
     unsigned char used[ST_SUGGEST_TERMS]={0};
     for(int j=0;j<ST_SUGGEST_EVIDENCE;j++){
         int pick=-1,rank=0;
         for(int i=0;i<ST_SUGGEST_TERMS;i++){
-            if(used[i] || !hits[i].word[0] || st_suggest_words[i].place!=best)continue;
-            int r=st_suggest_words[i].weight*2+(hits[i].last>hits[i].first);
+            if(used[i] || !hits[i].strength || st_suggest_words[i].place!=best)continue;
+            int r=hits[i].strength==SS_ANCHOR?
+                st_suggest_words[i].weight*2+(hits[i].last>hits[i].first):1;
             if(r>rank){rank=r;pick=i;}
         }
         if(pick<0)break;

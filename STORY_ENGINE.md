@@ -22,8 +22,22 @@ To try the river on its own, enable the soundtrack, set Start to 00:00:00 and Wo
 - `story_plan.h` prepares distinct referenced clips in a background worker. Missing, changed or over-budget assets are skipped. The preview has 128 cues per book, 256 catalogue entries and a 256 MiB decoded PCM budget per plan. Long books with many assets need a rolling cache. Editing rebuilds the plan and can briefly leave narration alone. Stop releases the buffers.
 - `story_mix.h` runs after Voice EQ on real Storyteller frames, with no disk or network access on the audio thread. Music plays at normal pitch. Seeks reconstruct the clip position at the selected speed. Procedural World Forge layers restart on seek. Changes between imported clips crossfade for two seconds. Loops overlap by up to one second. A level gate ducks the added mix and a linked headroom limit protects the narrator. This is not a speech classifier. Independent WASAPI music and Soundscapes remain outside this mix.
 
+## Scene suggestions (M1 classifier, not yet in the editor)
+
+The pure, local `story_suggest.h` classifier accepts time-stamped UTF-8 transcript segments. It does not import, generate, store, or send transcripts. It proposes a place only when two consecutive windows agree, with at least three distinct concepts, including two independent anchors, and at least 120 seconds between scene starts by default. Weak words (e.g. English “current”, “crowd”, “square”, “spell”) add one point only to a supported place, and cannot establish the anchor time span. A clear English or Danish window uses that language's terms; uncertain/mixed windows use safe forms from both and exclude cross-language false friends. Two independently supported competing places require a twofold score advantage. Confidence is a heuristic, not a probability.
+
+LitRPG vocabulary covers dungeons, labyrinths, caves/caverns, boss rooms/chambers (Crypt), guild halls (Tavern), starting towns/villages and town squares (Village). Safe zones and graveyards alone are not reliable locations. Floor numbers alone are not evidence; “floor N of the dungeon” contributes the dungeon concept. In fantasy context (two independent Magic anchors such as mana and runes), “spell” regains full anchor weight; “spell out” is not evidence. Recognizable numeric/spoken stat lists and notification lines such as “Level Up!” are excluded before language and place scoring. This is a conservative keyword heuristic, not a comprehensive stat-block or narrative parser.
+
+Known limits:
+
+- Negation is not understood: “there were no trees here” still contributes forest evidence.
+- A proposed time is the earliest anchor evidence segment in the first agreeing window; it can land mid-sentence. Evidence is normalized matched lexicon forms, not transcript excerpts. Different editions have different timings.
+- Three distinct concepts and sustained anchors are deliberately required; sparse prose, short scenes, dialogue-heavy chapters, or unclear language can yield no proposal. Extended discussion about a place may still be mistaken for presence. Silence beats a wrong sound.
+
+Future design only, after owner approval (not M2): optional one-shot LitRPG stingers for exact notification phrases such as “level up”, “quest complete”, “quest accepted”, “achievement unlocked”, “new skill”, “skill acquired”, and “you have reached level”. Keep them separate from ambience/cues, user-selected and off by default. Do not trigger playback or generate sounds in M1.
+
 ## Checks and next steps
 
 Run `sh tools/test-discovery.sh` for native playback, timeline, shared library and regression tests. The packaged Windows workflow exercises the editor on a synthetic test book and a tone file in `tests/audio_modes.py`. Real listening quality remains a manual check.
 
-Future work includes rolling prefetch, rights-aware asset management, weighted scene suggestions from optional local transcription, and an approved-prompt-only provider adapter. Keep raw book text, audio and account secrets out of requests. Check available MCP capabilities and local download rights before offering Suno import. No paid calls in this preview.
+Future work includes rolling prefetch, rights-aware asset management, editor review of M1 scene suggestions and optional local transcription, and an approved-prompt-only provider adapter. Keep raw book text, audio and account secrets out of requests. Check available MCP capabilities and local download rights before offering Suno import. No paid calls in this preview.
