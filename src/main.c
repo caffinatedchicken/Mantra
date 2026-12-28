@@ -26,13 +26,14 @@ extern void egg_registered(BOOL);
 #include <ntsecapi.h>
 #include "skin_palette.h"
 #include "temple_view.h"
+#include "temple_skins.h"
 #include "mp3_path.h"
 #include "track_caption.h"
 #include "play_order.h"
 #include "track_action.h"
 
 #define MANTRA_BUILD L"0.58"
-enum { ID_OPEN_FLAC=100, ALBUM_ADD, PLAY, PAUSE, STOP, DEVICE, ALBUMS, TRACKS, REFRESH, RETRY96, ALWAYS96, REMOVE_ROOT, PLAYLIST, CLEAR_LIST, PREVIOUS, NEXT, SHUFFLE, REPEAT, TUNING, ROULETTE, FLOAT_LIBRARY, FLOAT_QUEUE, SAVE_NAMED, ADD_NAMED, NAVIDROME, NAV_SEARCH, VISUALIZER, CACHE_SETTINGS, AMPACHE, ARRANGE_WINDOWS, TUNE440,TUNE432,SHOW_SIGNAL_PATH,PLAYER_MENU,ABOUT_MANTRA,LYRICS,RABBIT,EXPORT_PLAYLIST,MODE_EXCLUSIVE,MODE_SHARED,OPEN_EQ,EGG_MENU, AMBIENT_OFF, AMBIENT_SUBTLE, AMBIENT_NORMAL, AMBIENT_VIVID, SOUNDSCAPES, AUDIOBOOKS, GOLDEN_TEMPLE, GOLDEN_TEMPLE_CLASSIC };
+enum { ID_OPEN_FLAC=100, ALBUM_ADD, PLAY, PAUSE, STOP, DEVICE, ALBUMS, TRACKS, REFRESH, RETRY96, ALWAYS96, REMOVE_ROOT, PLAYLIST, CLEAR_LIST, PREVIOUS, NEXT, SHUFFLE, REPEAT, TUNING, ROULETTE, FLOAT_LIBRARY, FLOAT_QUEUE, SAVE_NAMED, ADD_NAMED, NAVIDROME, NAV_SEARCH, VISUALIZER, CACHE_SETTINGS, AMPACHE, ARRANGE_WINDOWS, TUNE440,TUNE432,SHOW_SIGNAL_PATH,PLAYER_MENU,ABOUT_MANTRA,LYRICS,RABBIT,EXPORT_PLAYLIST,MODE_EXCLUSIVE,MODE_SHARED,OPEN_EQ,EGG_MENU, AMBIENT_OFF, AMBIENT_SUBTLE, AMBIENT_NORMAL, AMBIENT_VIVID, SOUNDSCAPES, AUDIOBOOKS, GOLDEN_TEMPLE, GOLDEN_TEMPLE_CLASSIC, TEMPLE_GROVE, TEMPLE_CRYPT, TEMPLE_ASTRAL };
 extern void forge_playlist(HWND,int,const wchar_t* (*)(int));
 extern void forge_close(void);
 extern int forge_key(MSG*);
@@ -738,8 +739,15 @@ static void update_volume(void){
     SetWindowTextW(volume_label,caption);
 }
 // The selected main view is local appearance state, not a new player.
-static void select_temple_view(BOOL enabled){
-    if(enabled)enabled=temple_open(win);
+static unsigned current_temple_skin=TEMPLE_SKIN_GOLD;
+static void select_temple_view(BOOL enabled,unsigned requested){
+    if(enabled){
+        if(!temple_skin_valid(requested))requested=TEMPLE_SKIN_GOLD;
+        if(!temple_open(win,requested))return;
+        current_temple_skin=requested;
+        DWORD selected=requested;
+        RegSetKeyValueW(HKEY_CURRENT_USER,skin_key,L"GoldenTempleSkin",REG_DWORD,&selected,sizeof(selected));
+    }
     else{
         temple_close();
         HWND first=GetDlgItem(win,MENU_FIRST);
@@ -747,8 +755,8 @@ static void select_temple_view(BOOL enabled){
     }
     DWORD value=enabled!=FALSE;
     RegSetKeyValueW(HKEY_CURRENT_USER,skin_key,L"GoldenTempleMain",REG_DWORD,&value,sizeof(value));
-    CheckMenuRadioItem(skin_menu,GOLDEN_TEMPLE,GOLDEN_TEMPLE_CLASSIC,
-                        enabled?GOLDEN_TEMPLE:GOLDEN_TEMPLE_CLASSIC,MF_BYCOMMAND);
+    CheckMenuRadioItem(temple_skin_menu,GOLDEN_TEMPLE,TEMPLE_ASTRAL,
+                        enabled?temple_skin_commands[current_temple_skin]:GOLDEN_TEMPLE_CLASSIC,MF_BYCOMMAND);
 }
 // Read and command the existing player from the native UI Beaking window,
 // on the main GUI thread only. No file paths or URLs enter the renderer.
@@ -780,8 +788,9 @@ void temple_command(unsigned command,unsigned value){
     case TEMPLE_COMMAND_VOLUME:
         SendMessageW(volume_bar,TBM_SETPOS,TRUE,min(value,100));update_volume();break;
     case TEMPLE_COMMAND_SEEK:if(IsWindowEnabled(seek_bar))seek_current(min(value,10000));break;
-    case TEMPLE_COMMAND_LIBRARY:select_temple_view(FALSE);break;
+    case TEMPLE_COMMAND_LIBRARY:select_temple_view(FALSE,current_temple_skin);break;
     case TEMPLE_COMMAND_ROULETTE:SendMessageW(win,WM_COMMAND,ROULETTE,0);break;
+    case TEMPLE_COMMAND_NEXT_SKIN:select_temple_view(TRUE,temple_skin_next(current_temple_skin));break;
     }
 }
 static void init_ui(void){
@@ -1099,8 +1108,11 @@ static LRESULT CALLBACK wnd(HWND h,UINT msg,WPARAM wp,LPARAM lp){
         case FLOAT_QUEUE:if(floats[QUEUE_PANEL] && IsIconic(floats[QUEUE_PANEL]))ShowWindow(floats[QUEUE_PANEL],SW_RESTORE);else toggle_float(QUEUE_PANEL);break;
         case CACHE_SETTINGS:cache_settings(win);break;
         case VISUALIZER:open_visual(win);break;
-        case GOLDEN_TEMPLE:select_temple_view(TRUE);break;
-        case GOLDEN_TEMPLE_CLASSIC:select_temple_view(FALSE);break;
+        case GOLDEN_TEMPLE:select_temple_view(TRUE,TEMPLE_SKIN_GOLD);break;
+        case TEMPLE_GROVE:select_temple_view(TRUE,TEMPLE_SKIN_GROVE);break;
+        case TEMPLE_CRYPT:select_temple_view(TRUE,TEMPLE_SKIN_CRYPT);break;
+        case TEMPLE_ASTRAL:select_temple_view(TRUE,TEMPLE_SKIN_ASTRAL);break;
+        case GOLDEN_TEMPLE_CLASSIC:select_temple_view(FALSE,current_temple_skin);break;
         case ROULETTE:open_roulette();break;
         case TUNE440:case TUNE432:{
             DWORD hz=LOWORD(wp)==TUNE432?432:440;
@@ -1248,9 +1260,12 @@ int WINAPI wWinMain(HINSTANCE instance,HINSTANCE previous,LPWSTR cmd,int show){
     RECT r={0,0,1000,660};AdjustWindowRect(&r,style,FALSE);
     HWND h=CreateWindowW(c.lpszClassName,L"MANTRA   /   Local listening preview " MANTRA_BUILD,style,CW_USEDEFAULT,CW_USEDEFAULT,r.right-r.left,r.bottom-r.top,NULL,NULL,instance,NULL);
     if(!h){CoUninitialize();return 1;} quiet_frame(h);ShowWindow(h,show);restore_layout();
+    DWORD temple_skin_id=0,skin_bytes=sizeof(temple_skin_id);
+    if(RegGetValueW(HKEY_CURRENT_USER,skin_key,L"GoldenTempleSkin",RRF_RT_REG_DWORD,NULL,&temple_skin_id,&skin_bytes)==ERROR_SUCCESS &&
+       temple_skin_valid(temple_skin_id))current_temple_skin=temple_skin_id;
     DWORD temple_main=0,temple_bytes=sizeof(temple_main);
     if(RegGetValueW(HKEY_CURRENT_USER,skin_key,L"GoldenTempleMain",RRF_RT_REG_DWORD,NULL,&temple_main,&temple_bytes)==ERROR_SUCCESS && temple_main==1)
-        select_temple_view(TRUE);
+        select_temple_view(TRUE,current_temple_skin);
     MSG m;
     while(GetMessageW(&m,NULL,0,0)>0){
         if(m.message==WM_KEYDOWN && m.wParam==VK_F10 && (m.hwnd==win || IsChild(win,m.hwnd))){

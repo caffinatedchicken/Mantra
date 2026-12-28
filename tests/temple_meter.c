@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "../src/temple_meter.h"
+#include "../src/temple_skins.h"
 #include <assert.h>
 #include <stdio.h>
 static void tone(uint8_t *pcm,float left,float right,unsigned rate){
@@ -55,7 +56,7 @@ int main(void){
     p=temple_viewport(1200,900);assert(p.y>100&&p.x==0);
     float x,y;
     assert(!temple_coords(p,100,10,&x,&y));
-    for(int i=TEMPLE_LEFT;i<=TEMPLE_ROULETTE;i++){
+    for(int i=TEMPLE_LEFT;i<=TEMPLE_SKIN_NEXT;i++){
         TempleRect r=temple_rect((enum TempleHit)i);
         assert(temple_coords(p,p.x+(r.x+r.w/2)*p.scale,p.y+(r.y+r.h/2)*p.scale,&x,&y));
         assert(temple_hit(x,y)==(enum TempleHit)i);
@@ -77,5 +78,30 @@ int main(void){
     TempleRect seek=temple_rect(TEMPLE_SEEK);
     assert(temple_seek(seek.x)==0&&temple_seek(seek.x+seek.w/2)==5000&&temple_seek(seek.x+seek.w+50)==10000);
     assert(temple_volume_drag(50,-100)==100&&temple_volume_drag(50,100)==0&&temple_volume_drag(50,0)==50);
+    // Every bundled skin has its own resource and tint. The original theme
+    // and grayscale colors remain unchanged; invalid saved IDs use Gold.
+    assert(TEMPLE_SKIN_COUNT==4&&!temple_skin_valid(UINT32_MAX));
+    assert(temple_skin(UINT32_MAX)==temple_skin(TEMPLE_SKIN_GOLD));
+    assert(temple_skin_next(UINT32_MAX)==TEMPLE_SKIN_GOLD);
+    for(unsigned i=0;i<TEMPLE_SKIN_COUNT;i++){
+        const TempleSkin *skin=temple_skin(i);
+        assert(skin->resource==2403+i&&skin->name[0]&&skin->subtitle[0]);
+        assert(temple_skin_next(i)==(i+1)%TEMPLE_SKIN_COUNT);
+        assert(temple_skin_tint(i,0x808080)==0x808080);
+        assert(temple_skin_tint(i,0x000000)==0&&temple_skin_tint(i,0xffffff)==0xffffff);
+        for(unsigned j=0;j<i;j++){
+            assert(skin->resource!=temple_skin(j)->resource);
+            assert(temple_skin_tint(i,0xe6b35d)!=temple_skin_tint(j,0xe6b35d));
+            assert(temple_skin_tint(i,0xb16aed)!=temple_skin_tint(j,0xb16aed));
+        }
+        for(unsigned ch=0;ch<2;ch++){
+            assert(skin->valve_x[ch]-skin->rx>=0&&skin->valve_x[ch]+skin->rx<=TEMPLE_W);
+            assert(skin->valve_y-skin->ry>=0&&skin->valve_y+skin->ry<=TEMPLE_H);
+        }
+    }
+    assert(temple_skin_tint(TEMPLE_SKIN_GOLD,0xe6b35d)==0xe6b35d);
+    assert(temple_skin_tint(TEMPLE_SKIN_GOLD,0xb16aed)==0xb16aed);
+    assert(temple_skin_tint(UINT32_MAX,0xe6b35d)==0xe6b35d);
+    puts("PASS four UI Beaking resources, palette tints, stable original and skin cycling");
     puts("PASS Golden Temple stereo RMS/peaks, independent bass, silence decay, letterbox hit tests and volume/seek bounds");
 }

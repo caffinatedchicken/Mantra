@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Native Golden Temple: bundled static art + bounded, audio-reactive layers.
+// Native UI Beaking: bundled static art + bounded, audio-reactive layers.
 // No WebView, external assets, scripts, media generation or network interface.
 #define NOMINMAX
 #include <windows.h>
@@ -10,16 +10,19 @@
 #include <algorithm>
 #include <cmath>
 #include <memory>
+#include <utility>
 #include <initializer_list>
 #include <cwchar>
 #include "temple_view.h"
 #include "temple_meter.h"
+#include "temple_skins.h"
 
 namespace {
 using namespace Gdiplus;
 constexpr float pi=3.14159265359f;
-const Color gold(255,230,179,93), pale(255,250,231,191), muted(255,183,161,131);
-const Color dark(255,15,12,16), purple(255,177,106,237);
+Color gold(255,230,179,93), pale(255,250,231,191), muted(255,183,161,131);
+Color purple(255,177,106,237);
+unsigned active_skin=TEMPLE_SKIN_GOLD;
 HWND temple_window=nullptr, temple_owner=nullptr;
 ULONG_PTR gdip=0;
 std::unique_ptr<Bitmap> backdrop,canvas;
@@ -70,7 +73,16 @@ struct PresentSurface {
 
 enum TempleHit hovered=TEMPLE_NONE;
 
-Color color(BYTE r,BYTE g,BYTE b){return Color(255,r,g,b);}
+Color rgb_color(BYTE a,uint32_t rgb){return Color(a,(BYTE)(rgb>>16),(BYTE)(rgb>>8),(BYTE)rgb);}
+Color tinted(BYTE a,BYTE r,BYTE g,BYTE b){
+    return rgb_color(a,temple_skin_tint(active_skin,((uint32_t)r<<16)|((uint32_t)g<<8)|b));
+}
+Color color(BYTE r,BYTE g,BYTE b){return tinted(255,r,g,b);}
+void update_palette(unsigned skin){
+    active_skin=skin;
+    gold=color(230,179,93);pale=color(250,231,191);muted=color(183,161,131);
+    purple=color(177,106,237);
+}
 RectF bounds(TempleRect r){return RectF(r.x,r.y,r.w,r.h);}
 void path_round(GraphicsPath&path,RectF r,float radius){
     float d=2*std::min(radius,std::min(r.Width,r.Height)*.5f);
@@ -117,7 +129,7 @@ void radial_line(Graphics&g,float x,float y,float r1,float r2,float angle,Color 
 }
 void small_button(Graphics&g,TempleHit id,const wchar_t*label){
     auto r=bounds(temple_rect(id));bool hot=hovered==id;
-    panel(g,r,11,hot?color(69,44,74):Color(232,33,23,29),color(17,12,17),hot?gold:color(118,81,46));
+    panel(g,r,11,hot?color(69,44,74):tinted(232,33,23,29),color(17,12,17),hot?gold:color(118,81,46));
     text(g,label,r,14,hot?pale:muted,StringAlignmentCenter);
 }
 void roulette_card(Graphics&g,TempleViewport v){
@@ -135,12 +147,13 @@ void roulette_card(Graphics&g,TempleViewport v){
 void tube_glow(Graphics&g,int ch){
     unsigned alpha=motion?temple_tube_glow(levels.rms[ch]):0;
     if(!alpha)return;
-    float x=ch?919.f:360.f,y=367.f;
-    GraphicsPath shape;shape.AddEllipse(RectF(x-24,y-31,48,62));
+    const TempleSkin *skin=temple_skin(active_skin);
+    float x=skin->valve_x[ch],y=skin->valve_y;
+    GraphicsPath shape;shape.AddEllipse(RectF(x-skin->rx,y-skin->ry,2*skin->rx,2*skin->ry));
     PathGradientBrush glow(&shape);
     glow.SetCenterPoint(PointF(x,y));
-    glow.SetCenterColor(Color((BYTE)alpha,255,186,82));
-    Color edge(0,255,186,82);INT n=1;glow.SetSurroundColors(&edge,&n);
+    glow.SetCenterColor(rgb_color((BYTE)alpha,skin->tube));
+    Color edge=rgb_color(0,skin->tube);INT n=1;glow.SetSurroundColors(&edge,&n);
     g.FillPath(&glow,&shape);
 }
 void driver(Graphics&g,float x,float y,float r,float bass,float amplitude,bool woofer){
@@ -154,17 +167,17 @@ void driver(Graphics&g,float x,float y,float r,float bass,float amplitude,bool w
     ring(g,x,y,r-3,color(95,65,41),1.2f);
     float inner=r*.79f+travel;
     ellipse(g,x,y,inner,color(55,39,65),color(9,8,15));
-    ring(g,x,y,inner-2,Color((BYTE)(70+55*excursion),189,101,236),2);
+    ring(g,x,y,inner-2,tinted((BYTE)(70+55*excursion),189,101,236),2);
     ellipse(g,x,y,inner*.78f,color(20,14,28),color(99,60,125));
     ellipse(g,x,y,inner*.40f,color(146,101,153),color(22,12,35));
     ring(g,x,y,inner*.40f,color(42,27,47),1);
     // Specular highlight follows the bass envelope rather than synthetic motion.
     float gloss=(motion?excursion:0);
-    SolidBrush glint(Color((BYTE)(80+40*gloss),237,187,255));
+    SolidBrush glint(tinted((BYTE)(80+40*gloss),237,187,255));
     g.FillEllipse(&glint,x-inner*.23f,y-inner*.32f,inner*.24f,inner*.12f);
     if(woofer){
         for(int i=0;i<6;i++)radial_line(g,x,y,r+1,r+5,i*pi/3,color(73,45,24),1.3f);
-        if(motion)ring(g,x,y,r+8+3*excursion,Color((BYTE)(amplitude*65),190,112,247),2);
+        if(motion)ring(g,x,y,r+8+3*excursion,tinted((BYTE)(amplitude*65),190,112,247),2);
     }
 }
 void speaker(Graphics&g,int ch){
@@ -184,7 +197,7 @@ void meter(Graphics&g,int ch,RectF r){
     bool lit=focus_channel==ch;
     panel(g,r,15,color(62,43,28),color(18,12,13),lit?gold:color(172,112,56),lit?2.7f:1.7f);
     RectF face(r.X+9,r.Y+9,r.Width-18,r.Height-18);
-    // Warm amber dial face, with a darker lower edge and an inset glass rim.
+    // Tinted dial face, with a darker lower edge and an inset glass rim.
     panel(g,face,11,color(244,213,146),color(154,91,37),color(98,58,25),1.6f);
     float x=r.X+r.Width/2,y=r.Y+r.Height-27;
     constexpr float first=pi*1.12f,last=pi*1.88f,rad=84;
@@ -193,7 +206,7 @@ void meter(Graphics&g,int ch,RectF r){
     g.DrawArc(&arc,x-rad,y-rad,2*rad,2*rad,first*180/pi,(last-first)*180/pi);
     for(int i=0;i<=20;i++){
         float a=angle(i/20.f);bool major=i%5==0;
-        radial_line(g,x,y,rad-(major?10:5),rad,a,i>=18?color(155,35,22):color(70,40,22),major?1.8f:1);
+        radial_line(g,x,y,rad-(major?10:5),rad,a,i>=18?Color(255,155,35,22):color(70,40,22),major?1.8f:1);
         if(major){
             wchar_t n[12];swprintf(n,12,L"%d",-40+2*i);
             auto pt=polar(x,y,rad+12,a);
@@ -201,7 +214,7 @@ void meter(Graphics&g,int ch,RectF r){
         }
     }
     const float a=angle(temple_needle(levels.rms[ch]));auto tip=polar(x,y,rad-4,a);
-    line(g,Color(95,49,22,13),4,x+2,y+2,tip.X+2,tip.Y+2);
+    line(g,tinted(95,49,22,13),4,x+2,y+2,tip.X+2,tip.Y+2);
     line(g,color(78,29,19),2.6f,x,y,tip.X,tip.Y);
     ellipse(g,x,y,7,color(94,59,25),color(26,18,17));
     text(g,ch?L"R  ·  RMS dBFS":L"L  ·  RMS dBFS",RectF(r.X+19,r.Y+r.Height-25,r.Width-38,17),12,color(64,35,20),StringAlignmentCenter,false,true);
@@ -210,8 +223,8 @@ void meter(Graphics&g,int ch,RectF r){
     float near_full=temple_clamp((levels.peak[ch]-.94f)/.06f,0,1);
     float px=r.GetRight()-21,py=r.Y+22;
     if(peak>0)ring(g,px,py,6,Color((BYTE)(50*peak),255,170,54),2);
-    ellipse(g,px,py,4.5f,color((BYTE)(85+170*peak),(BYTE)(49+139*peak-100*near_full),
-                           (BYTE)(27+40*peak)),color((BYTE)(47+94*peak),(BYTE)(27+64*peak-24*near_full),20));
+    ellipse(g,px,py,4.5f,Color(255,(BYTE)(85+170*peak),(BYTE)(49+139*peak-100*near_full),
+                           (BYTE)(27+40*peak)),Color(255,(BYTE)(47+94*peak),(BYTE)(27+64*peak-24*near_full),20));
 }
 void transport(Graphics&g,TempleHit id,bool active){
     RectF r=bounds(temple_rect(id));float cx=r.X+r.Width/2,cy=r.Y+r.Height/2;
@@ -270,14 +283,11 @@ void player_strip(Graphics&g){
     text(g,label,RectF(961,632,124,27),13,pale,StringAlignmentCenter);
     volume(g);
 }
-bool create_art(){
-    GdiplusStartupInput input;
-    if(GdiplusStartup(&gdip,&input,nullptr)!=Ok){gdip=0;return false;}
-    backdrop=std::make_unique<Bitmap>(TEMPLE_W,TEMPLE_H,PixelFormat32bppPARGB);
-    canvas=std::make_unique<Bitmap>(TEMPLE_W,TEMPLE_H,PixelFormat32bppPARGB);
-    if(backdrop->GetLastStatus()!=Ok||canvas->GetLastStatus()!=Ok)return false;
+bool load_backdrop(unsigned skin,std::unique_ptr<Bitmap>&out){
+    auto decoded=std::make_unique<Bitmap>(TEMPLE_W,TEMPLE_H,PixelFormat32bppPARGB);
+    if(decoded->GetLastStatus()!=Ok)return false;
     HMODULE module=GetModuleHandleW(nullptr);
-    HRSRC res=FindResourceW(module,MAKEINTRESOURCEW(2403),MAKEINTRESOURCEW(10));
+    HRSRC res=FindResourceW(module,MAKEINTRESOURCEW(temple_skin(skin)->resource),MAKEINTRESOURCEW(10));
     if(!res)return false;
     HGLOBAL loaded=LoadResource(module,res);
     DWORD size=SizeofResource(module,res);
@@ -288,11 +298,19 @@ bool create_art(){
     {
         Bitmap source(stream,FALSE);
         if(source.GetLastStatus()==Ok&&source.GetWidth()&&source.GetHeight()){
-            Graphics g(backdrop.get());g.SetInterpolationMode(InterpolationModeHighQualityBicubic);
-            g.Clear(dark);ok=g.DrawImage(&source,Rect(0,0,TEMPLE_W,TEMPLE_H))==Ok;
+            Graphics g(decoded.get());g.SetInterpolationMode(InterpolationModeHighQualityBicubic);
+            g.Clear(Color(255,15,12,16));ok=g.DrawImage(&source,Rect(0,0,TEMPLE_W,TEMPLE_H))==Ok;
         }
     }
-    stream->Release();return ok;
+    stream->Release();
+    if(ok)out=std::move(decoded);
+    return ok;
+}
+bool create_art(unsigned skin){
+    GdiplusStartupInput input;
+    if(GdiplusStartup(&gdip,&input,nullptr)!=Ok){gdip=0;return false;}
+    canvas=std::make_unique<Bitmap>(TEMPLE_W,TEMPLE_H,PixelFormat32bppPARGB);
+    return canvas->GetLastStatus()==Ok&&load_backdrop(skin,backdrop);
 }
 void release_art(){
     present.reset();present.failed_w=present.failed_h=0;
@@ -306,7 +324,8 @@ void render(bool side_roulette){
     g.DrawImage(backdrop.get(),0,0,TEMPLE_W,TEMPLE_H);
     // A restrained header and separate physical instruments preserve the art.
     text(g,L"MANTRA",RectF(38,18,330,49),45,gold,StringAlignmentNear,true,true);
-    text(g,L"G O L D E N  T E M P L E",RectF(41,67,310,18),13,pale);
+    text(g,temple_skin(active_skin)->subtitle,RectF(41,67,310,18),13,pale);
+    small_button(g,TEMPLE_SKIN_NEXT,L"Next skin");
     if(!side_roulette)small_button(g,TEMPLE_ROULETTE,L"Album Roulette");
     small_button(g,TEMPLE_MOTION,motion?L"Motion on":L"Motion off");
     small_button(g,TEMPLE_FULL,fullscreen?L"Windowed":L"Fullscreen");
@@ -408,6 +427,7 @@ void command(HWND h,TempleHit hit,float x,float y){
     case TEMPLE_FULL:toggle_full(h);break;
     case TEMPLE_CLOSE:temple_command(TEMPLE_COMMAND_LIBRARY,0);return;
     case TEMPLE_ROULETTE:temple_command(TEMPLE_COMMAND_ROULETTE,0);break;
+    case TEMPLE_SKIN_NEXT:temple_command(TEMPLE_COMMAND_NEXT_SKIN,0);break;
     default:break;
     }
     refresh(h);InvalidateRect(h,nullptr,FALSE);
@@ -459,13 +479,14 @@ LRESULT CALLBACK proc(HWND h,UINT msg,WPARAM wp,LPARAM lp){
         case 'R':command(h,TEMPLE_RIGHT,0,0);return 0;
         case 'M':command(h,TEMPLE_MOTION,0,0);return 0;
         case 'D':command(h,TEMPLE_ROULETTE,0,0);return 0;
+        case 'S':command(h,TEMPLE_SKIN_NEXT,0,0);return 0;
         case VK_F11:toggle_full(h);return 0;
         case VK_ESCAPE:if(fullscreen)toggle_full(h);else temple_command(TEMPLE_COMMAND_LIBRARY,0);return 0;
         }break;
     case WM_APP+1:{
         HWND host=temple_owner;
         temple_command(TEMPLE_COMMAND_LIBRARY,0);
-        MessageBoxW(host,L"Golden Temple could not allocate its display buffer. Try a smaller window.",L"MANTRA",MB_OK|MB_ICONWARNING);
+        MessageBoxW(host,L"UI Beaking could not allocate its display buffer. Try a smaller window.",L"MANTRA",MB_OK|MB_ICONWARNING);
         return 0;
     }
     case WM_CLOSE:temple_command(TEMPLE_COMMAND_LIBRARY,0);return 0;
@@ -486,12 +507,27 @@ extern "C" void temple_resize(HWND owner){
                  SWP_NOACTIVATE|SWP_SHOWWINDOW);
     update_capture(temple_window);
 }
-extern "C" BOOL temple_open(HWND owner){
-    if(temple_window){temple_resize(owner);SetFocus(temple_window);return TRUE;}
-    try{
-        if(!create_art()){
-            release_art();MessageBoxW(owner,L"Could not load Golden Temple's bundled artwork.",L"MANTRA",MB_OK|MB_ICONWARNING);return FALSE;
+extern "C" BOOL temple_open(HWND owner,unsigned selected){
+    if(!temple_skin_valid(selected))selected=TEMPLE_SKIN_GOLD;
+    wchar_t caption[80];swprintf(caption,80,L"MANTRA · %ls",temple_skin(selected)->name);
+    if(temple_window){
+        if(selected!=active_skin){
+            bool ok=false;
+            try{ok=load_backdrop(selected,backdrop);}catch(...){}
+            if(!ok){
+                MessageBoxW(owner,L"Could not load the bundled skin. Your current skin is unchanged.",L"MANTRA",MB_OK|MB_ICONWARNING);
+                return FALSE;
+            }
+            update_palette(selected);SetWindowTextW(temple_window,caption);
+            InvalidateRect(temple_window,nullptr,FALSE);
         }
+        temple_resize(owner);SetFocus(temple_window);return TRUE;
+    }
+    try{
+        if(!create_art(selected)){
+            release_art();MessageBoxW(owner,L"Could not load the bundled skin.",L"MANTRA",MB_OK|MB_ICONWARNING);return FALSE;
+        }
+        update_palette(selected);
         memset(pcm,128,sizeof(pcm));levels={};target={};seen=rate=0;updated=last_samples=0;hovered=TEMPLE_NONE;focus_channel=-1;
         DWORD value=1,size=sizeof(value);
         if(RegGetValueW(HKEY_CURRENT_USER,L"Software\\MANTRA\\Appearance",L"GoldenTempleMotion",RRF_RT_REG_DWORD,nullptr,&value,&size)!=ERROR_SUCCESS)value=1;
@@ -504,7 +540,7 @@ extern "C" BOOL temple_open(HWND owner){
         temple_owner=owner;
         // A real child view in MANTRA's original top-level window. The
         // original controls remain in place and keep their data/state.
-        temple_window=CreateWindowW(cls.lpszClassName,L"MANTRA · Golden Temple",WS_CHILD|WS_CLIPSIBLINGS,
+        temple_window=CreateWindowW(cls.lpszClassName,caption,WS_CHILD|WS_CLIPSIBLINGS,
             0,0,1,1,owner,nullptr,instance,nullptr);
         if(!temple_window){temple_owner=nullptr;temple_capture(FALSE);release_art();return FALSE;}
         temple_resize(owner);SetFocus(temple_window);UpdateWindow(temple_window);return TRUE;

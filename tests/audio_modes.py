@@ -99,7 +99,7 @@ def spectrum_visible(window):
         bind("ReleaseDC", c.c_int, w.HWND, w.HDC)(face, dc)
 
 def temple_child(window):
-    return child(window,0,"MantraGoldenTemple","MANTRA · Golden Temple")
+    return child(window,0,"MantraGoldenTemple",None)
 
 def temple_preference(name):
     with winreg.OpenKey(winreg.HKEY_CURRENT_USER,r"Software\MANTRA\Appearance") as key:
@@ -195,6 +195,24 @@ def check_golden_temple(window):
         until(lambda:not find("#32770","Album Roulette"))
         assert temple_child(window)==temple
         until(lambda:child(window,0,"Button","Pause"))
+        # Switching themes keeps the same child, playback and motion preference.
+        seen_art=[sample(fixed)]
+        for idx,(key,name) in enumerate((("TEMPLE_GROVE","Emerald Grove"),
+                                         ("TEMPLE_CRYPT","Crimson Crypt"),
+                                         ("TEMPLE_ASTRAL","Astral Roost")),1):
+            send(window,273,ids[key],0)
+            assert child(window,0,"MantraGoldenTemple","MANTRA · "+name)==temple
+            assert temple_preference("GoldenTempleSkin")==idx
+            assert temple_preference("GoldenTempleMotion")==1
+            art=sample(fixed)
+            assert art not in seen_art,"Skin did not replace artwork"
+            seen_art.append(art)
+            assert child(window,0,"Button","Pause")
+        send(temple,0x100,ord("S"),0)
+        assert child(window,0,"MantraGoldenTemple","MANTRA · Golden Temple")==temple
+        assert temple_preference("GoldenTempleSkin")==0
+        assert sample(fixed)==seen_art[0]
+        print("PASS live skin changes, distinct artwork, no transport reset and cycle wrap")
     finally:
         send(volume,0x405,1,saved);send(window,0x114,0,volume)
         send(window,273,ids["GOLDEN_TEMPLE_CLASSIC"],0)
@@ -971,6 +989,7 @@ def check_scene(owner):
 with winreg.CreateKey(winreg.HKEY_CURRENT_USER,r"Software\MANTRA\Appearance") as key:
     winreg.SetValueEx(key,"GoldenTempleMain",0,winreg.REG_DWORD,0)
     winreg.SetValueEx(key,"GoldenTempleMotion",0,winreg.REG_DWORD,1)
+    winreg.SetValueEx(key,"GoldenTempleSkin",0,winreg.REG_DWORD,0)
 with winreg.CreateKey(winreg.HKEY_CURRENT_USER,r"Software\MANTRA\Phase1") as key:
     winreg.SetValueEx(key,"Playlist",0,winreg.REG_MULTI_SZ,[str(track)])
     winreg.SetValueEx(key,"ShowSignalPath",0,winreg.REG_DWORD,1)
@@ -1020,13 +1039,15 @@ with player() as first:
 print("PASS packaged Exclusive and Shared, EQ on/off, restart and simultaneous shared streams")
 
 with player() as first:
-    send(first,273,ids["GOLDEN_TEMPLE"],0)
-    until(lambda:temple_child(first))
+    send(first,273,ids["TEMPLE_ASTRAL"],0)
+    until(lambda:child(first,0,"MantraGoldenTemple","MANTRA · Astral Roost"))
     assert temple_preference("GoldenTempleMain")==1
+    assert temple_preference("GoldenTempleSkin")==3
 with player() as restarted:
-    room=until(lambda:temple_child(restarted))
+    room=until(lambda:child(restarted,0,"MantraGoldenTemple","MANTRA · Astral Roost"))
+    assert temple_preference("GoldenTempleSkin")==3
     assert not find("MantraGoldenTemple",None)
     send(room,0x100,0x1b,0) # Escape returns to classic without quitting
     until(lambda:not temple_child(restarted))
     assert temple_preference("GoldenTempleMain")==0
-print("PASS Golden Temple main-view preference restored on restart, Escape returns to classic")
+print("PASS Astral Roost main-view and skin preferences restored on restart, Escape returns to classic")

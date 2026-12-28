@@ -7,11 +7,11 @@ typedef struct {
     BOOL playing,seekable;
 } TemplePlayback;
 enum { TEMPLE_COMMAND_PREV=1,TEMPLE_COMMAND_PLAY,TEMPLE_COMMAND_NEXT,
-       TEMPLE_COMMAND_VOLUME,TEMPLE_COMMAND_SEEK,TEMPLE_COMMAND_LIBRARY,TEMPLE_COMMAND_ROULETTE };
+       TEMPLE_COMMAND_VOLUME,TEMPLE_COMMAND_SEEK,TEMPLE_COMMAND_LIBRARY,TEMPLE_COMMAND_ROULETTE,TEMPLE_COMMAND_NEXT_SKIN };
 #ifdef __cplusplus
 extern "C" {
 #endif
-BOOL temple_open(HWND owner);
+BOOL temple_open(HWND owner,unsigned skin);
 BOOL temple_input_target(HWND target);
 void temple_resize(HWND owner);
 void temple_close(void);

@@ -1,14 +1,18 @@
-# UI Beaking – Golden Temple preview
+# UI Beaking – listening rooms
 
-**Skin Roulette → UI Beaking · Golden Temple** switches the original MANTRA
-window to its native music listening view. The existing menu strip stays
-available. Choose **Library** on the artwork or **Skin Roulette → Classic
+**Skin Roulette → UI Beaking** offers four native listening rooms:
+Golden Temple (amber and purple), Emerald Grove (forest and jade), Crimson
+Crypt (gothic red and silver), and Astral Roost (cosmic blue and violet).
+All use the same live controls and metering. Choose **Next skin** or press S
+inside the room to cycle through them, even in fullscreen. Changing rooms
+does not interrupt playback. The existing menu strip stays
+available. Choose **Library** on the artwork or **Skin Roulette → UI Beaking → Classic
 library** to switch back without interrupting playback. The last selected
-main view is remembered locally and restored on restart. The existing library,
+main view and room are remembered locally and restored on restart. The existing library,
 floating panels and Skin Roulette palettes remain available; no saved
 .mantraskin format or palette is modified.
 
-Golden Temple is a layered listening view:
+Each room is a layered listening view:
 
 - The bundled original rooster artwork is a static layer.
 - Left and right speaker diaphragms respond independently to bass from the
@@ -38,7 +42,7 @@ The view listens only to the existing music visualizer feed. Audiobook and
 Soundscape outputs are not tapped in this milestone. Minimizing, Motion off or leaving
 the view stops its visualization subscription; the music player continues as before.
 No WebView, external resources, networking, scripting or executable skin
-imports are involved. It is intentionally a first built-in prototype, not yet
+imports are involved. These are bundled rooms sharing a native renderer, not yet
 a general layer authoring/export format. The original interface remains
 one click away.
 
@@ -53,7 +57,10 @@ needs the owner's visual test.
 
 ## Asset provenance
 
-`assets/golden-temple.jpg` is an original AI-generated illustration made for
-MANTRA from the owner's Golden Temple concept, compressed to JPEG for the
-bundled resource. It is not a screenshot of another player or imported
-third-party artwork. All instruments/controls are drawn natively at runtime.
+The four JPEGs in `assets/` are original AI-generated illustrations made for
+MANTRA from the owner's Golden Temple concept, compressed for the bundled
+resources. Each room uses its own illustration and instrument palette,
+including a glass-valve glow aligned to the artwork. They are not screenshots
+of another player or imported third-party artwork. All instruments/controls
+are drawn natively at runtime, using the same bounds and sound-reactive
+envelopes. The Classic and Skin Forge formats are unchanged.

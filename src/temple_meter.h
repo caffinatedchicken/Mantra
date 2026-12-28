@@ -11,7 +11,7 @@ typedef struct { float rms[2],peak[2],bass[2]; } TempleLevels;
 typedef struct { float scale,x,y; } TempleViewport;
 typedef struct { float x,y,w,h; } TempleRect;
 enum TempleHit { TEMPLE_NONE,TEMPLE_LEFT,TEMPLE_RIGHT,TEMPLE_PREV,TEMPLE_PLAY,
-    TEMPLE_NEXT,TEMPLE_SEEK,TEMPLE_VOLUME,TEMPLE_MOTION,TEMPLE_FULL,TEMPLE_CLOSE,TEMPLE_ROULETTE };
+    TEMPLE_NEXT,TEMPLE_SEEK,TEMPLE_VOLUME,TEMPLE_MOTION,TEMPLE_FULL,TEMPLE_CLOSE,TEMPLE_ROULETTE,TEMPLE_SKIN_NEXT };
 
 static inline float temple_clamp(float x,float lo,float hi){
     return !isfinite(x)?lo:x<lo?lo:x>hi?hi:x;
@@ -99,11 +99,12 @@ static inline TempleRect temple_rect(enum TempleHit hit){
     case TEMPLE_FULL:return temple_box(1061,26,104,35);
     case TEMPLE_CLOSE:return temple_box(1174,26,68,35);
     case TEMPLE_ROULETTE:return temple_box(779,26,151,35);
+    case TEMPLE_SKIN_NEXT:return temple_box(38,96,123,32);
     default:return temple_box(0,0,0,0);
     }
 }
 static inline enum TempleHit temple_hit(float x,float y){
-    for(int i=TEMPLE_LEFT;i<=TEMPLE_ROULETTE;i++){
+    for(int i=TEMPLE_LEFT;i<=TEMPLE_SKIN_NEXT;i++){
         TempleRect r=temple_rect((enum TempleHit)i);
         if(x>=r.x&&y>=r.y&&x<r.x+r.w&&y<r.y+r.h)return (enum TempleHit)i;
     }
