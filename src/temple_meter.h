@@ -11,7 +11,7 @@ typedef struct { float rms[2],peak[2],bass[2]; } TempleLevels;
 typedef struct { float scale,x,y; } TempleViewport;
 typedef struct { float x,y,w,h; } TempleRect;
 enum TempleHit { TEMPLE_NONE,TEMPLE_LEFT,TEMPLE_RIGHT,TEMPLE_PREV,TEMPLE_PLAY,
-    TEMPLE_NEXT,TEMPLE_SEEK,TEMPLE_VOLUME,TEMPLE_MOTION,TEMPLE_FULL,TEMPLE_CLOSE };
+    TEMPLE_NEXT,TEMPLE_SEEK,TEMPLE_VOLUME,TEMPLE_MOTION,TEMPLE_FULL,TEMPLE_CLOSE,TEMPLE_ROULETTE };
 
 static inline float temple_clamp(float x,float lo,float hi){
     return !isfinite(x)?lo:x<lo?lo:x>hi?hi:x;
@@ -53,6 +53,22 @@ static inline float temple_db(float rms){
 }
 static inline float temple_needle(float rms){return (temple_db(rms)+40)/40;}
 
+// Visual-only soft knee above one 8-bit source step. Real source meters
+// remain calibrated to their existing RMS dBFS scale.
+static inline float temple_visual_drive(float sample,float knee){
+    float above=temple_clamp(sample-1.f/128.f,0,1);
+    return above/(above+knee);
+}
+static inline float temple_driver_motion(float bass,int woofer){
+    return (woofer?11.f:4.f)*temple_visual_drive(bass,.052f);
+}
+static inline float temple_peak_light(float peak){
+    return temple_visual_drive(peak,.10f);
+}
+static inline unsigned temple_tube_glow(float rms){
+    return (unsigned)(52.f*temple_visual_drive(rms,.085f)+.5f);
+}
+
 static inline int temple_surface_ok(unsigned width,unsigned height){
     return width>0&&height>0&&width<=8192&&height<=8192&&
            (uint64_t)width*height<=16u*1024u*1024u;
@@ -82,15 +98,37 @@ static inline TempleRect temple_rect(enum TempleHit hit){
     case TEMPLE_MOTION:return temple_box(941,26,111,35);
     case TEMPLE_FULL:return temple_box(1061,26,104,35);
     case TEMPLE_CLOSE:return temple_box(1174,26,68,35);
+    case TEMPLE_ROULETTE:return temple_box(779,26,151,35);
     default:return temple_box(0,0,0,0);
     }
 }
 static inline enum TempleHit temple_hit(float x,float y){
-    for(int i=TEMPLE_LEFT;i<=TEMPLE_CLOSE;i++){
+    for(int i=TEMPLE_LEFT;i<=TEMPLE_ROULETTE;i++){
         TempleRect r=temple_rect((enum TempleHit)i);
         if(x>=r.x&&y>=r.y&&x<r.x+r.w&&y<r.y+r.h)return (enum TempleHit)i;
     }
     return TEMPLE_NONE;
+}
+// On ultrawide displays the right letterbox becomes a discovery card.
+// In a regular window the exact same action sits in the artwork's header.
+static inline int temple_roulette_side(TempleViewport p){
+    return p.scale>0&&p.x/p.scale>=156.f;
+}
+static inline TempleRect temple_roulette_rect(TempleViewport p){
+    if(!temple_roulette_side(p))return temple_rect(TEMPLE_ROULETTE);
+    float margin=p.x/p.scale,w=fminf(228.f,margin-24.f);
+    return temple_box(TEMPLE_W+(margin-w)*.5f,141,w,112);
+}
+static inline int temple_contains(TempleRect r,float x,float y){
+    return x>=r.x&&y>=r.y&&x<r.x+r.w&&y<r.y+r.h;
+}
+static inline enum TempleHit temple_hit_view(TempleViewport p,float x,float y,float *logical_x,float *logical_y){
+    int inside=temple_coords(p,x,y,logical_x,logical_y);
+    if(p.scale<=0)return TEMPLE_NONE;
+    if(temple_contains(temple_roulette_rect(p),*logical_x,*logical_y))return TEMPLE_ROULETTE;
+    if(!inside)return TEMPLE_NONE;
+    enum TempleHit hit=temple_hit(*logical_x,*logical_y);
+    return hit==TEMPLE_ROULETTE?TEMPLE_NONE:hit;
 }
 static inline unsigned temple_seek(float x){
     TempleRect r=temple_rect(TEMPLE_SEEK);

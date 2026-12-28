@@ -781,6 +781,7 @@ void temple_command(unsigned command,unsigned value){
         SendMessageW(volume_bar,TBM_SETPOS,TRUE,min(value,100));update_volume();break;
     case TEMPLE_COMMAND_SEEK:if(IsWindowEnabled(seek_bar))seek_current(min(value,10000));break;
     case TEMPLE_COMMAND_LIBRARY:select_temple_view(FALSE);break;
+    case TEMPLE_COMMAND_ROULETTE:SendMessageW(win,WM_COMMAND,ROULETTE,0);break;
     }
 }
 static void init_ui(void){

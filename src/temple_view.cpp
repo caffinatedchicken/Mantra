@@ -120,15 +120,39 @@ void small_button(Graphics&g,TempleHit id,const wchar_t*label){
     panel(g,r,11,hot?color(69,44,74):Color(232,33,23,29),color(17,12,17),hot?gold:color(118,81,46));
     text(g,label,r,14,hot?pale:muted,StringAlignmentCenter);
 }
+void roulette_card(Graphics&g,TempleViewport v){
+    RectF r=bounds(temple_roulette_rect(v));bool hot=hovered==TEMPLE_ROULETTE;
+    panel(g,r,13,hot?color(67,39,71):color(38,25,34),color(17,12,17),hot?gold:color(137,91,47),1.6f);
+    float x=r.X+r.Width/2,y=r.Y+37;
+    ellipse(g,x,y,23,color(78,52,55),color(22,14,24));
+    ring(g,x,y,23,gold,1.8f);ring(g,x,y,17,muted,1);
+    for(int i=0;i<8;i++)radial_line(g,x,y,6,17,i*pi/4,i%2?purple:gold,2);
+    ellipse(g,x,y,6,color(234,177,91),color(91,50,31));
+    text(g,L"Album Roulette",RectF(r.X+4,r.Y+69,r.Width-8,28),16,hot?pale:gold,StringAlignmentCenter,false,true);
+}
+// Glow is confined to the glass of each illustrated valve. No full-frame
+// brightness changes, abrupt flashes or synthesized pulses.
+void tube_glow(Graphics&g,int ch){
+    unsigned alpha=motion?temple_tube_glow(levels.rms[ch]):0;
+    if(!alpha)return;
+    float x=ch?919.f:360.f,y=367.f;
+    GraphicsPath shape;shape.AddEllipse(RectF(x-24,y-31,48,62));
+    PathGradientBrush glow(&shape);
+    glow.SetCenterPoint(PointF(x,y));
+    glow.SetCenterColor(Color((BYTE)alpha,255,186,82));
+    Color edge(0,255,186,82);INT n=1;glow.SetSurroundColors(&edge,&n);
+    g.FillPath(&glow,&shape);
+}
 void driver(Graphics&g,float x,float y,float r,float bass,float amplitude,bool woofer){
     // Gasket and chassis are stationary. Only the inner diaphragm changes
     // radius and highlights: a direct response to that channel's bass.
-    float excursion=motion?temple_clamp(bass*2.2f,0,1):0;
+    float travel=motion?temple_driver_motion(bass,woofer):0;
+    float excursion=travel/(woofer?11.f:4.f);
     ellipse(g,x,y,r+6,color(216,166,86),color(51,30,18));
     ellipse(g,x,y,r+2,color(31,23,22),color(75,54,38));
     ellipse(g,x,y,r-2,color(12,9,13),color(43,29,39));
     ring(g,x,y,r-3,color(95,65,41),1.2f);
-    float inner=r*.82f+(woofer?7.f:2.f)*excursion;
+    float inner=r*.79f+travel;
     ellipse(g,x,y,inner,color(55,39,65),color(9,8,15));
     ring(g,x,y,inner-2,Color((BYTE)(70+55*excursion),189,101,236),2);
     ellipse(g,x,y,inner*.78f,color(20,14,28),color(99,60,125));
@@ -182,8 +206,12 @@ void meter(Graphics&g,int ch,RectF r){
     ellipse(g,x,y,7,color(94,59,25),color(26,18,17));
     text(g,ch?L"R  ·  RMS dBFS":L"L  ·  RMS dBFS",RectF(r.X+19,r.Y+r.Height-25,r.Width-38,17),12,color(64,35,20),StringAlignmentCenter,false,true);
     // Source peaks are separate from the smoothed RMS needle.
-    float peak=temple_clamp((levels.peak[ch]-.85f)/.15f,0,1);
-    ellipse(g,r.GetRight()-21,r.Y+22,4,color((BYTE)(125+130*peak),(BYTE)(75+33*peak),(BYTE)(37+21*peak)),color(72,40,24));
+    float peak=temple_peak_light(levels.peak[ch]);
+    float near_full=temple_clamp((levels.peak[ch]-.94f)/.06f,0,1);
+    float px=r.GetRight()-21,py=r.Y+22;
+    if(peak>0)ring(g,px,py,6,Color((BYTE)(50*peak),255,170,54),2);
+    ellipse(g,px,py,4.5f,color((BYTE)(85+170*peak),(BYTE)(49+139*peak-100*near_full),
+                           (BYTE)(27+40*peak)),color((BYTE)(47+94*peak),(BYTE)(27+64*peak-24*near_full),20));
 }
 void transport(Graphics&g,TempleHit id,bool active){
     RectF r=bounds(temple_rect(id));float cx=r.X+r.Width/2,cy=r.Y+r.Height/2;
@@ -271,7 +299,7 @@ void release_art(){
     canvas.reset();backdrop.reset();
     if(gdip){GdiplusShutdown(gdip);gdip=0;}
 }
-void render(){
+void render(bool side_roulette){
     Graphics g(canvas.get());
     g.SetSmoothingMode(SmoothingModeAntiAlias);
     g.SetTextRenderingHint(TextRenderingHintAntiAliasGridFit);
@@ -279,9 +307,11 @@ void render(){
     // A restrained header and separate physical instruments preserve the art.
     text(g,L"MANTRA",RectF(38,18,330,49),45,gold,StringAlignmentNear,true,true);
     text(g,L"G O L D E N  T E M P L E",RectF(41,67,310,18),13,pale);
+    if(!side_roulette)small_button(g,TEMPLE_ROULETTE,L"Album Roulette");
     small_button(g,TEMPLE_MOTION,motion?L"Motion on":L"Motion off");
     small_button(g,TEMPLE_FULL,fullscreen?L"Windowed":L"Fullscreen");
     small_button(g,TEMPLE_CLOSE,L"Library");
+    tube_glow(g,0);tube_glow(g,1);
     speaker(g,0);speaker(g,1);
     meter(g,0,RectF(308,450,304,137));meter(g,1,RectF(668,450,304,137));
     // These are pre-EQ/pre-volume source readings; never claim output calibration.
@@ -289,18 +319,24 @@ void render(){
     player_strip(g);
 }
 TempleViewport viewport(HWND h){RECT r{};GetClientRect(h,&r);return temple_viewport((unsigned)r.right,(unsigned)r.bottom);}
-bool logical(HWND h,LPARAM lp,float &x,float &y){return temple_coords(viewport(h),(float)GET_X_LPARAM(lp),(float)GET_Y_LPARAM(lp),&x,&y)!=0;}
 void paint(HWND h){
     PAINTSTRUCT ps;HDC dc=BeginPaint(h,&ps);
     RECT client{};GetClientRect(h,&client);
     unsigned w=(unsigned)client.right,ht=(unsigned)client.bottom;
     if(canvas&&backdrop&&present.ensure(dc,w,ht)){
-        render();
+        auto v=temple_viewport(w,ht);
+        bool side=temple_roulette_side(v);
+        render(side);
         {
             Graphics g(present.dc);
             g.Clear(Color(255,8,6,10));g.SetInterpolationMode(InterpolationModeHighQualityBilinear);
-            auto v=temple_viewport(w,ht);
             if(v.scale>0)g.DrawImage(canvas.get(),RectF(v.x,v.y,TEMPLE_W*v.scale,TEMPLE_H*v.scale));
+            if(side){
+                g.SetSmoothingMode(SmoothingModeAntiAlias);
+                g.SetTextRenderingHint(TextRenderingHintAntiAliasGridFit);
+                Matrix m(v.scale,0,0,v.scale,v.x,v.y);g.SetTransform(&m);
+                roulette_card(g,v);g.ResetTransform();
+            }
             g.Flush(FlushIntentionSync);
         }
         // Paint the completed opaque frame in one blit. No screen clear,
@@ -371,6 +407,7 @@ void command(HWND h,TempleHit hit,float x,float y){
     case TEMPLE_MOTION:set_motion(h,!motion);break;
     case TEMPLE_FULL:toggle_full(h);break;
     case TEMPLE_CLOSE:temple_command(TEMPLE_COMMAND_LIBRARY,0);return;
+    case TEMPLE_ROULETTE:temple_command(TEMPLE_COMMAND_ROULETTE,0);break;
     default:break;
     }
     refresh(h);InvalidateRect(h,nullptr,FALSE);
@@ -389,25 +426,25 @@ LRESULT CALLBACK proc(HWND h,UINT msg,WPARAM wp,LPARAM lp){
     case WM_SIZE:InvalidateRect(h,nullptr,FALSE);return 0;
     case WM_GETDLGCODE:return DLGC_WANTALLKEYS;
     case WM_MOUSEMOVE:{
-        float x=0,y=0;bool inside=logical(h,lp,x,y);
+        float x=0,y=0;TempleHit hot=temple_hit_view(viewport(h),(float)GET_X_LPARAM(lp),(float)GET_Y_LPARAM(lp),&x,&y);
         if(volume_drag){
             auto v=viewport(h);if(v.scale>0)y=(GET_Y_LPARAM(lp)-v.y)/v.scale;
             temple_command(TEMPLE_COMMAND_VOLUME,temple_volume_drag(drag_volume,y-drag_y));refresh(h);
         }
-        TempleHit hot=inside?temple_hit(x,y):TEMPLE_NONE;
         if(hot!=hovered){hovered=hot;InvalidateRect(h,nullptr,FALSE);}
         TRACKMOUSEEVENT t{sizeof(t),TME_LEAVE,h,0};TrackMouseEvent(&t);
         SetCursor(LoadCursorW(nullptr,MAKEINTRESOURCEW(hot==TEMPLE_NONE?32512:32649)));return 0;
     }
     case WM_MOUSELEAVE:hovered=TEMPLE_NONE;InvalidateRect(h,nullptr,FALSE);return 0;
     case WM_LBUTTONDOWN:{
-        float x=0,y=0;if(logical(h,lp,x,y)){SetFocus(h);command(h,temple_hit(x,y),x,y);}return 0;
+        float x=0,y=0;TempleHit hit=temple_hit_view(viewport(h),(float)GET_X_LPARAM(lp),(float)GET_Y_LPARAM(lp),&x,&y);
+        SetFocus(h);command(h,hit,x,y);return 0;
     }
     case WM_LBUTTONUP:if(volume_drag)ReleaseCapture();volume_drag=false;return 0;
     case WM_CAPTURECHANGED:volume_drag=false;return 0;
     case WM_MOUSEWHEEL:{
         POINT p{GET_X_LPARAM(lp),GET_Y_LPARAM(lp)};ScreenToClient(h,&p);float x=0,y=0;
-        if(temple_coords(viewport(h),(float)p.x,(float)p.y,&x,&y)&&temple_hit(x,y)==TEMPLE_VOLUME){
+        if(temple_hit_view(viewport(h),(float)p.x,(float)p.y,&x,&y)==TEMPLE_VOLUME){
             volume_step(GET_WHEEL_DELTA_WPARAM(wp)>0?3:-3);refresh(h);
         }return 0;
     }
@@ -421,6 +458,7 @@ LRESULT CALLBACK proc(HWND h,UINT msg,WPARAM wp,LPARAM lp){
         case 'L':command(h,TEMPLE_LEFT,0,0);return 0;
         case 'R':command(h,TEMPLE_RIGHT,0,0);return 0;
         case 'M':command(h,TEMPLE_MOTION,0,0);return 0;
+        case 'D':command(h,TEMPLE_ROULETTE,0,0);return 0;
         case VK_F11:toggle_full(h);return 0;
         case VK_ESCAPE:if(fullscreen)toggle_full(h);else temple_command(TEMPLE_COMMAND_LIBRARY,0);return 0;
         }break;
