@@ -13,6 +13,7 @@
 #include <windowsx.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <limits.h>
 #include <wchar.h>
 #include "audio.h"
 #include "listening_api.h"
@@ -24,13 +25,14 @@ extern void egg_tick(BOOL);
 extern void egg_registered(BOOL);
 #include <ntsecapi.h>
 #include "skin_palette.h"
+#include "temple_view.h"
 #include "mp3_path.h"
 #include "track_caption.h"
 #include "play_order.h"
 #include "track_action.h"
 
 #define MANTRA_BUILD L"0.58"
-enum { ID_OPEN_FLAC=100, ALBUM_ADD, PLAY, PAUSE, STOP, DEVICE, ALBUMS, TRACKS, REFRESH, RETRY96, ALWAYS96, REMOVE_ROOT, PLAYLIST, CLEAR_LIST, PREVIOUS, NEXT, SHUFFLE, REPEAT, TUNING, ROULETTE, FLOAT_LIBRARY, FLOAT_QUEUE, SAVE_NAMED, ADD_NAMED, NAVIDROME, NAV_SEARCH, VISUALIZER, CACHE_SETTINGS, AMPACHE, ARRANGE_WINDOWS, TUNE440,TUNE432,SHOW_SIGNAL_PATH,PLAYER_MENU,ABOUT_MANTRA,LYRICS,RABBIT,EXPORT_PLAYLIST,MODE_EXCLUSIVE,MODE_SHARED,OPEN_EQ,EGG_MENU, AMBIENT_OFF, AMBIENT_SUBTLE, AMBIENT_NORMAL, AMBIENT_VIVID, SOUNDSCAPES, AUDIOBOOKS };
+enum { ID_OPEN_FLAC=100, ALBUM_ADD, PLAY, PAUSE, STOP, DEVICE, ALBUMS, TRACKS, REFRESH, RETRY96, ALWAYS96, REMOVE_ROOT, PLAYLIST, CLEAR_LIST, PREVIOUS, NEXT, SHUFFLE, REPEAT, TUNING, ROULETTE, FLOAT_LIBRARY, FLOAT_QUEUE, SAVE_NAMED, ADD_NAMED, NAVIDROME, NAV_SEARCH, VISUALIZER, CACHE_SETTINGS, AMPACHE, ARRANGE_WINDOWS, TUNE440,TUNE432,SHOW_SIGNAL_PATH,PLAYER_MENU,ABOUT_MANTRA,LYRICS,RABBIT,EXPORT_PLAYLIST,MODE_EXCLUSIVE,MODE_SHARED,OPEN_EQ,EGG_MENU, AMBIENT_OFF, AMBIENT_SUBTLE, AMBIENT_NORMAL, AMBIENT_VIVID, SOUNDSCAPES, AUDIOBOOKS, GOLDEN_TEMPLE };
 extern void forge_playlist(HWND,int,const wchar_t* (*)(int));
 extern void forge_close(void);
 extern int forge_key(MSG*);
@@ -735,6 +737,38 @@ static void update_volume(void){
     wchar_t caption[32];swprintf(caption,32,L"Volume  %d%%",level);
     SetWindowTextW(volume_label,caption);
 }
+// Read and command the existing player from the native UI Beaking window,
+// on the main GUI thread only. No file paths or URLs enter the renderer.
+void temple_playback(TemplePlayback *out){
+    memset(out,0,sizeof(*out));
+    out->volume=(unsigned)InterlockedCompareExchange(&job.volume,0,0);
+    BOOL live=thread && WaitForSingleObject(thread,0)==WAIT_TIMEOUT;
+    out->playing=live && !InterlockedCompareExchange(&job.paused,0,0);
+    wcsncpy(out->title,display_title[0]?display_title:L"No track selected",255);
+    wcsncpy(out->artist,display_artist,255);
+    {
+        AcquireSRWLockShared(&job.progress_lock);
+        if(live && job.progress_total && job.progress_rate && job.progress_track==shown_track){
+            ULONGLONG frame=min(job.progress_frame,job.progress_total);
+            out->fraction=(unsigned)((double)frame/job.progress_total*10000.);
+            out->elapsed_seconds=(unsigned)min((ULONGLONG)UINT_MAX,frame/job.progress_rate);
+            out->duration_seconds=(unsigned)min((ULONGLONG)UINT_MAX,job.progress_total/job.progress_rate);
+            out->seekable=IsWindowEnabled(seek_bar);
+        }
+        ReleaseSRWLockShared(&job.progress_lock);
+    }
+}
+void temple_command(unsigned command,unsigned value){
+    if(!win || !IsWindow(win))return;
+    switch(command){
+    case TEMPLE_COMMAND_PREV:SendMessageW(win,WM_COMMAND,PREVIOUS,0);break;
+    case TEMPLE_COMMAND_PLAY:SendMessageW(win,WM_COMMAND,PLAY,0);break;
+    case TEMPLE_COMMAND_NEXT:SendMessageW(win,WM_COMMAND,NEXT,0);break;
+    case TEMPLE_COMMAND_VOLUME:
+        SendMessageW(volume_bar,TBM_SETPOS,TRUE,min(value,100));update_volume();break;
+    case TEMPLE_COMMAND_SEEK:if(IsWindowEnabled(seek_bar))seek_current(min(value,10000));break;
+    }
+}
 static void init_ui(void){
     font=CreateFontW(-16,0,0,0,FW_NORMAL,0,0,0,DEFAULT_CHARSET,0,0,CLEARTYPE_QUALITY,0,L"Segoe UI");
     heading=CreateFontW(-30,0,0,0,FW_SEMIBOLD,0,0,0,DEFAULT_CHARSET,0,0,CLEARTYPE_QUALITY,0,L"Segoe UI");
@@ -1050,6 +1084,7 @@ static LRESULT CALLBACK wnd(HWND h,UINT msg,WPARAM wp,LPARAM lp){
         case FLOAT_QUEUE:if(floats[QUEUE_PANEL] && IsIconic(floats[QUEUE_PANEL]))ShowWindow(floats[QUEUE_PANEL],SW_RESTORE);else toggle_float(QUEUE_PANEL);break;
         case CACHE_SETTINGS:cache_settings(win);break;
         case VISUALIZER:open_visual(win);break;
+        case GOLDEN_TEMPLE:temple_open(win);break;
         case ROULETTE:open_roulette();break;
         case TUNE440:case TUNE432:{
             DWORD hz=LOWORD(wp)==TUNE432?432:440;
@@ -1116,7 +1151,7 @@ static LRESULT CALLBACK wnd(HWND h,UINT msg,WPARAM wp,LPARAM lp){
         for(int g=0;g<PANEL_COUNT;g++)if(floats[g])toggle_float(g);
         if(book_window)DestroyWindow(book_window);
         if(scene_window)DestroyWindow(scene_window);
-        close_visual_for_shield();close_lyrics_for_shield();
+        temple_close();close_visual_for_shield();close_lyrics_for_shield();
         if(local_web_tickets && SetTimer(h,4,50,NULL)){
             // Keep the original STA pump and its owner window alive for the
             // runtime exit notification. A timeout never clears a ticket.
@@ -1125,7 +1160,7 @@ static LRESULT CALLBACK wnd(HWND h,UINT msg,WPARAM wp,LPARAM lp){
         }else DestroyWindow(h);
         return 0;
     }
-    case WM_DESTROY:hearing_shutdown();egg_tick(TRUE);WTSUnRegisterSessionNotification(h);forge_close();if(player_menu){DestroyMenu(player_menu);player_menu=NULL;}free_status_center();if(roulette_window)DestroyWindow(roulette_window);halt();free_playlist();PostQuitMessage(0);return 0;
+    case WM_DESTROY:temple_close();hearing_shutdown();egg_tick(TRUE);WTSUnRegisterSessionNotification(h);forge_close();if(player_menu){DestroyMenu(player_menu);player_menu=NULL;}free_status_center();if(roulette_window)DestroyWindow(roulette_window);halt();free_playlist();PostQuitMessage(0);return 0;
     }
     return DefWindowProcW(h,msg,wp,lp);
 }

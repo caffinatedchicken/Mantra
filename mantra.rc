@@ -41,6 +41,7 @@ END
 
 2400 RCDATA "build/visualizer.html"
 2402 RCDATA "build/visual-worker.exe"
+2403 RCDATA "assets/golden-temple.jpg"
 
 2300 DIALOGEX 0, 0, 310, 146
 STYLE 0x80ca00c0

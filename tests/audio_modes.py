@@ -98,6 +98,52 @@ def spectrum_visible(window):
     finally:
         bind("ReleaseDC", c.c_int, w.HWND, w.HDC)(face, dc)
 
+def check_golden_temple(window):
+    # Native artwork and live view, with the original player still in charge.
+    post(window,273,ids["GOLDEN_TEMPLE"],0)
+    temple=until(lambda:find("MantraGoldenTemple","MANTRA · Golden Temple"))
+    volume=child(window,0,"msctls_trackbar32","Player volume")
+    assert volume
+    saved=send(volume,0x400,0,0)
+    # Use the known source tone and compare the dial between play and pause.
+    def dial_pixels():
+        rect=w.RECT()
+        assert bind("GetClientRect",w.BOOL,w.HWND,c.POINTER(w.RECT))(temple,c.byref(rect))
+        scale=min(rect.right/1280,rect.bottom/720)
+        dx=(rect.right-1280*scale)/2;dy=(rect.bottom-720*scale)/2
+        assert bind("RedrawWindow",w.BOOL,w.HWND,c.c_void_p,w.HANDLE,w.UINT)(temple,None,None,0x101)
+        dc=bind("GetDC",w.HDC,w.HWND)(temple)
+        assert dc
+        try:
+            gdi=c.WinDLL("gdi32")
+            pixel=gdi.GetPixel;pixel.restype=w.DWORD;pixel.argtypes=[w.HDC,c.c_int,c.c_int]
+            colors=tuple(pixel(dc,int(dx+x*scale),int(dy+y*scale))
+                         for x in range(333,592,7) for y in range(465,561,5))
+            assert 0xffffffff not in colors
+            return colors
+        finally:
+            bind("ReleaseDC",c.c_int,w.HWND,w.HDC)(temple,dc)
+    try:
+        # Keep the music playing and settle the RMS needle.
+        time.sleep(.8);active=dial_pixels()
+        assert len(set(active))>8,"Golden Temple dial did not paint"
+        send(temple,0x100,0x20,0) # space pauses through main transport
+        until(lambda:child(window,0,"Button","Play"))
+        time.sleep(1.6);paused=dial_pixels()
+        assert active!=paused,"Golden Temple appeared static during play/pause"
+        send(temple,0x100,0x20,0)
+        until(lambda:child(window,0,"Button","Pause"))
+        send(temple,0x100,0x28,0) # down changes the existing volume control
+        assert send(volume,0x400,0,0)==max(0,saved-5)
+        send(volume,0x405,1,saved);send(window,0x114,0,volume)
+        assert send(volume,0x400,0,0)==saved
+        send(temple,0x100,0x7a,0);send(temple,0x100,0x1b,0)
+    finally:
+        send(volume,0x405,1,saved);send(window,0x114,0,volume)
+        send(temple,0x10,0,0)
+    until(lambda:not find("MantraGoldenTemple",None))
+    print("PASS Golden Temple live dial, native transport, volume and fullscreen")
+ 
 def check_quick_menus(window):
     from status_ui import count, command, is_window
     face = child(window, 0, "Static", "MANTRA")
@@ -876,6 +922,7 @@ with player() as first:
     until(lambda: not spectrum_visible(first))
     send(first,273,ids["PLAY"],0)
     until(lambda: spectrum_visible(first))
+    check_golden_temple(first)
     scene=open_scene(first)
     send(scene,273,5701,0)
     assert "Exclusive" in scene_text(scene,5705)

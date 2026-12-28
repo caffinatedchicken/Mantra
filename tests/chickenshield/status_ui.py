@@ -62,7 +62,7 @@ def verify_blocked_web(window, pid, offline=True):
     process = kernel.OpenProcess(0x410, False, pid)
     assert process
     try:
-        for feature in ["LYRICS", "VISUALIZER"]:
+        for feature in ["LYRICS", "VISUALIZER", "GOLDEN_TEMPLE"]:
             post(window, 273, ids[feature], 0)
             if feature == "LYRICS" and offline:
                 dialog = until(lambda: find("MantraProtectedLyrics", None))
@@ -93,6 +93,13 @@ def verify_blocked_web(window, pid, offline=True):
                 send(dialog, 0x100, 0x1b, 0)  # Escape
                 assert not find("MantraMilkdrop", None)
                 assert not child(dialog, None, None, None)
+            elif feature == "GOLDEN_TEMPLE":
+                # Native UI Beaking never loads a WebView in either route.
+                dialog = until(lambda: find("MantraGoldenTemple", "MANTRA · Golden Temple"))
+                assert not child(dialog, None, "Chrome_WidgetWin_0", None)
+                send(dialog, 0x100, 0x7a, 0)  # F11
+                send(dialog, 0x100, 0x1b, 0)  # restore
+                assert is_window(dialog)
             else:
                 dialog = until(lambda: find("#32770", "ChickenShield"))
                 assert child(dialog, None, "Static", "This window is unavailable while ChickenShield protection is enabled or its settings cannot be verified.")

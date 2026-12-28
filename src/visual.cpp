@@ -9,12 +9,14 @@
 #include "WebView2.h"
 #include "shield_web.h"
 #include "visual_feed.h"
+#include "temple_view.h"
 static HWND window;
 static HMODULE loader;
 static ICoreWebView2Controller *controller;
 static ICoreWebView2 *browser;
 static std::atomic<bool> listening{false};
 static std::atomic<bool> ambient_listening{false};
+static std::atomic<bool> temple_listening{false};
 static SRWLOCK lock=SRWLOCK_INIT;
 static VisualFeed feed;
 static unsigned serial,last;
@@ -22,7 +24,7 @@ static unsigned generation;
 static RECT previous;
 static bool full;
 extern "C" void visual_pcm(const BYTE *data,unsigned frames,unsigned channels,unsigned bytes,unsigned rate){
-    if((!listening.load(std::memory_order_relaxed) && !ambient_listening.load(std::memory_order_relaxed)) || !TryAcquireSRWLockExclusive(&lock))return;
+    if((!listening.load(std::memory_order_relaxed) && !ambient_listening.load(std::memory_order_relaxed) && !temple_listening.load(std::memory_order_relaxed)) || !TryAcquireSRWLockExclusive(&lock))return;
     feed_pcm(&feed,data,frames,channels,bytes,rate);++serial;
     ReleaseSRWLockExclusive(&lock);
 }
@@ -32,7 +34,7 @@ static void copy_feed(BYTE *out){
     memcpy(out+2048-at,feed.stereo,at);
 }
 extern "C" void ambient_capture(BOOL enable){
-    if(enable && !listening.load()){
+    if(enable && !listening.load() && !temple_listening.load()){
         AcquireSRWLockExclusive(&lock);
         memset(feed.stereo,128,sizeof(feed.stereo));
         ReleaseSRWLockExclusive(&lock);
@@ -43,6 +45,23 @@ extern "C" BOOL ambient_snapshot(BYTE *out,unsigned *seen){
     if(!TryAcquireSRWLockShared(&lock))return FALSE;
     bool changed=*seen!=serial;
     if(changed){copy_feed(out);*seen=serial;}
+    ReleaseSRWLockShared(&lock);
+    return changed;
+}
+// A native, read-only view of the existing source feed. No extra sample
+// processing, allocations or blocking calls on the playback thread.
+extern "C" void temple_capture(BOOL enable){
+    if(enable && !temple_listening.load() && !listening.load() && !ambient_listening.load()){
+        AcquireSRWLockExclusive(&lock);
+        memset(feed.stereo,128,sizeof(feed.stereo));++serial;
+        ReleaseSRWLockExclusive(&lock);
+    }
+    temple_listening.store(enable!=FALSE);
+}
+extern "C" BOOL temple_snapshot(BYTE *out,unsigned *seen,unsigned *rate){
+    if(!TryAcquireSRWLockShared(&lock))return FALSE;
+    bool changed=*seen!=serial;
+    if(changed){copy_feed(out);*seen=serial;*rate=feed.rate<44100?feed.rate:44100;}
     ReleaseSRWLockShared(&lock);
     return changed;
 }
@@ -71,7 +90,7 @@ static void on_message(const wchar_t *s){
     if(!wcscmp(s,L"fullscreen") || (full && !wcscmp(s,L"exit-fullscreen")))fullscreen();
 }
 static void on_ready(){
-    if(!ambient_listening.load()){
+    if(!ambient_listening.load() && !temple_listening.load()){
         AcquireSRWLockExclusive(&lock);memset(feed.stereo,128,2048);ReleaseSRWLockExclusive(&lock);
     }
     listening=true;
