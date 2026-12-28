@@ -3,6 +3,10 @@ set -eu
 cd "$(dirname "$0")/.."
 out=$(mktemp -d)
 trap 'rm -rf "$out"' EXIT
+cc -std=c11 -O2 tests/temple_meter.c -lm -o "$out/temple"
+"$out/temple"
+c++ -x c++ -std=c++17 -O2 tests/temple_meter.c -o "$out/temple_cpp"
+"$out/temple_cpp"
 cc -std=c11 -O2 tests/soundscape.c -lm -o "$out/soundscape"
 "$out/soundscape"
 cc -std=c11 -O2 tests/world.c -lm -o "$out/world"

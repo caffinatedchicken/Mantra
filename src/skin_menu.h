@@ -3,7 +3,8 @@
 static const wchar_t skin_key[]=L"Software\\MANTRA\\Appearance";
 #include "theme_controls.h"
 static unsigned skin_flags;
-static HMENU skin_menu;
+static HMENU skin_menu,temple_skin_menu;
+static const unsigned temple_skin_commands[TEMPLE_SKIN_COUNT]={GOLDEN_TEMPLE,TEMPLE_GROVE,TEMPLE_CRYPT,TEMPLE_ASTRAL};
 static unsigned cover_generation;
 static HANDLE skin_worker;
 static wchar_t pending_cover[32768];
@@ -46,6 +47,12 @@ static void attach_skin_menu(HMENU bar){
     HMENU builtins=CreatePopupMenu();
     for(unsigned i=0;i<4;i++)AppendMenuW(builtins,MF_STRING,SKIN_ANALOG+i,faces[i].name);
     AppendMenuW(skin_menu,MF_POPUP,(UINT_PTR)builtins,L"Built-in skins");
+    temple_skin_menu=CreatePopupMenu();
+    for(unsigned i=0;i<TEMPLE_SKIN_COUNT;i++)
+        AppendMenuW(temple_skin_menu,MF_STRING,temple_skin_commands[i],temple_skin(i)->name);
+    AppendMenuW(temple_skin_menu,MF_STRING|MF_CHECKED,GOLDEN_TEMPLE_CLASSIC,L"Classic library");
+    CheckMenuRadioItem(temple_skin_menu,GOLDEN_TEMPLE,TEMPLE_ASTRAL,GOLDEN_TEMPLE_CLASSIC,MF_BYCOMMAND);
+    AppendMenuW(skin_menu,MF_POPUP,(UINT_PTR)temple_skin_menu,L"UI Beaking");
     ambient_menu=CreatePopupMenu();
     const wchar_t *strengths[]={L"Off",L"Subtle",L"Normal",L"Vivid"};
     for(int i=0;i<4;i++)AppendMenuW(ambient_menu,MF_STRING,AMBIENT_OFF+i,strengths[i]);

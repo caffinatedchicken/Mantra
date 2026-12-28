@@ -15,8 +15,8 @@ from status_ui import commands, until, send, post, find, bind, child
 exe = Path(sys.argv[1]).resolve()
 track = exe.parent / "mode-test.flac"
 subprocess.run([imageio_ffmpeg.get_ffmpeg_exe(), "-nostdin", "-loglevel", "error", "-y",
-                "-f", "lavfi", "-i", "sine=frequency=1000:sample_rate=48000:duration=45",
-                "-ac", "2", "-metadata", "artist=Fixture artist", "-metadata", "album=Fixture album", str(track)], check=True)
+                "-f", "lavfi", "-i", "aevalsrc=0.125*sin(2*PI*1000*t)+0.065*sin(2*PI*65*t):s=48000:d=45",
+                "-ac", "2", "-sample_fmt", "s16", "-metadata", "artist=Fixture artist", "-metadata", "album=Fixture album", str(track)], check=True)
 ids = commands()
 title = "MANTRA   /   Local listening preview " + re.search(r'MANTRA_BUILD L"([\d.]+)"', Path("src/main.c").read_text(encoding="utf-8"))[1]
 get_pid = bind("GetWindowThreadProcessId", w.DWORD, w.HWND, c.POINTER(w.DWORD))
@@ -97,6 +97,130 @@ def spectrum_visible(window):
         return bar != background
     finally:
         bind("ReleaseDC", c.c_int, w.HWND, w.HDC)(face, dc)
+
+def temple_child(window):
+    return child(window,0,"MantraGoldenTemple",None)
+
+def temple_preference(name):
+    with winreg.OpenKey(winreg.HKEY_CURRENT_USER,r"Software\MANTRA\Appearance") as key:
+        return winreg.QueryValueEx(key,name)[0]
+
+def check_golden_temple(window):
+    # A primary view in the same main HWND, not an owned popup or second app.
+    send(window,273,ids["GOLDEN_TEMPLE"],0)
+    temple=until(lambda:temple_child(window))
+    assert bind("GetParent",w.HWND,w.HWND)(temple)==window
+    assert not find("MantraGoldenTemple",None)
+    assert temple_preference("GoldenTempleMain")==1
+    volume=child(window,0,"msctls_trackbar32","Player volume")
+    assert volume
+    saved=send(volume,0x400,0,0)
+    get_style=bind("GetWindowLongW",c.c_long,w.HWND,c.c_int)
+    assert get_style(temple,-16)&0x40000000 # WS_CHILD
+    # Compare visible dial pixels and invariant pieces of the static backdrop.
+    gdi=c.WinDLL("gdi32")
+    pixel=gdi.GetPixel;pixel.restype=w.DWORD;pixel.argtypes=[w.HDC,c.c_int,c.c_int]
+    get_client=bind("GetClientRect",w.BOOL,w.HWND,c.POINTER(w.RECT))
+    redraw=bind("RedrawWindow",w.BOOL,w.HWND,c.c_void_p,w.HANDLE,w.UINT)
+    def sample(points,force=True):
+        rect=w.RECT()
+        assert get_client(temple,c.byref(rect))
+        scale=min(rect.right/1280,rect.bottom/720)
+        dx=(rect.right-1280*scale)/2;dy=(rect.bottom-720*scale)/2
+        if force:
+            assert redraw(temple,None,None,0x101)
+        dc=bind("GetDC",w.HDC,w.HWND)(temple)
+        assert dc
+        try:
+            colors=tuple(pixel(dc,int(dx+x*scale),int(dy+y*scale)) for x,y in points)
+            assert 0xffffffff not in colors
+            return colors
+        finally:
+            bind("ReleaseDC",c.c_int,w.HWND,w.HDC)(temple,dc)
+    dial=[(x,y) for x in range(333,592,7) for y in range(465,561,5)]
+    # Central artwork and static speaker surround: these pixels must not
+    # change while meters, player updates, and sibling repaints are active.
+    fixed=[(x,y) for x in range(420,861,53) for y in (105,155,205,290,380)]
+    cones=[(x,y) for x in range(208,239,2) for y in range(336,363,3)]
+    leds=[(x,y) for x in range(586,597,2) for y in range(468,478,2)]
+    tubes=[(x,y) for x in range(346,375,4) for y in range(343,390,5)]
+    try:
+        # Keep the music playing and settle the RMS needle.
+        time.sleep(.8);active=sample(dial)
+        assert len(set(active))>8,"Golden Temple dial did not paint"
+        active_cones=sample(cones);active_leds=sample(leds);active_tubes=sample(tubes)
+        still=sample(fixed)
+        assert len(set(still))>8,"Golden Temple background did not paint"
+        for i in range(18):
+            if i%6==0:
+                assert redraw(window,None,None,0x185) # erase, all children, update now
+            assert sample(fixed,False)==still,"Static artwork changed during animation/repaint"
+            time.sleep(.035)
+        send(temple,0x100,0x20,0) # space pauses through main transport
+        until(lambda:child(window,0,"Button","Play"))
+        time.sleep(1.6);paused=sample(dial)
+        assert active!=paused,"Golden Temple appeared static during play/pause"
+        assert sample(cones)!=active_cones,"Bass cone did not move at normal level"
+        assert sample(leds)!=active_leds,"Peak signal LED did not respond"
+        assert sample(tubes)!=active_tubes,"Tube glow did not respond"
+        send(temple,0x100,0x20,0)
+        until(lambda:child(window,0,"Button","Pause"))
+        send(temple,0x100,ord("M"),0)
+        assert temple_preference("GoldenTempleMotion")==0
+        frozen=sample(dial+cones+leds+tubes)
+        time.sleep(.4)
+        assert sample(dial+cones+leds+tubes)==frozen,"Motion off must stop all sound-reactive layers"
+        send(temple,0x100,ord("M"),0)
+        assert temple_preference("GoldenTempleMotion")==1
+        send(temple,0x100,0x28,0) # down changes the existing volume control
+        assert send(volume,0x400,0,0)==max(0,saved-5)
+        send(volume,0x405,1,saved);send(window,0x114,0,volume)
+        assert send(volume,0x400,0,0)==saved
+        style=get_style(window,-16)
+        send(temple,0x100,0x7a,0)
+        assert get_style(window,-16)&0x80000000
+        assert temple_child(window)==temple
+        send(temple,0x100,0x1b,0)
+        assert get_style(window,-16)&0x00cf0000==style&0x00cf0000
+        # The visible Discovery action opens the original Album Roulette,
+        # without sending the user back to the classic library.
+        rect=w.RECT();assert get_client(temple,c.byref(rect))
+        scale=min(rect.right/1280,rect.bottom/720)
+        dx=(rect.right-1280*scale)/2;dy=(rect.bottom-720*scale)/2
+        x,y=(1280+dx/scale/2,197) if dx/scale>=156 else (854.5,43.5)
+        pt=int(dx+x*scale)|(int(dy+y*scale)<<16)
+        post(temple,0x201,1,pt)
+        roulette=until(lambda:find("#32770","Album Roulette"))
+        send(roulette,0x10,0,0)
+        until(lambda:not find("#32770","Album Roulette"))
+        assert temple_child(window)==temple
+        until(lambda:child(window,0,"Button","Pause"))
+        # Switching themes keeps the same child, playback and motion preference.
+        seen_art=[sample(fixed)]
+        for idx,(key,name) in enumerate((("TEMPLE_GROVE","Emerald Grove"),
+                                         ("TEMPLE_CRYPT","Crimson Crypt"),
+                                         ("TEMPLE_ASTRAL","Astral Roost")),1):
+            send(window,273,ids[key],0)
+            assert child(window,0,"MantraGoldenTemple","MANTRA · "+name)==temple
+            assert temple_preference("GoldenTempleSkin")==idx
+            assert temple_preference("GoldenTempleMotion")==1
+            art=sample(fixed)
+            assert art not in seen_art,"Skin did not replace artwork"
+            seen_art.append(art)
+            assert child(window,0,"Button","Pause")
+        send(temple,0x100,ord("S"),0)
+        assert child(window,0,"MantraGoldenTemple","MANTRA · Golden Temple")==temple
+        assert temple_preference("GoldenTempleSkin")==0
+        assert sample(fixed)==seen_art[0]
+        print("PASS live skin changes, distinct artwork, no transport reset and cycle wrap")
+    finally:
+        send(volume,0x405,1,saved);send(window,0x114,0,volume)
+        send(window,273,ids["GOLDEN_TEMPLE_CLASSIC"],0)
+    until(lambda:not temple_child(window))
+    assert temple_preference("GoldenTempleMain")==0
+    until(lambda:child(window,0,"Button","Pause"))
+    until(lambda:spectrum_visible(window))
+    print("PASS Golden Temple main view, stable artwork, visible cone/LED/tube response, motion off, Roulette, transport, volume, fullscreen and return to library")
 
 def check_quick_menus(window):
     from status_ui import count, command, is_window
@@ -862,6 +986,10 @@ def check_scene(owner):
     clip_path.unlink()
     print("PASS Soundscapes local preset, frequency edit, independent play, stop and close")
 
+with winreg.CreateKey(winreg.HKEY_CURRENT_USER,r"Software\MANTRA\Appearance") as key:
+    winreg.SetValueEx(key,"GoldenTempleMain",0,winreg.REG_DWORD,0)
+    winreg.SetValueEx(key,"GoldenTempleMotion",0,winreg.REG_DWORD,1)
+    winreg.SetValueEx(key,"GoldenTempleSkin",0,winreg.REG_DWORD,0)
 with winreg.CreateKey(winreg.HKEY_CURRENT_USER,r"Software\MANTRA\Phase1") as key:
     winreg.SetValueEx(key,"Playlist",0,winreg.REG_MULTI_SZ,[str(track)])
     winreg.SetValueEx(key,"ShowSignalPath",0,winreg.REG_DWORD,1)
@@ -876,6 +1004,7 @@ with player() as first:
     until(lambda: not spectrum_visible(first))
     send(first,273,ids["PLAY"],0)
     until(lambda: spectrum_visible(first))
+    check_golden_temple(first)
     scene=open_scene(first)
     send(scene,273,5701,0)
     assert "Exclusive" in scene_text(scene,5705)
@@ -908,3 +1037,17 @@ with player() as first:
         verify(second,"Shared",False)
     start_scene(open_scene(first)) # exit while both streams are active
 print("PASS packaged Exclusive and Shared, EQ on/off, restart and simultaneous shared streams")
+
+with player() as first:
+    send(first,273,ids["TEMPLE_ASTRAL"],0)
+    until(lambda:child(first,0,"MantraGoldenTemple","MANTRA · Astral Roost"))
+    assert temple_preference("GoldenTempleMain")==1
+    assert temple_preference("GoldenTempleSkin")==3
+with player() as restarted:
+    room=until(lambda:child(restarted,0,"MantraGoldenTemple","MANTRA · Astral Roost"))
+    assert temple_preference("GoldenTempleSkin")==3
+    assert not find("MantraGoldenTemple",None)
+    send(room,0x100,0x1b,0) # Escape returns to classic without quitting
+    until(lambda:not temple_child(restarted))
+    assert temple_preference("GoldenTempleMain")==0
+print("PASS Astral Roost main-view and skin preferences restored on restart, Escape returns to classic")

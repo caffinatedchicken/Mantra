@@ -13,6 +13,7 @@
 #include <windowsx.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <limits.h>
 #include <wchar.h>
 #include "audio.h"
 #include "listening_api.h"
@@ -24,13 +25,15 @@ extern void egg_tick(BOOL);
 extern void egg_registered(BOOL);
 #include <ntsecapi.h>
 #include "skin_palette.h"
+#include "temple_view.h"
+#include "temple_skins.h"
 #include "mp3_path.h"
 #include "track_caption.h"
 #include "play_order.h"
 #include "track_action.h"
 
 #define MANTRA_BUILD L"0.58"
-enum { ID_OPEN_FLAC=100, ALBUM_ADD, PLAY, PAUSE, STOP, DEVICE, ALBUMS, TRACKS, REFRESH, RETRY96, ALWAYS96, REMOVE_ROOT, PLAYLIST, CLEAR_LIST, PREVIOUS, NEXT, SHUFFLE, REPEAT, TUNING, ROULETTE, FLOAT_LIBRARY, FLOAT_QUEUE, SAVE_NAMED, ADD_NAMED, NAVIDROME, NAV_SEARCH, VISUALIZER, CACHE_SETTINGS, AMPACHE, ARRANGE_WINDOWS, TUNE440,TUNE432,SHOW_SIGNAL_PATH,PLAYER_MENU,ABOUT_MANTRA,LYRICS,RABBIT,EXPORT_PLAYLIST,MODE_EXCLUSIVE,MODE_SHARED,OPEN_EQ,EGG_MENU, AMBIENT_OFF, AMBIENT_SUBTLE, AMBIENT_NORMAL, AMBIENT_VIVID, SOUNDSCAPES, AUDIOBOOKS };
+enum { ID_OPEN_FLAC=100, ALBUM_ADD, PLAY, PAUSE, STOP, DEVICE, ALBUMS, TRACKS, REFRESH, RETRY96, ALWAYS96, REMOVE_ROOT, PLAYLIST, CLEAR_LIST, PREVIOUS, NEXT, SHUFFLE, REPEAT, TUNING, ROULETTE, FLOAT_LIBRARY, FLOAT_QUEUE, SAVE_NAMED, ADD_NAMED, NAVIDROME, NAV_SEARCH, VISUALIZER, CACHE_SETTINGS, AMPACHE, ARRANGE_WINDOWS, TUNE440,TUNE432,SHOW_SIGNAL_PATH,PLAYER_MENU,ABOUT_MANTRA,LYRICS,RABBIT,EXPORT_PLAYLIST,MODE_EXCLUSIVE,MODE_SHARED,OPEN_EQ,EGG_MENU, AMBIENT_OFF, AMBIENT_SUBTLE, AMBIENT_NORMAL, AMBIENT_VIVID, SOUNDSCAPES, AUDIOBOOKS, GOLDEN_TEMPLE, GOLDEN_TEMPLE_CLASSIC, TEMPLE_GROVE, TEMPLE_CRYPT, TEMPLE_ASTRAL };
 extern void forge_playlist(HWND,int,const wchar_t* (*)(int));
 extern void forge_close(void);
 extern int forge_key(MSG*);
@@ -133,7 +136,7 @@ static void stop_worker(void) {
 static const wchar_t regpath[]=L"Software\\MANTRA\\Phase1\\Albums";
 
 static HWND control(const wchar_t *cls,const wchar_t *text,DWORD style,int id,int x,int y,int w,int h) {
-    HWND c=CreateWindowW(cls,text,WS_CHILD|WS_VISIBLE|style,x,y,w,h,win,(HMENU)(INT_PTR)id,GetModuleHandleW(NULL),NULL);
+    HWND c=CreateWindowW(cls,text,WS_CHILD|WS_VISIBLE|WS_CLIPSIBLINGS|style,x,y,w,h,win,(HMENU)(INT_PTR)id,GetModuleHandleW(NULL),NULL);
     SendMessageW(c,WM_SETFONT,(WPARAM)font,TRUE);
     if(c && anchors_count<64)anchors[anchors_count++]=(Anchor){c,x,y,w,h};
     return c;
@@ -735,6 +738,61 @@ static void update_volume(void){
     wchar_t caption[32];swprintf(caption,32,L"Volume  %d%%",level);
     SetWindowTextW(volume_label,caption);
 }
+// The selected main view is local appearance state, not a new player.
+static unsigned current_temple_skin=TEMPLE_SKIN_GOLD;
+static void select_temple_view(BOOL enabled,unsigned requested){
+    if(enabled){
+        if(!temple_skin_valid(requested))requested=TEMPLE_SKIN_GOLD;
+        if(!temple_open(win,requested))return;
+        current_temple_skin=requested;
+        DWORD selected=requested;
+        RegSetKeyValueW(HKEY_CURRENT_USER,skin_key,L"GoldenTempleSkin",REG_DWORD,&selected,sizeof(selected));
+    }
+    else{
+        temple_close();
+        HWND first=GetDlgItem(win,MENU_FIRST);
+        if(first)SetFocus(first);
+    }
+    DWORD value=enabled!=FALSE;
+    RegSetKeyValueW(HKEY_CURRENT_USER,skin_key,L"GoldenTempleMain",REG_DWORD,&value,sizeof(value));
+    CheckMenuRadioItem(temple_skin_menu,GOLDEN_TEMPLE,TEMPLE_ASTRAL,
+                        enabled?temple_skin_commands[current_temple_skin]:GOLDEN_TEMPLE_CLASSIC,MF_BYCOMMAND);
+}
+// Read and command the existing player from the native UI Beaking window,
+// on the main GUI thread only. No file paths or URLs enter the renderer.
+void temple_playback(TemplePlayback *out){
+    memset(out,0,sizeof(*out));
+    out->volume=(unsigned)InterlockedCompareExchange(&job.volume,0,0);
+    BOOL live=thread && WaitForSingleObject(thread,0)==WAIT_TIMEOUT;
+    out->playing=live && !InterlockedCompareExchange(&job.paused,0,0);
+    wcsncpy(out->title,display_title[0]?display_title:L"No track selected",255);
+    wcsncpy(out->artist,display_artist,255);
+    {
+        AcquireSRWLockShared(&job.progress_lock);
+        if(live && job.progress_total && job.progress_rate && job.progress_track==shown_track){
+            ULONGLONG frame=min(job.progress_frame,job.progress_total);
+            out->fraction=(unsigned)((double)frame/job.progress_total*10000.);
+            out->elapsed_seconds=(unsigned)min((ULONGLONG)UINT_MAX,frame/job.progress_rate);
+            out->duration_seconds=(unsigned)min((ULONGLONG)UINT_MAX,job.progress_total/job.progress_rate);
+            out->seekable=IsWindowEnabled(seek_bar);
+        }
+        ReleaseSRWLockShared(&job.progress_lock);
+    }
+}
+void temple_command(unsigned command,unsigned value){
+    if(!win || !IsWindow(win))return;
+    switch(command){
+    case TEMPLE_COMMAND_PREV:SendMessageW(win,WM_COMMAND,PREVIOUS,0);break;
+    case TEMPLE_COMMAND_PLAY:SendMessageW(win,WM_COMMAND,PLAY,0);break;
+    case TEMPLE_COMMAND_NEXT:SendMessageW(win,WM_COMMAND,NEXT,0);break;
+    case TEMPLE_COMMAND_VOLUME:
+        SendMessageW(volume_bar,TBM_SETPOS,TRUE,min(value,100));update_volume();break;
+    case TEMPLE_COMMAND_SEEK:if(IsWindowEnabled(seek_bar))seek_current(min(value,10000));break;
+    case TEMPLE_COMMAND_LIBRARY:select_temple_view(FALSE,current_temple_skin);break;
+    case TEMPLE_COMMAND_ROULETTE:SendMessageW(win,WM_COMMAND,ROULETTE,0);break;
+    case TEMPLE_COMMAND_NEXT_SKIN:select_temple_view(TRUE,temple_skin_next(current_temple_skin));break;
+    }
+}
 static void init_ui(void){
     font=CreateFontW(-16,0,0,0,FW_NORMAL,0,0,0,DEFAULT_CHARSET,0,0,CLEARTYPE_QUALITY,0,L"Segoe UI");
     heading=CreateFontW(-30,0,0,0,FW_SEMIBOLD,0,0,0,DEFAULT_CHARSET,0,0,CLEARTYPE_QUALITY,0,L"Segoe UI");
@@ -839,7 +897,7 @@ static LRESULT CALLBACK wnd(HWND h,UINT msg,WPARAM wp,LPARAM lp){
         refresh_menu_strip(h);break;
     case WM_EXITSIZEMOVE:
         RedrawWindow(h,NULL,NULL,RDW_INVALIDATE|RDW_ERASE|RDW_ALLCHILDREN);return 0;
-    case WM_SIZE:if(wp!=SIZE_MINIMIZED){layout_panels();refresh_menu_strip(h);}return 0;
+    case WM_SIZE:if(wp!=SIZE_MINIMIZED){layout_panels();refresh_menu_strip(h);}temple_resize(h);return 0;
     case WM_SETCURSOR:if((HWND)wp==win && LOWORD(lp)==HTCLIENT){
         POINT pt;GetCursorPos(&pt);ScreenToClient(win,&pt);
         if(divider_at(pt.x,pt.y)){SetCursor(LoadCursorW(NULL,IDC_SIZEWE));return TRUE;}
@@ -1050,6 +1108,11 @@ static LRESULT CALLBACK wnd(HWND h,UINT msg,WPARAM wp,LPARAM lp){
         case FLOAT_QUEUE:if(floats[QUEUE_PANEL] && IsIconic(floats[QUEUE_PANEL]))ShowWindow(floats[QUEUE_PANEL],SW_RESTORE);else toggle_float(QUEUE_PANEL);break;
         case CACHE_SETTINGS:cache_settings(win);break;
         case VISUALIZER:open_visual(win);break;
+        case GOLDEN_TEMPLE:select_temple_view(TRUE,TEMPLE_SKIN_GOLD);break;
+        case TEMPLE_GROVE:select_temple_view(TRUE,TEMPLE_SKIN_GROVE);break;
+        case TEMPLE_CRYPT:select_temple_view(TRUE,TEMPLE_SKIN_CRYPT);break;
+        case TEMPLE_ASTRAL:select_temple_view(TRUE,TEMPLE_SKIN_ASTRAL);break;
+        case GOLDEN_TEMPLE_CLASSIC:select_temple_view(FALSE,current_temple_skin);break;
         case ROULETTE:open_roulette();break;
         case TUNE440:case TUNE432:{
             DWORD hz=LOWORD(wp)==TUNE432?432:440;
@@ -1112,6 +1175,7 @@ static LRESULT CALLBACK wnd(HWND h,UINT msg,WPARAM wp,LPARAM lp){
         egg_tick(TRUE);
         DWORD level=job.volume;
         RegSetKeyValueW(HKEY_CURRENT_USER,queue_key,L"Volume",REG_DWORD,&level,sizeof(level));
+        temple_close(); // restore windowed placement before saving it
         save_layout();
         for(int g=0;g<PANEL_COUNT;g++)if(floats[g])toggle_float(g);
         if(book_window)DestroyWindow(book_window);
@@ -1125,7 +1189,7 @@ static LRESULT CALLBACK wnd(HWND h,UINT msg,WPARAM wp,LPARAM lp){
         }else DestroyWindow(h);
         return 0;
     }
-    case WM_DESTROY:hearing_shutdown();egg_tick(TRUE);WTSUnRegisterSessionNotification(h);forge_close();if(player_menu){DestroyMenu(player_menu);player_menu=NULL;}free_status_center();if(roulette_window)DestroyWindow(roulette_window);halt();free_playlist();PostQuitMessage(0);return 0;
+    case WM_DESTROY:temple_close();hearing_shutdown();egg_tick(TRUE);WTSUnRegisterSessionNotification(h);forge_close();if(player_menu){DestroyMenu(player_menu);player_menu=NULL;}free_status_center();if(roulette_window)DestroyWindow(roulette_window);halt();free_playlist();PostQuitMessage(0);return 0;
     }
     return DefWindowProcW(h,msg,wp,lp);
 }
@@ -1196,11 +1260,22 @@ int WINAPI wWinMain(HINSTANCE instance,HINSTANCE previous,LPWSTR cmd,int show){
     RECT r={0,0,1000,660};AdjustWindowRect(&r,style,FALSE);
     HWND h=CreateWindowW(c.lpszClassName,L"MANTRA   /   Local listening preview " MANTRA_BUILD,style,CW_USEDEFAULT,CW_USEDEFAULT,r.right-r.left,r.bottom-r.top,NULL,NULL,instance,NULL);
     if(!h){CoUninitialize();return 1;} quiet_frame(h);ShowWindow(h,show);restore_layout();
+    DWORD temple_skin_id=0,skin_bytes=sizeof(temple_skin_id);
+    if(RegGetValueW(HKEY_CURRENT_USER,skin_key,L"GoldenTempleSkin",RRF_RT_REG_DWORD,NULL,&temple_skin_id,&skin_bytes)==ERROR_SUCCESS &&
+       temple_skin_valid(temple_skin_id))current_temple_skin=temple_skin_id;
+    DWORD temple_main=0,temple_bytes=sizeof(temple_main);
+    if(RegGetValueW(HKEY_CURRENT_USER,skin_key,L"GoldenTempleMain",RRF_RT_REG_DWORD,NULL,&temple_main,&temple_bytes)==ERROR_SUCCESS && temple_main==1)
+        select_temple_view(TRUE,current_temple_skin);
     MSG m;
     while(GetMessageW(&m,NULL,0,0)>0){
         if(m.message==WM_KEYDOWN && m.wParam==VK_F10 && (m.hwnd==win || IsChild(win,m.hwnd))){
             SendMessageW(win,WM_COMMAND,MENU_FIRST,0);
             continue;
+        }
+        // A custom-drawn view owns its keyboard; do not tab into controls
+        // covered by it or let IsDialogMessage consume transport shortcuts.
+        if(temple_input_target(m.hwnd)){
+            TranslateMessage(&m);DispatchMessageW(&m);continue;
         }
         if(!(story_window && IsDialogMessageW(story_window,&m)) &&
            !(world_window && IsDialogMessageW(world_window,&m)) &&
