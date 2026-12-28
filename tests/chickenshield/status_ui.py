@@ -95,7 +95,9 @@ def verify_blocked_web(window, pid, offline=True):
                 assert not child(dialog, None, None, None)
             elif feature == "GOLDEN_TEMPLE":
                 # Native UI Beaking never loads a WebView in either route.
-                dialog = until(lambda: find("MantraGoldenTemple", "MANTRA · Golden Temple"))
+                dialog = until(lambda: child(window, None, "MantraGoldenTemple", "MANTRA · Golden Temple"))
+                assert not find("MantraGoldenTemple", None)
+                assert bind("GetParent", w.HWND, w.HWND)(dialog) == window
                 assert not child(dialog, None, "Chrome_WidgetWin_0", None)
                 send(dialog, 0x100, 0x7a, 0)  # F11
                 send(dialog, 0x100, 0x1b, 0)  # restore

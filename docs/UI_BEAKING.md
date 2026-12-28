@@ -1,8 +1,12 @@
 # UI Beaking – Golden Temple preview
 
-**Skin Roulette → UI Beaking · Golden Temple…** opens an optional, native
-music listening window. The existing library and Skin Roulette palettes remain
-available; no saved .mantraskin format or palette is modified.
+**Skin Roulette → UI Beaking · Golden Temple** switches the original MANTRA
+window to its native music listening view. The existing menu strip stays
+available. Choose **Library** on the artwork or **Skin Roulette → Classic
+library** to switch back without interrupting playback. The last selected
+main view is remembered locally and restored on restart. The existing library,
+floating panels and Skin Roulette palettes remain available; no saved
+.mantraskin format or palette is modified.
 
 Golden Temple is a layered listening view:
 
@@ -16,17 +20,29 @@ Golden Temple is a layered listening view:
   reading. No additional DSP is added to the playback path.
 - Play/pause, previous/next, clicking the progress bar and the volume knob
   use the existing player controls. Drag the knob vertically or use its wheel.
-- Motion on/off disables moving speaker cones and the waveform. Metering
-  remains available. F11 toggles fullscreen, Esc restores or closes;
+- Motion off stops all audio-driven animation (including needles, peak
+  indicators and waveform); the player's controls remain live. Motion is
+  remembered locally. F11 toggles fullscreen of the main window, Esc restores
+  windowed mode or returns to the classic library;
   Space plays/pauses, arrows change track/volume, L/R highlight channels,
   and M toggles motion.
 
 The view listens only to the existing music visualizer feed. Audiobook and
-Soundscape outputs are not tapped in this milestone. Minimizing or closing
-stops its visualization subscription; the music player continues as before.
+Soundscape outputs are not tapped in this milestone. Minimizing, Motion off or leaving
+the view stops its visualization subscription; the music player continues as before.
 No WebView, external resources, networking, scripting or executable skin
 imports are involved. It is intentionally a first built-in prototype, not yet
-a general layer authoring/export format or replacement of the main interface.
+a general layer authoring/export format. The original interface remains
+one click away.
+
+## Rendering
+
+The 1280 × 720 logical art and instruments are composed off-screen and
+scaled into a bounded client-sized DIB. Only the completed frame is copied
+to the screen in a single blit; there is no visible full-window clear before
+drawing. Sibling controls are clipped underneath the view. Bass and peak
+motion is smoothed and light changes are bounded. Real display comfort still
+needs the owner's visual test.
 
 ## Asset provenance
 

@@ -6,7 +6,7 @@
 
 // The visual feed contains 1024 interleaved unsigned 8-bit source samples.
 // This is visual metering only: no reads of the playback buffer, no DSP writes.
-enum { TEMPLE_W=1280, TEMPLE_H=720, TEMPLE_SAMPLES=1024 };
+enum { TEMPLE_W=1280, TEMPLE_H=720, TEMPLE_SAMPLES=1024, TEMPLE_MENU_HEIGHT=35 };
 typedef struct { float rms[2],peak[2],bass[2]; } TempleLevels;
 typedef struct { float scale,x,y; } TempleViewport;
 typedef struct { float x,y,w,h; } TempleRect;
@@ -44,8 +44,8 @@ static inline float temple_envelope(float current,float target,float seconds,flo
 static inline void temple_smooth(TempleLevels *shown,const TempleLevels *target,float seconds){
     for(int i=0;i<2;i++){
         shown->rms[i]=temple_envelope(shown->rms[i],target->rms[i],seconds,.10f,.32f);
-        shown->peak[i]=temple_envelope(shown->peak[i],target->peak[i],seconds,.02f,.22f);
-        shown->bass[i]=temple_envelope(shown->bass[i],target->bass[i],seconds,.025f,.09f);
+        shown->peak[i]=temple_envelope(shown->peak[i],target->peak[i],seconds,.045f,.32f);
+        shown->bass[i]=temple_envelope(shown->bass[i],target->bass[i],seconds,.065f,.16f);
     }
 }
 static inline float temple_db(float rms){
@@ -53,6 +53,11 @@ static inline float temple_db(float rms){
 }
 static inline float temple_needle(float rms){return (temple_db(rms)+40)/40;}
 
+static inline int temple_surface_ok(unsigned width,unsigned height){
+    return width>0&&height>0&&width<=8192&&height<=8192&&
+           (uint64_t)width*height<=16u*1024u*1024u;
+}
+static inline unsigned temple_menu_height(int fullscreen){return fullscreen?0:TEMPLE_MENU_HEIGHT;}
 static inline TempleViewport temple_viewport(unsigned width,unsigned height){
     float scale=fminf(width/(float)TEMPLE_W,height/(float)TEMPLE_H);
     TempleViewport p={scale,(width-TEMPLE_W*scale)*.5f,(height-TEMPLE_H*scale)*.5f};

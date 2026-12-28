@@ -46,7 +46,9 @@ static void attach_skin_menu(HMENU bar){
     HMENU builtins=CreatePopupMenu();
     for(unsigned i=0;i<4;i++)AppendMenuW(builtins,MF_STRING,SKIN_ANALOG+i,faces[i].name);
     AppendMenuW(skin_menu,MF_POPUP,(UINT_PTR)builtins,L"Built-in skins");
-    AppendMenuW(skin_menu,MF_STRING,GOLDEN_TEMPLE,L"UI Beaking · Golden Temple…");
+    AppendMenuW(skin_menu,MF_STRING,GOLDEN_TEMPLE,L"UI Beaking · Golden Temple");
+    AppendMenuW(skin_menu,MF_STRING|MF_CHECKED,GOLDEN_TEMPLE_CLASSIC,L"Classic library");
+    CheckMenuRadioItem(skin_menu,GOLDEN_TEMPLE,GOLDEN_TEMPLE_CLASSIC,GOLDEN_TEMPLE_CLASSIC,MF_BYCOMMAND);
     ambient_menu=CreatePopupMenu();
     const wchar_t *strengths[]={L"Off",L"Subtle",L"Normal",L"Vivid"};
     for(int i=0;i<4;i++)AppendMenuW(ambient_menu,MF_STRING,AMBIENT_OFF+i,strengths[i]);

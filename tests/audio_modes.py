@@ -98,52 +98,92 @@ def spectrum_visible(window):
     finally:
         bind("ReleaseDC", c.c_int, w.HWND, w.HDC)(face, dc)
 
+def temple_child(window):
+    return child(window,0,"MantraGoldenTemple","MANTRA · Golden Temple")
+
+def temple_preference(name):
+    with winreg.OpenKey(winreg.HKEY_CURRENT_USER,r"Software\MANTRA\Appearance") as key:
+        return winreg.QueryValueEx(key,name)[0]
+
 def check_golden_temple(window):
-    # Native artwork and live view, with the original player still in charge.
-    post(window,273,ids["GOLDEN_TEMPLE"],0)
-    temple=until(lambda:find("MantraGoldenTemple","MANTRA · Golden Temple"))
+    # A primary view in the same main HWND, not an owned popup or second app.
+    send(window,273,ids["GOLDEN_TEMPLE"],0)
+    temple=until(lambda:temple_child(window))
+    assert bind("GetParent",w.HWND,w.HWND)(temple)==window
+    assert not find("MantraGoldenTemple",None)
+    assert temple_preference("GoldenTempleMain")==1
     volume=child(window,0,"msctls_trackbar32","Player volume")
     assert volume
     saved=send(volume,0x400,0,0)
-    # Use the known source tone and compare the dial between play and pause.
-    def dial_pixels():
+    get_style=bind("GetWindowLongW",c.c_long,w.HWND,c.c_int)
+    assert get_style(temple,-16)&0x40000000 # WS_CHILD
+    # Compare visible dial pixels and invariant pieces of the static backdrop.
+    gdi=c.WinDLL("gdi32")
+    pixel=gdi.GetPixel;pixel.restype=w.DWORD;pixel.argtypes=[w.HDC,c.c_int,c.c_int]
+    get_client=bind("GetClientRect",w.BOOL,w.HWND,c.POINTER(w.RECT))
+    redraw=bind("RedrawWindow",w.BOOL,w.HWND,c.c_void_p,w.HANDLE,w.UINT)
+    def sample(points,force=True):
         rect=w.RECT()
-        assert bind("GetClientRect",w.BOOL,w.HWND,c.POINTER(w.RECT))(temple,c.byref(rect))
+        assert get_client(temple,c.byref(rect))
         scale=min(rect.right/1280,rect.bottom/720)
         dx=(rect.right-1280*scale)/2;dy=(rect.bottom-720*scale)/2
-        assert bind("RedrawWindow",w.BOOL,w.HWND,c.c_void_p,w.HANDLE,w.UINT)(temple,None,None,0x101)
+        if force:
+            assert redraw(temple,None,None,0x101)
         dc=bind("GetDC",w.HDC,w.HWND)(temple)
         assert dc
         try:
-            gdi=c.WinDLL("gdi32")
-            pixel=gdi.GetPixel;pixel.restype=w.DWORD;pixel.argtypes=[w.HDC,c.c_int,c.c_int]
-            colors=tuple(pixel(dc,int(dx+x*scale),int(dy+y*scale))
-                         for x in range(333,592,7) for y in range(465,561,5))
+            colors=tuple(pixel(dc,int(dx+x*scale),int(dy+y*scale)) for x,y in points)
             assert 0xffffffff not in colors
             return colors
         finally:
             bind("ReleaseDC",c.c_int,w.HWND,w.HDC)(temple,dc)
+    dial=[(x,y) for x in range(333,592,7) for y in range(465,561,5)]
+    # Central artwork and static speaker surround: these pixels must not
+    # change while meters, player updates, and sibling repaints are active.
+    fixed=[(x,y) for x in range(360,930,53) for y in (105,155,205,290,380)]
     try:
         # Keep the music playing and settle the RMS needle.
-        time.sleep(.8);active=dial_pixels()
+        time.sleep(.8);active=sample(dial)
         assert len(set(active))>8,"Golden Temple dial did not paint"
+        still=sample(fixed)
+        assert len(set(still))>8,"Golden Temple background did not paint"
+        for i in range(18):
+            if i%6==0:
+                assert redraw(window,None,None,0x185) # erase, all children, update now
+            assert sample(fixed,False)==still,"Static artwork changed during animation/repaint"
+            time.sleep(.035)
         send(temple,0x100,0x20,0) # space pauses through main transport
         until(lambda:child(window,0,"Button","Play"))
-        time.sleep(1.6);paused=dial_pixels()
+        time.sleep(1.6);paused=sample(dial)
         assert active!=paused,"Golden Temple appeared static during play/pause"
         send(temple,0x100,0x20,0)
         until(lambda:child(window,0,"Button","Pause"))
+        send(temple,0x100,ord("M"),0)
+        assert temple_preference("GoldenTempleMotion")==0
+        frozen=sample(dial)
+        time.sleep(.4)
+        assert sample(dial)==frozen,"Motion off must stop the needles too"
+        send(temple,0x100,ord("M"),0)
+        assert temple_preference("GoldenTempleMotion")==1
         send(temple,0x100,0x28,0) # down changes the existing volume control
         assert send(volume,0x400,0,0)==max(0,saved-5)
         send(volume,0x405,1,saved);send(window,0x114,0,volume)
         assert send(volume,0x400,0,0)==saved
-        send(temple,0x100,0x7a,0);send(temple,0x100,0x1b,0)
+        style=get_style(window,-16)
+        send(temple,0x100,0x7a,0)
+        assert get_style(window,-16)&0x80000000
+        assert temple_child(window)==temple
+        send(temple,0x100,0x1b,0)
+        assert get_style(window,-16)&0x00cf0000==style&0x00cf0000
     finally:
         send(volume,0x405,1,saved);send(window,0x114,0,volume)
-        send(temple,0x10,0,0)
-    until(lambda:not find("MantraGoldenTemple",None))
-    print("PASS Golden Temple live dial, native transport, volume and fullscreen")
- 
+        send(window,273,ids["GOLDEN_TEMPLE_CLASSIC"],0)
+    until(lambda:not temple_child(window))
+    assert temple_preference("GoldenTempleMain")==0
+    until(lambda:child(window,0,"Button","Pause"))
+    until(lambda:spectrum_visible(window))
+    print("PASS Golden Temple main view, stable artwork, motion off, transport, volume, fullscreen and return to library")
+
 def check_quick_menus(window):
     from status_ui import count, command, is_window
     face = child(window, 0, "Static", "MANTRA")
@@ -908,6 +948,9 @@ def check_scene(owner):
     clip_path.unlink()
     print("PASS Soundscapes local preset, frequency edit, independent play, stop and close")
 
+with winreg.CreateKey(winreg.HKEY_CURRENT_USER,r"Software\MANTRA\Appearance") as key:
+    winreg.SetValueEx(key,"GoldenTempleMain",0,winreg.REG_DWORD,0)
+    winreg.SetValueEx(key,"GoldenTempleMotion",0,winreg.REG_DWORD,1)
 with winreg.CreateKey(winreg.HKEY_CURRENT_USER,r"Software\MANTRA\Phase1") as key:
     winreg.SetValueEx(key,"Playlist",0,winreg.REG_MULTI_SZ,[str(track)])
     winreg.SetValueEx(key,"ShowSignalPath",0,winreg.REG_DWORD,1)
@@ -955,3 +998,15 @@ with player() as first:
         verify(second,"Shared",False)
     start_scene(open_scene(first)) # exit while both streams are active
 print("PASS packaged Exclusive and Shared, EQ on/off, restart and simultaneous shared streams")
+
+with player() as first:
+    send(first,273,ids["GOLDEN_TEMPLE"],0)
+    until(lambda:temple_child(first))
+    assert temple_preference("GoldenTempleMain")==1
+with player() as restarted:
+    room=until(lambda:temple_child(restarted))
+    assert not find("MantraGoldenTemple",None)
+    send(room,0x100,0x1b,0) # Escape returns to classic without quitting
+    until(lambda:not temple_child(restarted))
+    assert temple_preference("GoldenTempleMain")==0
+print("PASS Golden Temple main-view preference restored on restart, Escape returns to classic")

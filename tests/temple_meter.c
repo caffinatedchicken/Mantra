@@ -31,6 +31,11 @@ int main(void){
     assert(shown.rms[0]==0&&shown.bass[0]==0&&shown.peak[0]==0);
     assert(temple_envelope(.5f,1,-1,.1f,.3f)==.5f);
     assert(temple_needle(NAN)==0);
+    // Presentation is bounded, and the retained main menu never shifts the
+    // drawing/hit geometry. Fullscreen covers the parent's complete client.
+    assert(temple_menu_height(0)==35&&temple_menu_height(1)==0);
+    assert(temple_surface_ok(1280,720)&&temple_surface_ok(3840,2160));
+    assert(!temple_surface_ok(0,720)&&!temple_surface_ok(8192,8192)&&!temple_surface_ok(UINT32_MAX,720));
     // Same geometry drives drawing and mouse actions at any aspect ratio.
     TempleViewport p=temple_viewport(1920,1080);assert(p.scale==1.5f&&p.x==0&&p.y==0);
     p=temple_viewport(1200,900);assert(p.y>100&&p.x==0);

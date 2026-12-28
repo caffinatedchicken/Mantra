@@ -20,7 +20,7 @@ using namespace Gdiplus;
 constexpr float pi=3.14159265359f;
 const Color gold(255,230,179,93), pale(255,250,231,191), muted(255,183,161,131);
 const Color dark(255,15,12,16), purple(255,177,106,237);
-HWND temple_window=nullptr;
+HWND temple_window=nullptr, temple_owner=nullptr;
 ULONG_PTR gdip=0;
 std::unique_ptr<Bitmap> backdrop,canvas;
 TemplePlayback player{};
@@ -33,6 +33,41 @@ int focus_channel=-1;
 float drag_y=0;
 unsigned drag_volume=0;
 WINDOWPLACEMENT previous{sizeof(previous)};
+LONG_PTR previous_style=0;
+
+// All clears and scaling happen in an off-screen device-sized DIB. The
+// window DC is written exactly once per paint, never cleared between frames.
+struct PresentSurface {
+    HDC dc=nullptr;
+    HBITMAP bitmap=nullptr;
+    HGDIOBJ original=nullptr;
+    unsigned width=0,height=0,failed_w=0,failed_h=0;
+    void reset(){
+        if(dc&&original)SelectObject(dc,original);
+        if(bitmap)DeleteObject(bitmap);
+        if(dc)DeleteDC(dc);
+        dc=nullptr;bitmap=nullptr;original=nullptr;width=height=0;
+    }
+    bool ensure(HDC reference,unsigned w,unsigned h){
+        if(dc&&width==w&&height==h)return true;
+        if(!temple_surface_ok(w,h)||(failed_w==w&&failed_h==h))return false;
+        reset();
+        dc=CreateCompatibleDC(reference);
+        BITMAPINFO info{};info.bmiHeader.biSize=sizeof(BITMAPINFOHEADER);
+        info.bmiHeader.biWidth=(LONG)w;info.bmiHeader.biHeight=-(LONG)h;
+        info.bmiHeader.biPlanes=1;info.bmiHeader.biBitCount=32;info.bmiHeader.biCompression=BI_RGB;
+        void *pixels=nullptr;
+        if(dc)bitmap=CreateDIBSection(reference,&info,DIB_RGB_COLORS,&pixels,nullptr,0);
+        if(bitmap)original=SelectObject(dc,bitmap);
+        if(!dc||!bitmap||!pixels||!original||original==HGDI_ERROR){
+            if(original==HGDI_ERROR)original=nullptr;
+            reset();failed_w=w;failed_h=h;return false;
+        }
+        width=w;height=h;failed_w=failed_h=0;return true;
+    }
+    ~PresentSurface(){reset();}
+} present;
+
 enum TempleHit hovered=TEMPLE_NONE;
 
 Color color(BYTE r,BYTE g,BYTE b){return Color(255,r,g,b);}
@@ -88,24 +123,24 @@ void small_button(Graphics&g,TempleHit id,const wchar_t*label){
 void driver(Graphics&g,float x,float y,float r,float bass,float amplitude,bool woofer){
     // Gasket and chassis are stationary. Only the inner diaphragm changes
     // radius and highlights: a direct response to that channel's bass.
-    float excursion=motion?temple_clamp(bass*2.7f,0,1):0;
+    float excursion=motion?temple_clamp(bass*2.2f,0,1):0;
     ellipse(g,x,y,r+6,color(216,166,86),color(51,30,18));
     ellipse(g,x,y,r+2,color(31,23,22),color(75,54,38));
     ellipse(g,x,y,r-2,color(12,9,13),color(43,29,39));
     ring(g,x,y,r-3,color(95,65,41),1.2f);
     float inner=r*.82f+(woofer?7.f:2.f)*excursion;
     ellipse(g,x,y,inner,color(55,39,65),color(9,8,15));
-    ring(g,x,y,inner-2,Color((BYTE)(55+130*excursion),189,101,236),2);
+    ring(g,x,y,inner-2,Color((BYTE)(70+55*excursion),189,101,236),2);
     ellipse(g,x,y,inner*.78f,color(20,14,28),color(99,60,125));
     ellipse(g,x,y,inner*.40f,color(146,101,153),color(22,12,35));
     ring(g,x,y,inner*.40f,color(42,27,47),1);
     // Specular highlight follows the bass envelope rather than synthetic motion.
     float gloss=(motion?excursion:0);
-    SolidBrush glint(Color((BYTE)(80+100*gloss),237,187,255));
+    SolidBrush glint(Color((BYTE)(80+40*gloss),237,187,255));
     g.FillEllipse(&glint,x-inner*.23f,y-inner*.32f,inner*.24f,inner*.12f);
     if(woofer){
         for(int i=0;i<6;i++)radial_line(g,x,y,r+1,r+5,i*pi/3,color(73,45,24),1.3f);
-        if(motion&&amplitude>.02f)ring(g,x,y,r+8+3*excursion,Color((BYTE)(amplitude*150),190,112,247),2);
+        if(motion)ring(g,x,y,r+8+3*excursion,Color((BYTE)(amplitude*65),190,112,247),2);
     }
 }
 void speaker(Graphics&g,int ch){
@@ -147,7 +182,8 @@ void meter(Graphics&g,int ch,RectF r){
     ellipse(g,x,y,7,color(94,59,25),color(26,18,17));
     text(g,ch?L"R  ·  RMS dBFS":L"L  ·  RMS dBFS",RectF(r.X+19,r.Y+r.Height-25,r.Width-38,17),12,color(64,35,20),StringAlignmentCenter,false,true);
     // Source peaks are separate from the smoothed RMS needle.
-    ellipse(g,r.GetRight()-21,r.Y+22,4,levels.peak[ch]>.98f?color(255,108,58):color(125,75,37),color(72,40,24));
+    float peak=temple_clamp((levels.peak[ch]-.85f)/.15f,0,1);
+    ellipse(g,r.GetRight()-21,r.Y+22,4,color((BYTE)(125+130*peak),(BYTE)(75+33*peak),(BYTE)(37+21*peak)),color(72,40,24));
 }
 void transport(Graphics&g,TempleHit id,bool active){
     RectF r=bounds(temple_rect(id));float cx=r.X+r.Width/2,cy=r.Y+r.Height/2;
@@ -231,6 +267,7 @@ bool create_art(){
     stream->Release();return ok;
 }
 void release_art(){
+    present.reset();present.failed_w=present.failed_h=0;
     canvas.reset();backdrop.reset();
     if(gdip){GdiplusShutdown(gdip);gdip=0;}
 }
@@ -244,7 +281,7 @@ void render(){
     text(g,L"G O L D E N  T E M P L E",RectF(41,67,310,18),13,pale);
     small_button(g,TEMPLE_MOTION,motion?L"Motion on":L"Motion off");
     small_button(g,TEMPLE_FULL,fullscreen?L"Windowed":L"Fullscreen");
-    small_button(g,TEMPLE_CLOSE,L"Close");
+    small_button(g,TEMPLE_CLOSE,L"Library");
     speaker(g,0);speaker(g,1);
     meter(g,0,RectF(308,450,304,137));meter(g,1,RectF(668,450,304,137));
     // These are pre-EQ/pre-volume source readings; never claim output calibration.
@@ -255,40 +292,71 @@ TempleViewport viewport(HWND h){RECT r{};GetClientRect(h,&r);return temple_viewp
 bool logical(HWND h,LPARAM lp,float &x,float &y){return temple_coords(viewport(h),(float)GET_X_LPARAM(lp),(float)GET_Y_LPARAM(lp),&x,&y)!=0;}
 void paint(HWND h){
     PAINTSTRUCT ps;HDC dc=BeginPaint(h,&ps);
-    if(canvas&&backdrop){
-        render();Graphics g(dc);g.Clear(Color(255,8,6,10));g.SetInterpolationMode(InterpolationModeHighQualityBilinear);
-        auto v=viewport(h);if(v.scale>0)g.DrawImage(canvas.get(),RectF(v.x,v.y,TEMPLE_W*v.scale,TEMPLE_H*v.scale));
+    RECT client{};GetClientRect(h,&client);
+    unsigned w=(unsigned)client.right,ht=(unsigned)client.bottom;
+    if(canvas&&backdrop&&present.ensure(dc,w,ht)){
+        render();
+        {
+            Graphics g(present.dc);
+            g.Clear(Color(255,8,6,10));g.SetInterpolationMode(InterpolationModeHighQualityBilinear);
+            auto v=temple_viewport(w,ht);
+            if(v.scale>0)g.DrawImage(canvas.get(),RectF(v.x,v.y,TEMPLE_W*v.scale,TEMPLE_H*v.scale));
+            g.Flush(FlushIntentionSync);
+        }
+        // Paint the completed opaque frame in one blit. No screen clear,
+        // per-layer draw calls or visible intermediate frames.
+        BitBlt(dc,0,0,(int)w,(int)ht,present.dc,0,0,SRCCOPY);
+    }else if(w&&ht){
+        // No visible clear even on allocation failure. Fall back to the
+        // original library via a queued message outside this paint.
+        PostMessageW(h,WM_APP+1,0,0);
     }
     EndPaint(h,&ps);
 }
+bool visible_view(HWND h){return temple_owner&&!IsIconic(temple_owner)&&IsWindowVisible(h);}
+void update_capture(HWND h){temple_capture(motion&&visible_view(h));}
 void refresh(HWND h){
-    if(IsIconic(h))return;
+    if(!visible_view(h)){temple_capture(FALSE);return;}
     ULONGLONG now=GetTickCount64();float dt=updated?std::min(.25f,float(now-updated)/1000.f):.033f;updated=now;
     TemplePlayback next{};temple_playback(&next);
     bool changed=memcmp(&next,&player,sizeof(player))!=0;player=next;
     bool fresh=false;
-    if(player.playing&&temple_snapshot(pcm,&seen,&rate)){
+    if(motion&&player.playing&&temple_snapshot(pcm,&seen,&rate)){
         target=temple_analyse(pcm,rate);last_samples=now;fresh=true;
     }
-    if(!player.playing||!last_samples||now-last_samples>270){
+    if(!motion||!player.playing||!last_samples||now-last_samples>270){
         target={};memset(pcm,128,sizeof(pcm));
     }
-    auto before=levels;temple_smooth(&levels,&target,dt);
+    auto before=levels;
+    if(motion)temple_smooth(&levels,&target,dt);else levels={};
     if(changed||fresh||memcmp(&before,&levels,sizeof(levels)))InvalidateRect(h,nullptr,FALSE);
 }
 void toggle_full(HWND h){
+    if(!temple_owner)return;
+    HWND host=temple_owner;
     if(!fullscreen){
-        previous={sizeof(previous)};GetWindowPlacement(h,&previous);
-        MONITORINFO m{sizeof(m)};GetMonitorInfoW(MonitorFromWindow(h,MONITOR_DEFAULTTONEAREST),&m);
-        SetWindowLongPtrW(h,GWL_STYLE,WS_POPUP|WS_VISIBLE);
-        SetWindowPos(h,HWND_TOP,m.rcMonitor.left,m.rcMonitor.top,m.rcMonitor.right-m.rcMonitor.left,
+        previous={sizeof(previous)};GetWindowPlacement(host,&previous);
+        previous_style=GetWindowLongPtrW(host,GWL_STYLE);
+        MONITORINFO m{sizeof(m)};
+        if(!GetMonitorInfoW(MonitorFromWindow(host,MONITOR_DEFAULTTONEAREST),&m))return;
+        fullscreen=true;
+        SetWindowLongPtrW(host,GWL_STYLE,(previous_style&~(WS_OVERLAPPEDWINDOW|WS_MAXIMIZE|WS_MINIMIZE))|WS_POPUP|WS_CLIPCHILDREN);
+        SetWindowPos(host,HWND_TOP,m.rcMonitor.left,m.rcMonitor.top,m.rcMonitor.right-m.rcMonitor.left,
                      m.rcMonitor.bottom-m.rcMonitor.top,SWP_FRAMECHANGED);
     }else{
-        SetWindowLongPtrW(h,GWL_STYLE,WS_OVERLAPPEDWINDOW|WS_VISIBLE);
-        SetWindowPlacement(h,&previous);
-        SetWindowPos(h,nullptr,0,0,0,0,SWP_FRAMECHANGED|SWP_NOMOVE|SWP_NOSIZE|SWP_NOZORDER);
+        fullscreen=false;
+        SetWindowLongPtrW(host,GWL_STYLE,previous_style);
+        SetWindowPlacement(host,&previous);
+        SetWindowPos(host,nullptr,0,0,0,0,SWP_FRAMECHANGED|SWP_NOMOVE|SWP_NOSIZE|SWP_NOZORDER);
     }
-    fullscreen=!fullscreen;InvalidateRect(h,nullptr,FALSE);
+    temple_resize(host);InvalidateRect(h,nullptr,FALSE);
+}
+void set_motion(HWND h,bool enabled){
+    motion=enabled;
+    DWORD value=motion;
+    RegSetKeyValueW(HKEY_CURRENT_USER,L"Software\\MANTRA\\Appearance",L"GoldenTempleMotion",REG_DWORD,&value,sizeof(value));
+    if(!motion){target={};levels={};memset(pcm,128,sizeof(pcm));last_samples=0;}
+    update_capture(h);
 }
 void command(HWND h,TempleHit hit,float x,float y){
     switch(hit){
@@ -300,9 +368,9 @@ void command(HWND h,TempleHit hit,float x,float y){
     case TEMPLE_SEEK:if(player.seekable)temple_command(TEMPLE_COMMAND_SEEK,temple_seek(x));break;
     case TEMPLE_VOLUME:
         volume_drag=true;drag_y=y;drag_volume=player.volume;SetCapture(h);break;
-    case TEMPLE_MOTION:motion=!motion;break;
+    case TEMPLE_MOTION:set_motion(h,!motion);break;
     case TEMPLE_FULL:toggle_full(h);break;
-    case TEMPLE_CLOSE:DestroyWindow(h);return;
+    case TEMPLE_CLOSE:temple_command(TEMPLE_COMMAND_LIBRARY,0);return;
     default:break;
     }
     refresh(h);InvalidateRect(h,nullptr,FALSE);
@@ -314,16 +382,12 @@ void volume_step(int delta){
 LRESULT CALLBACK proc(HWND h,UINT msg,WPARAM wp,LPARAM lp){
     switch(msg){
     case WM_CREATE:
-        temple_capture(TRUE);if(!SetTimer(h,1,33,nullptr)){temple_capture(FALSE);return -1;}return 0;
+        if(!SetTimer(h,1,33,nullptr))return -1;return 0;
     case WM_TIMER:if(wp==1)refresh(h);return 0;
     case WM_ERASEBKGND:return 1;
     case WM_PAINT:paint(h);return 0;
-    case WM_SIZE:
-        temple_capture(wp!=SIZE_MINIMIZED);
-        InvalidateRect(h,nullptr,FALSE);return 0;
-    case WM_GETMINMAXINFO:{
-        auto m=reinterpret_cast<MINMAXINFO*>(lp);m->ptMinTrackSize={760,455};return 0;
-    }
+    case WM_SIZE:InvalidateRect(h,nullptr,FALSE);return 0;
+    case WM_GETDLGCODE:return DLGC_WANTALLKEYS;
     case WM_MOUSEMOVE:{
         float x=0,y=0;bool inside=logical(h,lp,x,y);
         if(volume_drag){
@@ -358,32 +422,62 @@ LRESULT CALLBACK proc(HWND h,UINT msg,WPARAM wp,LPARAM lp){
         case 'R':command(h,TEMPLE_RIGHT,0,0);return 0;
         case 'M':command(h,TEMPLE_MOTION,0,0);return 0;
         case VK_F11:toggle_full(h);return 0;
-        case VK_ESCAPE:if(fullscreen)toggle_full(h);else DestroyWindow(h);return 0;
+        case VK_ESCAPE:if(fullscreen)toggle_full(h);else temple_command(TEMPLE_COMMAND_LIBRARY,0);return 0;
         }break;
-    case WM_CLOSE:DestroyWindow(h);return 0;
+    case WM_APP+1:{
+        HWND host=temple_owner;
+        temple_command(TEMPLE_COMMAND_LIBRARY,0);
+        MessageBoxW(host,L"Golden Temple could not allocate its display buffer. Try a smaller window.",L"MANTRA",MB_OK|MB_ICONWARNING);
+        return 0;
+    }
+    case WM_CLOSE:temple_command(TEMPLE_COMMAND_LIBRARY,0);return 0;
     case WM_DESTROY:
-        KillTimer(h,1);temple_capture(FALSE);temple_window=nullptr;fullscreen=false;volume_drag=false;
+        KillTimer(h,1);temple_capture(FALSE);temple_window=nullptr;temple_owner=nullptr;fullscreen=false;volume_drag=false;
         release_art();return 0;
     }
     return DefWindowProcW(h,msg,wp,lp);
 }
 }
-extern "C" void temple_open(HWND owner){
-    if(temple_window){ShowWindow(temple_window,SW_RESTORE);SetForegroundWindow(temple_window);return;}
+extern "C" BOOL temple_input_target(HWND target){return temple_window&&target==temple_window;}
+extern "C" void temple_resize(HWND owner){
+    if(!temple_window||temple_owner!=owner)return;
+    if(IsIconic(owner)){temple_capture(FALSE);return;}
+    RECT r{};GetClientRect(owner,&r);
+    int top=(int)temple_menu_height(fullscreen);
+    SetWindowPos(temple_window,HWND_TOP,0,top,r.right,std::max(0,(int)r.bottom-top),
+                 SWP_NOACTIVATE|SWP_SHOWWINDOW);
+    update_capture(temple_window);
+}
+extern "C" BOOL temple_open(HWND owner){
+    if(temple_window){temple_resize(owner);SetFocus(temple_window);return TRUE;}
     try{
         if(!create_art()){
-            release_art();MessageBoxW(owner,L"Could not load Golden Temple's bundled artwork.",L"MANTRA",MB_OK|MB_ICONWARNING);return;
+            release_art();MessageBoxW(owner,L"Could not load Golden Temple's bundled artwork.",L"MANTRA",MB_OK|MB_ICONWARNING);return FALSE;
         }
         memset(pcm,128,sizeof(pcm));levels={};target={};seen=rate=0;updated=last_samples=0;hovered=TEMPLE_NONE;focus_channel=-1;
+        DWORD value=1,size=sizeof(value);
+        if(RegGetValueW(HKEY_CURRENT_USER,L"Software\\MANTRA\\Appearance",L"GoldenTempleMotion",RRF_RT_REG_DWORD,nullptr,&value,&size)!=ERROR_SUCCESS)value=1;
+        motion=value!=0;
         temple_playback(&player);
         HINSTANCE instance=GetModuleHandleW(nullptr);
         WNDCLASSW cls{};cls.lpfnWndProc=proc;cls.hInstance=instance;cls.lpszClassName=L"MantraGoldenTemple";
-        cls.hCursor=LoadCursorW(nullptr,MAKEINTRESOURCEW(32512));cls.hbrBackground=(HBRUSH)GetStockObject(BLACK_BRUSH);
+        cls.hCursor=LoadCursorW(nullptr,MAKEINTRESOURCEW(32512)); // no background brush
         RegisterClassW(&cls);
-        temple_window=CreateWindowW(cls.lpszClassName,L"MANTRA · Golden Temple",WS_OVERLAPPEDWINDOW,
-            CW_USEDEFAULT,CW_USEDEFAULT,1320,800,owner,nullptr,instance,nullptr);
-        if(!temple_window){temple_capture(FALSE);release_art();return;}
-        ShowWindow(temple_window,SW_SHOW);UpdateWindow(temple_window);
-    }catch(...){if(temple_window)DestroyWindow(temple_window);else{temple_capture(FALSE);release_art();}}
+        temple_owner=owner;
+        // A real child view in MANTRA's original top-level window. The
+        // original controls remain in place and keep their data/state.
+        temple_window=CreateWindowW(cls.lpszClassName,L"MANTRA · Golden Temple",WS_CHILD|WS_CLIPSIBLINGS,
+            0,0,1,1,owner,nullptr,instance,nullptr);
+        if(!temple_window){temple_owner=nullptr;temple_capture(FALSE);release_art();return FALSE;}
+        temple_resize(owner);SetFocus(temple_window);UpdateWindow(temple_window);return TRUE;
+    }catch(...){if(temple_window)DestroyWindow(temple_window);else{temple_owner=nullptr;temple_capture(FALSE);release_art();}return FALSE;}
 }
-extern "C" void temple_close(){if(temple_window)DestroyWindow(temple_window);}
+extern "C" void temple_close(){
+    if(!temple_window)return;
+    HWND host=temple_owner;
+    if(fullscreen)toggle_full(temple_window);
+    DestroyWindow(temple_window);
+    if(host&&IsWindow(host)){
+        RedrawWindow(host,nullptr,nullptr,RDW_INVALIDATE|RDW_ERASE|RDW_ALLCHILDREN);
+    }
+}
