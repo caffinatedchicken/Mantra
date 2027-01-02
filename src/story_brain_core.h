@@ -2,6 +2,7 @@
 #pragma once
 #include "story_hearing_core.h"
 #include <chrono>
+#include <iomanip>
 namespace brain {
 constexpr char version[]="brain-v1";
 constexpr char grammar[]="root ::= \"PRESENT\" | \"MENTIONED\" | \"UNSURE\"";
@@ -17,6 +18,32 @@ inline int verdict(const std::string&s){
     return ST_BRAIN_UNSURE;
 }
 inline bool exact(const std::string&s){return s=="PRESENT"||s=="MENTIONED"||s=="UNSURE";}
+// Evaluation only: rows are expected labels, columns are actual answers.
+// Unknown answers (including inference failures) are counted as UNSURE.
+constexpr size_t max_eval_report=1024;
+struct EvalReport{
+    unsigned counts[3][3]{};
+    static unsigned index(int v){
+        return v==ST_BRAIN_PRESENT?0:v==ST_BRAIN_MENTIONED?1:2;
+    }
+    void add(int expected,int answered){++counts[index(expected)][index(answered)];}
+    std::string format(double seconds)const{
+        unsigned total=0;
+        for(auto&row:counts)for(auto n:row)total+=n;
+        unsigned correct=counts[0][0]+counts[1][1]+counts[2][2];
+        std::ostringstream out;
+        out<<correct<<"/"<<total<<" correct; "<<(total?seconds/total:0)<<" seconds/question\n";
+        out<<"Expected / answered | PRESENT | MENTIONED | UNSURE\n";
+        for(unsigned i=0;i<3;++i)
+            out<<std::left<<std::setw(19)<<name(int(i)+ST_BRAIN_PRESENT)<<std::right
+               <<" | "<<std::setw(7)<<counts[i][0]<<" | "<<std::setw(9)<<counts[i][1]
+               <<" | "<<std::setw(6)<<counts[i][2]<<"\n";
+        out<<"false PRESENT: "<<counts[1][0]+counts[2][0]<<"\n"
+           <<"false MENTIONED: "<<counts[0][1]<<"\n"
+           <<"UNSURE rate: "<<counts[0][2]+counts[1][2]+counts[2][2]<<"/"<<total<<"\n";
+        return out.str();
+    }
+};
 inline std::string signature(const std::string&sha){return std::string(version)+"/"+sha;}
 inline bool header(std::istream&in,uint64_t size){
     unsigned char b[24];

@@ -86,10 +86,10 @@ int main(int argc,char**argv){
         // The parent stages a labelled synthetic fixture only; no passage is printed.
         if(!strcmp(argv[1],"--eval")){
             std::ifstream in("brain_cases.txt");std::vector<brain::Case> cases;if(!brain::cases(in,cases))return 5;
-            auto begin=std::chrono::steady_clock::now();unsigned correct=0;
-            for(auto&c:cases)correct+=model.ask(brain::prompt(c.place,90000,c.text))==c.expected;
+            auto begin=std::chrono::steady_clock::now();brain::EvalReport report;
+            for(auto&c:cases)report.add(c.expected,model.ask(brain::prompt(c.place,90000,c.text)));
             double seconds=std::chrono::duration<double>(std::chrono::steady_clock::now()-begin).count();
-            std::ofstream out("eval.txt");out<<correct<<"/"<<cases.size()<<" correct; "<<seconds/cases.size()<<" seconds/question\n";return out?0:5;
+            std::ofstream out("eval.txt");out<<report.format(seconds);out.close();return out?0:5;
         }
     }catch(...){}
     return 5;

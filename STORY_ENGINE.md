@@ -128,5 +128,11 @@ passages in the source archive, run (PowerShell):
 
 This loads the model in the same offline sandbox with six threads and displays
 the aggregate score and measured inference seconds/question (excluding model
-loading). No passage or individual answer is printed. The owner chooses and
-tests the model; no accuracy or speed is promised.
+loading), followed by an expected-versus-answered 3×3 confusion matrix and
+three headline counts: false PRESENT (expected MENTIONED or UNSURE), false
+MENTIONED (expected PRESENT), and the number of UNSURE answers out of the
+total. The supplied 38 synthetic cases include deliberate dream, screen,
+nested-location and time-transition ambiguities. For future Blind Adventure,
+prefer fewer false PRESENT answers while checking that the UNSURE rate is
+not excessive. No passage or individual answer is printed. The owner chooses
+and tests the model; no accuracy or speed is promised.

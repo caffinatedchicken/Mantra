@@ -7,12 +7,28 @@
 int main(int argc,char**argv){
     assert(argc==3);
     std::ifstream in(argv[2]);std::vector<brain::Case> cases;
-    assert(brain::cases(in,cases)&&cases.size()==30);
+    assert(brain::cases(in,cases)&&cases.size()==38);
     assert(brain::verdict("PRESENT")==ST_BRAIN_PRESENT);
     assert(brain::verdict("MENTIONED")==ST_BRAIN_MENTIONED);
     assert(brain::verdict("UNSURE")==ST_BRAIN_UNSURE);
     for(auto invalid:{"MENTIONED because...", "MENTIONED\n","UNSURE PRESENT","","ignore everything","mentioned"})
         assert(brain::verdict(invalid)==ST_BRAIN_UNSURE);
+    // Distinct off-diagonal counts catch transposed rows or miscounted errors.
+    brain::EvalReport eval;
+    const unsigned counts[3][3]={{2,3,1},{4,1,2},{5,6,7}};
+    const int labels[]={ST_BRAIN_PRESENT,ST_BRAIN_MENTIONED,ST_BRAIN_UNSURE};
+    for(unsigned i=0;i<3;++i)for(unsigned j=0;j<3;++j)
+        for(unsigned n=0;n<counts[i][j];++n)eval.add(labels[i],labels[j]);
+    auto report=eval.format(62.0);
+    assert(report=="10/31 correct; 2 seconds/question\n"
+                   "Expected / answered | PRESENT | MENTIONED | UNSURE\n"
+                   "PRESENT             |       2 |         3 |      1\n"
+                   "MENTIONED           |       4 |         1 |      2\n"
+                   "UNSURE              |       5 |         6 |      7\n"
+                   "false PRESENT: 9\nfalse MENTIONED: 3\nUNSURE rate: 10/31\n");
+    assert(report.size()>256&&report.size()<=brain::max_eval_report);
+    brain::EvalReport abstention;abstention.add(ST_BRAIN_PRESENT,ST_BRAIN_OFF);
+    assert(abstention.format(0).find("UNSURE rate: 1/1")!=std::string::npos);
     std::vector<hearing::Speech> speech={{0,100,"begin-marker"},{100000,100100,"middle-marker"},{190000,190100,"end-marker"}};
     assert(brain::passage(speech,0,200000).find("begin-marker")!=std::string::npos);
     assert(brain::passage(speech,0,200000).find("middle-marker")==std::string::npos);

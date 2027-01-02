@@ -29,3 +29,12 @@ PRESENT	10	Glowing runes hovered around our feet, and the magical grove pulsed w
 MENTIONED	1	In the brightly lit living room, they watched a horror film about a haunted house.
 PRESENT	1	They crept through the actual haunted house, hearing chains and whispers behind locked doors.
 UNSURE	3	Someone mentioned the mountain; no location or time was established.
+# Adversarial location/mention ambiguity, including changes at the 90-second target.
+MENTIONED	4	She dreamed she was asleep in a dungeon, then dreamed of waking in another dungeon. In reality she had not left her bed in the apartment.
+MENTIONED	5	The tavern on the TV screen looked so real that the narrator described the ale and the fire in detail. At the target time the friends were still on their living-room couch.
+PRESENT	0	"We should go to the forest tomorrow," said Rowan. As he said it, the two were already standing among actual pine trees in a forest; he meant a different forest across the valley.
+PRESENT	4	The adventurers walked through an actual underground dungeon. One described an imaginary dungeon from his tabletop campaign while they passed damp stone cells in the real dungeon.
+MENTIONED	5	While crossing the flooded dungeon corridor, they pretended they were in a warm tavern and described the innkeeper. Their feet were still in cold dungeon water.
+PRESENT	6	At 60000 ms she was watching a film about sailing. At 85000 ms the scene cuts to her real boat out at sea; at 90000 ms she is steering through the ocean swell.
+MENTIONED	0	At 60000 ms they were in the woods. By 85000 ms they had left the forest and were in a stone building; at 90000 ms they discussed the forest trail they had just walked.
+UNSURE	4	A dungeon cell appeared around him. He had been drifting in and out of dreams, and he could not tell whether this was another dream, a hallucination, or where he really was.

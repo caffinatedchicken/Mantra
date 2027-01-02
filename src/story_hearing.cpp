@@ -370,10 +370,10 @@ extern "C" int hearing_brain_eval(const WCHAR*model,const WCHAR*fixture){
            !copy(model,box.dir/L"brain.gguf",brain::max_model,bytes,nullptr)||
            !copy(fixture,box.dir/L"brain_cases.txt",1ull<<20,bytes,nullptr))return 2;
         if(run(box,L"MANTRA-Brain.exe --eval 6 0",true,true))return 2;
-        std::string answer;if(!read_small(box.dir/L"eval.txt",answer,256))return 2;
+        std::string answer;if(!read_small(box.dir/L"eval.txt",answer,brain::max_eval_report))return 2;
         // The worker writes only its aggregate score; display it as well as print
         // it because MANTRA is a GUI executable on Windows.
-        WCHAR wide[256]{};if(!MultiByteToWideChar(CP_UTF8,MB_ERR_INVALID_CHARS,answer.c_str(),-1,wide,256))return 2;
+        WCHAR wide[brain::max_eval_report+1]{};if(!MultiByteToWideChar(CP_UTF8,MB_ERR_INVALID_CHARS,answer.c_str(),-1,wide,(int)(brain::max_eval_report+1)))return 2;
         if(AttachConsole(ATTACH_PARENT_PROCESS)){FILE*f=nullptr;freopen_s(&f,"CONOUT$","w",stdout);}
         fprintf(stdout,"%s",answer.c_str());fflush(stdout);
         MessageBoxW(nullptr,wide,L"MANTRA · Brain evaluation",MB_OK|MB_ICONINFORMATION);return 0;
