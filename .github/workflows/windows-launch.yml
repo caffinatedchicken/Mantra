@@ -21,6 +21,11 @@ on:
       - 'tools/build-hearing.py'
       - 'tests/story_hearing*'
       - 'third_party/whisper.cpp/**'
+      - 'third_party/llama.cpp/**'
+      - 'tools/build-brain.py'
+      - 'tools/brain-build/**'
+      - 'tests/story_brain*'
+      - 'tests/brain_cases.txt'
 permissions:
   contents: read
 jobs:
@@ -47,7 +52,7 @@ jobs:
           python -m pip install ziglang==0.14.1
           export ZIG="$(python -c 'import ziglang;from pathlib import Path;print(Path(ziglang.__file__).parent/"zig")')"
           sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends gcc-mingw-w64-x86-64-posix
+          sudo apt-get install -y --no-install-recommends gcc-mingw-w64-x86-64-posix g++-mingw-w64-x86-64-posix cmake
           (cd src/sharesmb && go test -mod=mod ./bound)
           (cd src/sharesmb && go test -mod=mod -race ./egg)
           cc -std=c11 -O2 tests/equalizer.c -lm -o /tmp/mantra-eq && /tmp/mantra-eq
@@ -56,6 +61,7 @@ jobs:
           cc -std=c11 tests/now_fields.c -o /tmp/mantra-fields && /tmp/mantra-fields
           sh build.sh
           "$ZIG" c++ -target x86_64-windows-gnu -std=c++17 -O2 -static tests/story_hearing_stub.cpp -ladvapi32 -o build/hearing-stub.exe
+          "$ZIG" c++ -target x86_64-windows-gnu -std=c++17 -O2 -static tests/story_brain_stub.cpp -ladvapi32 -o build/brain-stub.exe
           sh tools/ffmpeg-windows.sh
           python -m pip install mutagen==1.47.0
           c++ -std=c++17 tests/forge_command.cpp -o /tmp/forge-command
@@ -71,6 +77,8 @@ jobs:
             build/MANTRA.exe
             build/WebView2Loader.dll
             build/ffmpeg.exe
+            build/MANTRA-Brain.exe
+            build/brain-stub.exe
             build/MANTRA-Hearing.exe
             build/hearing-stub.exe
             build/ffmpeg-source/

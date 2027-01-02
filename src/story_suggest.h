@@ -11,11 +11,16 @@
 enum { ST_SUGGEST_WORD=32, ST_SUGGEST_EVIDENCE=3, ST_SUGGEST_CUE_RADIUS=30000 };
 typedef int (*StoryCancel)(void *);
 typedef struct { unsigned start_ms,end_ms; const char *text; } StorySegment;
+enum { ST_BRAIN_OFF, ST_BRAIN_PRESENT, ST_BRAIN_MENTIONED, ST_BRAIN_UNSURE };
 typedef struct {
     unsigned ms;
     int place,confidence;
     char evidence[ST_SUGGEST_EVIDENCE][ST_SUGGEST_WORD];
+    int brain; // Post-classifier annotation only; M1 always initializes to OFF.
 } StoryProposal;
+static inline int story_brain_visible(const StoryProposal *p,int show_hidden){
+    return p->brain!=ST_BRAIN_MENTIONED||show_hidden;
+}
 typedef struct {
     unsigned window_ms,step_ms,min_scene_ms;
     int min_confidence,score_margin;

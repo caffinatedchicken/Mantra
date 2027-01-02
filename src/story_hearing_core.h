@@ -219,6 +219,7 @@ struct Prefix {
 struct Preview {
     std::vector<StoryProposal> proposals;
     unsigned done=0,total=0,analysed=0,ready=0,waiting=0,segments=0,dropped=0;
+    unsigned brain_pending=0;bool brain_on=false;
 };
 // The two agreeing M1 windows can look 75 seconds past a cue. The worker's
 // speech segments are at most 28s; a cross-edge three-segment repetition

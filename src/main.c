@@ -1130,6 +1130,11 @@ static LRESULT CALLBACK wnd(HWND h,UINT msg,WPARAM wp,LPARAM lp){
     return DefWindowProcW(h,msg,wp,lp);
 }
 int WINAPI wWinMain(HINSTANCE instance,HINSTANCE previous,LPWSTR cmd,int show){
+    if(!wcsncmp(cmd,L"--eval ",7)){
+        int argc=0;wchar_t **argv=CommandLineToArgvW(GetCommandLineW(),&argc);
+        int rc=argv&&argc==4?hearing_brain_eval(argv[2],argv[3]):64;
+        LocalFree(argv);return rc;
+    }
     egg_init();
     extern int verify_tunnel_https(const wchar_t *,BOOL);
     if(!wcscmp(cmd,L"--verify-gateway"))return verify_tunnel_https(L"mantra-nas.invalid",TRUE);

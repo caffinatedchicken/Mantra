@@ -10,6 +10,7 @@ x86_64-w64-mingw32-gcc -std=c11 -O2 -s -municode -static src/visual_worker.c -lm
 "${ZIG:-zig}" c++ -std=c++17 -target x86_64-windows-gnu -Os -Ibuild -Isrc -c src/visual.cpp -o build/visual.o
 cp third_party/webview2/WebView2Loader.dll build/
 python3 tools/build-hearing.py --windows
+python3 tools/build-brain.py --windows
 for part in playlist_tools navidrome lyrics listening story_hearing; do
     "${ZIG:-zig}" c++ -std=c++17 -target x86_64-windows-gnu -Os -Ibuild -Isrc -c "src/$part.cpp" -o "build/$part.o"
 done

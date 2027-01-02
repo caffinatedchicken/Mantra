@@ -58,8 +58,8 @@ struct OfflineSandbox {
         }
         out.close();return in.eof() && bool(out);
     }
-    bool launch(std::wstring &cmd,PROCESS_INFORMATION &pi,HANDLE job=nullptr,HANDLE *frames=nullptr,bool transcribe=false){
-        if(!sid || (visual && (!job || !frames)) || (!visual && frames) || (hearing && !job) || (!visual && !hearing && job) || (transcribe && !hearing))return false;
+    bool launch(std::wstring &cmd,PROCESS_INFORMATION &pi,HANDLE job=nullptr,HANDLE *frames=nullptr,bool transcribe=false,bool brain=false){
+        if(!sid || (visual && (!job || !frames)) || (!visual && frames) || (hearing && !job) || (!visual && !hearing && job) || ((transcribe||brain) && !hearing) || (brain && !transcribe))return false;
         const DWORD count=visual?3:2;
         // Windows derives the AppContainer profile from LOCALAPPDATA.
         // Supply only OS folder locations, never the player's full environment.
@@ -84,7 +84,7 @@ struct OfflineSandbox {
         SECURITY_CAPABILITIES caps{};caps.AppContainerSid=sid;
         DWORD no_children=PROCESS_CREATION_CHILD_PROCESS_RESTRICTED;
         STARTUPINFOEXW si{};si.StartupInfo.cb=sizeof(si);si.lpAttributeList=attrs;
-        const auto exe=dir/(visual?L"MANTRA-Visual.exe":transcribe?L"MANTRA-Hearing.exe":L"ffmpeg.exe");
+        const auto exe=dir/(visual?L"MANTRA-Visual.exe":brain?L"MANTRA-Brain.exe":transcribe?L"MANTRA-Hearing.exe":L"ffmpeg.exe");
         bool ok=(!visual || UpdateProcThreadAttribute(attrs,0,PROC_THREAD_ATTRIBUTE_HANDLE_LIST,frames,
                                                        2*sizeof(HANDLE),nullptr,nullptr)) &&
                 UpdateProcThreadAttribute(attrs,0,PROC_THREAD_ATTRIBUTE_SECURITY_CAPABILITIES,&caps,sizeof(caps),nullptr,nullptr) &&

@@ -1,0 +1,6 @@
+llama.cpp v1.3.0, commit f1abd29bce8675f9c57a8d970e8a520b37f87b2a
+https://github.com/ggml-org/llama.cpp/tree/v1.3.0
+MIT (LICENSE); CPU-only library source and ggml CPU source, with upstream authors and headers.
+Excluded: common, server, CLI, application, downloads, GPU/remote backends, examples, tests, and vendor dependencies.
+MANTRA's build wrapper uses the upstream ggml and llama core CMake targets directly.
+No model weights are included.

@@ -25,3 +25,22 @@
 **CUDA comparison.** [CUDA 12.8 release notes](https://docs.nvidia.com/cuda/archive/12.8.0/cuda-toolkit-release-notes/index.html) add native Blackwell compiler targets including SM_120; use at least 12.8 for an RTX 5070 native build, with its compatible installed NVIDIA driver. The engine's CUDA backend is MIT, but cuBLAS and cudart binaries are proprietary. The [CUDA SDK EULA](https://docs.nvidia.com/cuda/eula/index.html) permits redistribution of specified object-code components only subject to its terms; that is not an OSI licence or blanket GPLv3 compatibility. Do not bundle those libraries under MANTRA's open-source-only shipping policy without explicit review. System-library exceptions and separate aggregation are fact-specific and not assumed. [NVIDIA FAQ](https://developer.nvidia.com/cuda/faq) distinguishes the driver library from the redistributable runtime. For size context, [upstream v1.8.2 release assets](https://github.com/ggml-org/whisper.cpp/releases/tag/v1.8.2) list CPU Win64 ZIP 3,832,432 bytes, CUDA 11.8 ZIP 58,926,878 bytes and CUDA 12.4 ZIP 457,274,520 bytes; neither CUDA archive targets Blackwell natively. These are upstream archives, not MANTRA package estimates for CUDA 12.8. Exact 12.8 DLL inventory, redistribution terms and bytes require an actual selected toolkit/build audit.
 
 Recommendation: keep M3 CPU-only. If real listening validates the sensor, investigate a separately approved Vulkan prototype and measure throughput, package size, power, sandbox compatibility and actual driver behaviour on the RTX 5070. No GPU backend or weights shipped by this change.
+
+### Story Engine brain: llama.cpp (CPU only)
+
+- Upstream: ggml-org/llama.cpp, v1.3.0
+  (`f1abd29bce8675f9c57a8d970e8a520b37f87b2a`), MIT licence, see
+  `third_party/llama.cpp/LICENSE` and `UPSTREAM.txt`.
+- Vendored library/ggml CPU subset, approximately 13 MiB source on disk.
+  Native Linux Release worker measured approximately 7.2 MiB; Windows
+  executable size is to be measured from CI packaging. No models shipped.
+- Maintained upstream project; pin the version, review security updates,
+  licences and model/grammar API changes before bumping. Use the core CMake
+  targets only, pinned source, CPU only, no common/tool/server/download
+  targets, no GPU/RPC backends or runtime backend plugins. No new network
+  code. CMake and the existing MinGW POSIX family are build-time tools only.
+- Reason: native GGUF inference and GBNF output constraints with a local
+  CPU implementation. Separate process in the existing zero-capability
+  AppContainer; limited memory, restricted children, below-normal priority.
+  CPU baseline build prioritises compatibility over SIMD speed. Real
+  model format/size/licence selection and quality remain owner decisions.
