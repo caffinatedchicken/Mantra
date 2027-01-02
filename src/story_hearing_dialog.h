@@ -42,6 +42,8 @@ static INT_PTR CALLBACK st_hear_config(HWND h,UINT msg,WPARAM wp,LPARAM lp){
     if(msg==WM_INITDIALOG){
         c=(HearingConfig*)lp;SetWindowLongPtrW(h,DWLP_USER,lp);theme_dialog(h);
         SetDlgItemTextW(h,6551,c->model);SetDlgItemTextW(h,6553,c->vad);
+        SetDlgItemTextW(h,6567,c->brain_model);CheckDlgButton(h,6566,c->brain_on?BST_CHECKED:BST_UNCHECKED);
+        book_enable(h,6567,c->brain_on);book_enable(h,6568,c->brain_on);
         const WCHAR *choices[]={L"Auto",L"English",L"Danish"};chant_choices(h,6555,choices,3);
         SendDlgItemMessageW(h,6555,CB_SETCURSEL,c->language,0);SetDlgItemInt(h,6556,c->threads,FALSE);
         const WCHAR *presets[]={L"Background (6 threads)",L"Overnight (cores - 1)",L"Custom"};
@@ -55,6 +57,16 @@ static INT_PTR CALLBACK st_hear_config(HWND h,UINT msg,WPARAM wp,LPARAM lp){
     if(msg!=WM_COMMAND||!c)return FALSE;
     switch(LOWORD(wp)){
     case 6564:if(HIWORD(wp)==CBN_SELCHANGE)st_hear_preset(h,(int)SendDlgItemMessageW(h,6564,CB_GETCURSEL,0,0));return TRUE;
+    case 6566:{
+        c->brain_on=IsDlgButtonChecked(h,6566)==BST_CHECKED;
+        book_enable(h,6567,c->brain_on);book_enable(h,6568,c->brain_on);return TRUE;
+    }
+    case 6568:{
+        WCHAR path[MAX_PATH]=L"";
+        if(st_hear_pick(h,path,L"Choose local language model",L"GGUF model\0*.gguf\0")){
+            wcscpy(c->brain_model,path);SetDlgItemTextW(h,6567,path);
+        }return TRUE;
+    }
     case 6552:
     case 6554:{
         int vad=LOWORD(wp)==6554;WCHAR path[MAX_PATH]=L"";
@@ -76,6 +88,7 @@ static INT_PTR CALLBACK st_hear_config(HWND h,UINT msg,WPARAM wp,LPARAM lp){
     case IDOK:{
         BOOL valid=FALSE;unsigned threads=GetDlgItemInt(h,6556,&valid,FALSE);
         if(!valid||threads<1||threads>128||!c->model[0]||!c->vad[0]||!c->file_count){SetDlgItemTextW(h,6560,L"Choose both models, local audio, and 1–128 CPU threads.");return TRUE;}
+        if(c->brain_on&&!c->brain_model[0]){SetDlgItemTextW(h,6560,L"Choose a local GGUF model or turn the brain off.");return TRUE;}
         c->threads=threads;c->language=(unsigned)SendDlgItemMessageW(h,6555,CB_GETCURSEL,0,0);
         book_save_choice(L"HearingThreadPreset",(int)SendDlgItemMessageW(h,6564,CB_GETCURSEL,0,0));
         EndDialog(h,IDOK);return TRUE;
@@ -93,6 +106,8 @@ static void st_hear_start(HWND h){
     int choice=(int)SendDlgItemMessageW(h,6563,CB_GETCURSEL,0,0);
     c->next_chunks=choice==0?3:choice==1?6:0;c->language=book_choice(L"HearingLanguage",3,0);
     st_hear_recall(L"HearingModel",c->model);st_hear_recall(L"HearingVAD",c->vad);
+    st_hear_recall(L"BrainModel",c->brain_model);
+    HearingPreview saved={0};if(hearing_preview_status(book.identity,book.duration,&saved))c->brain_on=saved.brain_on;
     if(DialogBoxParamW(GetModuleHandleW(NULL),MAKEINTRESOURCEW(6550),h,st_hear_config,(LPARAM)c)==IDOK&&
         IsWindow(h)&&book_ready&&c->duration==book.duration&&!wcscmp(c->identity,book.identity)){
         c->existing_count=score_edit.count;for(unsigned i=0;i<c->existing_count;i++)c->existing[i]=score_edit.cues[i].ms;
@@ -102,6 +117,7 @@ static void st_hear_start(HWND h){
             }
             book_save_choice(L"HearingEpisode",choice);
             st_hear_remember(L"HearingModel",c->model);st_hear_remember(L"HearingVAD",c->vad);
+            if(c->brain_on)st_hear_remember(L"BrainModel",c->brain_model);
             book_save_choice(L"HearingLanguage",c->language);book_save_choice(L"HearingThreads",c->threads);
         }else st_sensor_status(h,L"Could not start local transcription.");
     }
@@ -142,7 +158,7 @@ static void st_hear_poll(void){
     if(!job->proposals||!job->hidden){st_sensor_free(job);return;}
     int n=hearing_result(book.identity,book.duration,job->proposals,cap,&part);
     if(n<0){st_sensor_free(job);return;}
-    wcscpy(job->identity,book.identity);job->duration=book.duration;job->count=(size_t)n;job->hearing_preview=1;
+    wcscpy(job->identity,book.identity);job->duration=book.duration;job->count=(size_t)n;job->hearing_preview=1;job->brain_on=part.brain_on;job->brain_pending=part.brain_pending;
     if(!story_read_discards(job->identity,job->duration,job->proposals,job->hidden,job->count)){
         st_sensor_free(job);st_sensor_status(h,L"Could not read local discards.");return;
     }
@@ -182,8 +198,8 @@ static void st_hear_action(HWND h,int id){
             else st_sensor_status(h,L"Could not delete the local transcript.");
         }break;
     case 6562:{
-        WCHAR text[350];swprintf(text,350,L"Speech model: %llu bytes\nSHA-256: %ls\n\nVAD model: %llu bytes\nSHA-256: %ls",
-            (unsigned long long)s.model_bytes,s.model_hash,(unsigned long long)s.vad_bytes,s.vad_hash);
+        WCHAR text[560];swprintf(text,560,L"Speech model: %llu bytes\nSHA-256: %ls\n\nVAD model: %llu bytes\nSHA-256: %ls\n\nBrain model: %llu bytes\nSHA-256: %ls",
+            (unsigned long long)s.model_bytes,s.model_hash,(unsigned long long)s.vad_bytes,s.vad_hash,(unsigned long long)s.brain_bytes,s.brain_hash[0]?s.brain_hash:L"Not staged");
         MessageBoxW(h,text,L"Local model identity",MB_OK|MB_ICONINFORMATION);break;
     }
     }st_hear_poll();

@@ -75,3 +75,64 @@ Future design only, after owner approval (not M2): optional one-shot LitRPG stin
 Run `sh tools/test-discovery.sh` for native playback, timeline, shared library and regression tests. The packaged Windows workflow exercises the editor on a synthetic test book and a tone file in `tests/audio_modes.py`. Real listening quality remains a manual check.
 
 Future work includes rolling prefetch, rights-aware asset management, and an approved-prompt-only provider adapter. Keep raw book text, audio and account secrets out of requests. Check available MCP capabilities and local download rights before offering Suno import. No paid calls in this preview.
+
+## The brain — an optional local veto (CPU only)
+
+The brain is off for a new book. In **Transcribe locally… / Continue…**,
+enable **Brain: review proposals** and browse to a locally obtained single-file
+GGUF language model. MANTRA does not supply or download models. Check the
+model's licence yourself. The model's SHA-256 and exact byte size appear in
+**Model identity** after staging. Header checks and actual loading are separate;
+unsupported architectures, bad tensors and models that exceed the sandbox
+memory limit fail closed to unreviewed/unsure proposals. Model files are limited
+to 3 GiB; the worker's process-memory limit is 4 GiB. CPU only, at the selected
+thread count, below normal priority.
+
+After the requested episode or whole book is transcribed, MANTRA asks one
+question for each stable lexicon proposal, about a passage extending 90 seconds
+on either side (clipped at the analysed/book boundaries). A batch loads the
+model once, uses greedy decoding and a grammar allowing exactly PRESENT,
+MENTIONED or UNSURE. It never creates or moves a proposal, changes confidence,
+plays a scene, or stores a discard. PRESENT remains visible, UNSURE has a `?`,
+and MENTIONED is hidden unless you turn on **Brain: N hidden · show**. The count
+also shows how many proposals await a verdict. Hidden suggestions may be
+accepted manually, including through Accept all when explicitly shown.
+Your cues and discards always have priority. Pending, invalid or failed answers
+remain visible with a question mark; the filter can be wrong.
+
+Book text is data, not instructions. The grammar constrains output, not the
+model's judgement: an adversarial passage can still influence which of the
+three words it picks. A mistaken veto can hide a correct suggestion, but
+cannot invent a new one. The narration reveals. The soundtrack supports.
+Never the other way round.
+
+The model and temporary question files live in a separate zero-capability
+AppContainer with restricted child process creation and a job memory limit;
+only completed verdicts return to the editor. Passage text is never logged and
+is removed with the temporary sandbox; the existing transcript remains local.
+The database stores only book/edition, time/place, verdict, model SHA-256,
+brain version and on/off state. Done verdicts survive cancel/pause/restart;
+changing the model, brain version or transcription identity invalidates them.
+Deleting the transcript also deletes the brain cache. Thread changes do not
+invalidate it. Uncheck the brain and start/resume to turn the veto off for the
+edition; completed transcription is reused. Imported M2 subtitle proposals
+remain lexicon-only. No soundtrack is automatically applied.
+
+Quality and speed depend on the chosen model, narrator and hardware; a stub
+test does not measure LLM quality. With the supplied **synthetic** labelled
+passages in the source archive, run (PowerShell):
+
+```powershell
+.\MANTRA.exe --eval "C:\models\your-model.gguf" "C:\fixtures\brain_cases.txt"
+```
+
+This loads the model in the same offline sandbox with six threads and displays
+the aggregate score and measured inference seconds/question (excluding model
+loading), followed by an expected-versus-answered 3×3 confusion matrix and
+three headline counts: false PRESENT (expected MENTIONED or UNSURE), false
+MENTIONED (expected PRESENT), and the number of UNSURE answers out of the
+total. The supplied 38 synthetic cases include deliberate dream, screen,
+nested-location and time-transition ambiguities. For future Blind Adventure,
+prefer fewer false PRESENT answers while checking that the UNSURE rate is
+not excessive. No passage or individual answer is printed. The owner chooses
+and tests the model; no accuracy or speed is promised.

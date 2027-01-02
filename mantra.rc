@@ -869,6 +869,7 @@ BEGIN
     GROUPBOX "Scene suggestions  ·  local whole-book transcript (matching edition)", -1, 9, 292, 492, 126
     PUSHBUTTON "Suggest scenes…", 6536, 17, 306, 90, 17
     PUSHBUTTON "Cancel analysis", 6544, 112, 306, 80, 17
+    CONTROL "Brain off", 6569, "Button", 0x50010003, 199, 307, 179, 15
     PUSHBUTTON "Show discarded again", 6543, 384, 306, 108, 17
     LISTBOX 6537, 17, 328, 475, 47, 0x50b10101
     PUSHBUTTON "Accept", 6538, 17, 380, 50, 17
@@ -892,7 +893,7 @@ BEGIN
 END
 
 
-6550 DIALOGEX 0, 0, 390, 236
+6550 DIALOGEX 0, 0, 390, 278
 STYLE 0x80ca00c0
 CAPTION "MANTRA · Local transcription"
 FONT 9, "Segoe UI"
@@ -913,8 +914,12 @@ BEGIN
     LISTBOX 6557, 12, 112, 365, 51, 0x50a10101
     PUSHBUTTON "Add next file…", 6558, 12, 168, 85, 17
     PUSHBUTTON "Remove", 6559, 102, 168, 66, 17
-    LTEXT "Finished chunks are kept locally. No scene is applied automatically.", -1, 12, 190, 365, 13
-    LTEXT "", 6560, 12, 204, 230, 25
-    DEFPUSHBUTTON "Start / resume", 1, 251, 211, 72, 17
-    PUSHBUTTON "Cancel", 2, 329, 211, 48, 17
+    CONTROL "Brain: review proposals (optional, local CPU)", 6566, "Button", 0x50010003, 12, 190, 365, 14
+    LTEXT "GGUF", -1, 12, 211, 45, 12
+    EDITTEXT 6567, 60, 209, 245, 15, 0x50010880
+    PUSHBUTTON "Browse…", 6568, 311, 208, 66, 17
+    LTEXT "Finished chunks are kept locally. No scene is applied automatically.", -1, 12, 232, 365, 13
+    LTEXT "", 6560, 12, 246, 230, 25
+    DEFPUSHBUTTON "Start / resume", 1, 251, 253, 72, 17
+    PUSHBUTTON "Cancel", 2, 329, 253, 48, 17
 END

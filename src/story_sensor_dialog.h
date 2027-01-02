@@ -16,9 +16,11 @@ typedef struct {
     StoryProposal *proposals;
     unsigned char *hidden;
     size_t count;
-    int hearing_preview;
+    int hearing_preview,brain_on;
+    unsigned brain_pending;
 } StorySensorJob;
 static StorySensorJob *sensor_job,*sensor_result;
+static int st_brain_show;
 static void st_sensor_free(StorySensorJob *job){
     if(!job)return;
     if(job->thread)CloseHandle(job->thread);
@@ -97,10 +99,13 @@ static void st_sensor_list(HWND h){
     HWND box=GetDlgItem(h,6537);
     SendMessageW(box,WM_SETREDRAW,FALSE,0);
     SendMessageW(box,LB_RESETCONTENT,0,0);
+    unsigned brain_hidden=0;
     if(st_sensor_current(sensor_result)){
         for(size_t i=0;i<sensor_result->count;i++){
             StoryProposal *p=sensor_result->proposals+i;
             if(sensor_result->hidden[i] || story_proposal_near(&score_edit,p->ms))continue;
+            if(p->brain==ST_BRAIN_MENTIONED)++brain_hidden;
+            if(!story_brain_visible(p,st_brain_show))continue;
             StoryTags t=story_proposal_tags(&score_edit,p);
             WCHAR time[24],words[3][ST_SUGGEST_WORD],line[300];
             st_time(time,p->ms);
@@ -108,12 +113,18 @@ static void st_sensor_list(HWND h){
                 words[j][0]=0;
                 MultiByteToWideChar(CP_UTF8,MB_ERR_INVALID_CHARS,p->evidence[j],-1,words[j],ST_SUGGEST_WORD);
             }
-            swprintf(line,300,L"%ls · %ls · %d%% · %ls / %ls / %ls · %ls / %d%% / %ls",
-                time,world_names[p->place],p->confidence,words[0],words[1],words[2],moods[t.mood],t.energy,styles[t.style]);
+            swprintf(line,300,L"%ls · %ls%ls · %d%% · %ls / %ls / %ls · %ls / %d%% / %ls",
+                time,world_names[p->place],p->brain==ST_BRAIN_UNSURE?L" ?":p->brain==ST_BRAIN_MENTIONED?L" [hidden]":L"",p->confidence,words[0],words[1],words[2],moods[t.mood],t.energy,styles[t.style]);
             LRESULT row=SendMessageW(box,LB_ADDSTRING,0,(LPARAM)line);
             if(row>=0)SendMessageW(box,LB_SETITEMDATA,row,(LPARAM)i);
         }
     }
+    WCHAR label[160];
+    int brain_on=st_sensor_current(sensor_result)&&sensor_result->brain_on;
+    if(brain_on)swprintf(label,160,L"Brain: %u hidden · show (%u pending)",brain_hidden,sensor_result->brain_pending);
+    else wcscpy(label,L"Brain off");
+    SetDlgItemTextW(h,6569,label);book_enable(h,6569,brain_on&&brain_hidden);
+    CheckDlgButton(h,6569,st_brain_show?BST_CHECKED:BST_UNCHECKED);
     SendMessageW(box,LB_SETHORIZONTALEXTENT,1100,0);
     SendMessageW(box,LB_SETCURSEL,0,0);
     SendMessageW(box,WM_SETREDRAW,TRUE,0);InvalidateRect(box,NULL,TRUE);
@@ -179,6 +190,7 @@ static int st_sensor_selected(HWND h){
     return i>=0 && sensor_result && (size_t)i<sensor_result->count?(int)i:-1;
 }
 static void st_sensor_action(HWND h,int id){
+    if(id==6569){st_brain_show=IsDlgButtonChecked(h,6569)==BST_CHECKED;st_sensor_list(h);return;}
     if(id==6536){st_sensor_start(h);return;}
     if(id==6544){if(sensor_job)SetEvent(sensor_job->cancel);st_sensor_status(h,L"Cancelling…");return;}
     if(id==6537){st_sensor_buttons(h);return;}
@@ -206,7 +218,11 @@ static void st_sensor_action(HWND h,int id){
     }else{
         BOOL valid=FALSE;unsigned threshold=GetDlgItemInt(h,6540,&valid,FALSE);
         if(!valid || threshold>100){st_sensor_status(h,L"Enter a confidence threshold between 0 and 100.");return;}
-        r=story_accept_proposals(&next,book.duration,sensor_result->proposals,sensor_result->hidden,sensor_result->count,(int)threshold);
+        unsigned char *skip=calloc(sensor_result->count? sensor_result->count:1,1);
+        if(!skip){st_sensor_status(h,L"Not enough memory.");return;}
+        for(size_t j=0;j<sensor_result->count;j++)skip[j]=sensor_result->hidden[j]||!story_brain_visible(sensor_result->proposals+j,st_brain_show);
+        r=story_accept_proposals(&next,book.duration,sensor_result->proposals,skip,sensor_result->count,(int)threshold);
+        free(skip);
     }
     if(r.accepted){
         int selected=id==6538?story_row(&next,sensor_result->proposals[i].ms):story_row(&next,st_now());

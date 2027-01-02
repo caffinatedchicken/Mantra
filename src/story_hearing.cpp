@@ -9,6 +9,7 @@
 #include <memory>
 #include <chrono>
 #include <iomanip>
+#include <functional>
 #include "shield_storage.h"
 #include "forge_isolation.h"
 #include "book_index.h"
@@ -35,7 +36,7 @@ unsigned restore_duration=0;
 bool restore_running=false;
 void snapshot(Snapshot&dst,const WCHAR*id,unsigned duration,hearing::Preview&&p){
     wcscpy(dst.identity,id);dst.duration=duration;
-    dst.info={++revision,p.done,p.total,p.analysed,p.ready,p.waiting,p.segments,p.dropped,0};
+    dst.info={++revision,p.done,p.total,p.analysed,p.ready,p.waiting,p.segments,p.dropped,0,p.brain_on,p.brain_pending};
     dst.proposals=std::move(p.proposals);
 }
 Snapshot* current_preview(const WCHAR*id,unsigned duration){
@@ -90,19 +91,20 @@ std::wstring time_arg(unsigned ms){WCHAR s[32];swprintf(s,32,L"%u.%03u",ms/1000,
 struct Cleanup{OfflineSandbox &sandbox;~Cleanup(){std::error_code e;if(!sandbox.dir.empty())for(fs::directory_iterator it(sandbox.dir,e),end;!e&&it!=end;it.increment(e)){fs::remove(it->path(),e);}}};
 // Cancel terminates the child within the polling interval. Pause stops the current
 // child and retries only the unfinished chunk, never committing a partial result.
-int run(OfflineSandbox&box,std::wstring cmd,bool speech){
+int run(OfflineSandbox&box,std::wstring cmd,bool speech,bool brain=false,const std::function<void()>& progress={}){
     Handle job{CreateJobObjectW(nullptr,nullptr)};if(!job.h)return -1;
     JOBOBJECT_EXTENDED_LIMIT_INFORMATION lim{};
     lim.BasicLimitInformation.LimitFlags=JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE|JOB_OBJECT_LIMIT_PROCESS_MEMORY;
     lim.ProcessMemoryLimit=size_t(4)*1024*1024*1024;
     if(!SetInformationJobObject(job.h,JobObjectExtendedLimitInformation,&lim,sizeof(lim)))return -1;
     PROCESS_INFORMATION pi{};
-    if(!box.launch(cmd,pi,job.h,nullptr,speech))return -1;
+    if(!box.launch(cmd,pi,job.h,nullptr,speech,brain))return -1;
     Handle proc{pi.hProcess},initial{pi.hThread};
     for(;;){
         DWORD w=WaitForSingleObject(proc.h,100);
+        if(progress)progress();
         if(w==WAIT_OBJECT_0){DWORD code=5;GetExitCodeProcess(proc.h,&code);return code>5?-1:int(code);}
-        if(cancel||pause||w!=WAIT_TIMEOUT){TerminateJobObject(job.h,1);WaitForSingleObject(proc.h,INFINITE);return cancel?-1:pause?-2:-1;}
+        if(cancel||pause||w!=WAIT_TIMEOUT){TerminateJobObject(job.h,1);WaitForSingleObject(proc.h,INFINITE);if(progress)progress();return cancel?-1:pause?-2:-1;}
     }
 }
 bool read_small(const fs::path&p,std::string&data,size_t limit){
@@ -110,6 +112,58 @@ bool read_small(const fs::path&p,std::string&data,size_t limit){
     if(n<0||uint64_t(n)>limit)return false;data.resize((size_t)n);in.seekg(0);return data.empty()||bool(in.read(data.data(),n));
 }
 void remove_output(OfflineSandbox&box){for(auto n:{L"speech.wav",L"result.tsv",L"result.count"})DeleteFileW((box.dir/n).c_str());}
+bool brain_phase(OfflineSandbox&box,hearing::Store&db,const std::string&k,const hearing::Prefix&prefix,
+                 const std::vector<hearing::Chunk>&plan,const std::function<bool()>&publish){
+    hearing::Preview result;
+    if(!hearing::preview(prefix,plan,config.duration,result))return false;
+    auto speech=prefix.speech;
+    std::stable_sort(speech.begin(),speech.end(),[](auto&a,auto&b){return a.start<b.start;});
+    hearing::filter(speech);
+    for(;;){
+        if(!wait_ready())return false;
+        std::vector<StoryProposal> pending;
+        for(auto&p:result.proposals){
+            int v;if(!db.brain_get(k,p,v))return false;if(!v)pending.push_back(p);
+        }
+        // Every invocation uses a fresh batch of only the remaining questions.
+        // On pause/cancel the parent commits the already completed atomic results.
+        for(unsigned i=0;i<pending.size();++i){
+            if(!wait_ready())return false;
+            auto p=pending[i];
+            auto body=brain::prompt(p.place,p.ms,brain::passage(speech,p.ms,result.analysed));
+            std::ofstream out(box.dir/(L"question"+std::to_wstring(i)+L".txt"),std::ios::binary);
+            if(!out.write(body.data(),body.size()))return false;
+            out.close();if(!out)return false;
+        }
+        unsigned next=0;bool ok=true;
+        auto consume=[&](){
+            while(ok&&next<pending.size()){
+                std::string body;
+                if(!read_small(box.dir/(L"verdict"+std::to_wstring(next)+L".txt"),body,64))break;
+                if(!db.brain_save(k,pending[next],brain::verdict(body))){ok=false;break;}
+                ++next;
+                if(!publish()){ok=false;break;}
+                auto line=L"Brain: "+std::to_wstring(result.proposals.size()-pending.size()+next)+L"/"+std::to_wstring(result.proposals.size())+L" questions reviewed locally";
+                message(line.c_str());
+            }
+        };
+        message(L"Brain: reading short passages locally on CPU…");
+        // Even a zero-question new model is actually loaded/validated in isolation.
+        auto cmd=L"MANTRA-Brain.exe scan "+std::to_wstring(config.threads)+L" "+std::to_wstring(pending.size());
+        int rc=run(box,cmd,true,true,consume);
+        for(unsigned i=0;i<pending.size();++i){
+            for(auto name:{L"question"+std::to_wstring(i)+L".txt",L"verdict"+std::to_wstring(i)+L".txt",L"verdict"+std::to_wstring(i)+L".txt.tmp"})
+                DeleteFileW((box.dir/name).c_str());
+        }
+        if(!ok||cancel)return false;
+        if(rc==-2)continue;
+        if(rc||next!=pending.size()){
+            message(rc==2?L"Brain model invalid, unsupported or too large. Unreviewed proposals remain unsure.":L"Brain stopped. Cached verdicts kept; unreviewed proposals remain unsure.");
+            return false;
+        }
+        return true;
+    }
+}
 bool work(){
     auto start=Clock::now();
     if(!wait_ready())return false;
@@ -134,6 +188,23 @@ bool work(){
     int rc;
     do{if(!wait_ready())return false;rc=run(box,L"MANTRA-Hearing.exe validate"+args,true);}while(rc==-2);
     if(rc){message(rc==2?L"Invalid or unsupported speech model (Whisper GGML required).":rc==3?L"Invalid or unsupported VAD model.":rc==4?L"This speech model does not support Danish.":L"Model validation failed in the offline worker.");return false;}
+    std::unique_ptr<OfflineSandbox> brain_box;
+    std::unique_ptr<Cleanup> brain_cleanup;
+    std::string brain_sha;uint64_t bb=0;
+    if(config.brain_on){
+        brain_box=std::make_unique<OfflineSandbox>(failure,false,true);
+        if(!brain_box->create()){message(L"Could not create the offline brain sandbox.");return false;}
+        brain_cleanup=std::unique_ptr<Cleanup>(new Cleanup{*brain_box});
+        message(L"Staging and hashing the local brain model…");
+        if(!copy(folder/L"MANTRA-Brain.exe",brain_box->dir/L"MANTRA-Brain.exe",128ull<<20,bytes,nullptr)||
+           !copy(config.brain_model,brain_box->dir/L"brain.gguf",brain::max_model,bb,&brain_sha)){
+            message(L"Could not stage the brain model (maximum 3 GB, local GGUF only).");return false;
+        }
+        std::ifstream in(brain_box->dir/L"brain.gguf",std::ios::binary);
+        if(!brain::header(in,bb)){message(L"Invalid GGUF model header.");return false;}
+        std::lock_guard<std::mutex> g(lock);status.brain_bytes=bb;
+        for(size_t i=0;i<64;i++)status.brain_hash[i]=brain_sha[i];
+    }
     std::vector<unsigned> durations;std::string sig=hearing::signature(model_sha,vad_sha,config.language);
     uint64_t total=0,total_bytes=0;
     message(L"Preparing local audio files in book order…");
@@ -150,7 +221,7 @@ bool work(){
     auto plan=hearing::plan(durations);if(plan.empty())return false;
     hearing::Store db;auto k=key(config.identity,config.duration);
     bool changed=false;
-    if(!database(db)||!db.prepare(k,sig,&changed)){message(L"Could not open local transcript storage.");return false;}
+    if(!database(db)||!db.prepare(k,sig,&changed)||!db.prepare_brain(k,brain::signature(brain_sha),config.brain_on!=0)){message(L"Could not open local transcript storage.");return false;}
     {
         std::lock_guard<std::mutex> g(lock);status.total=(unsigned)plan.size();
         if(changed){
@@ -167,7 +238,7 @@ bool work(){
         hearing::Preview result;
         // Finish publishing a committed chunk even if cancel is pressed
         // now; the next decode/transcribe will not begin.
-        if(!hearing::preview(prefix,plan,config.duration,result))return false;
+        if(!hearing::preview(prefix,plan,config.duration,result)||!db.brain_annotate(k,result))return false;
         std::lock_guard<std::mutex> g(lock);
         snapshot(active_preview,config.identity,config.duration,std::move(result));
         status.done=prefix.done;status.segments=active_preview.info.segments;status.dropped=active_preview.info.dropped;
@@ -208,6 +279,7 @@ bool work(){
             status.eta=fresh?(unsigned)std::min<double>(UINT32_MAX,measured/fresh*(target-i-1)):0;
         }
     }
+    if(brain_box&&!brain_phase(*brain_box,db,k,prefix,plan,publish))return false;
     message(prefix.done==plan.size()?L"Local transcript ready; no scenes were saved.":L"Episode ready. Continue when you want more.");
     return true;
 }
@@ -218,7 +290,7 @@ DWORD WINAPI restore_worker(void*){
     hearing::Preview result;bool ok=false;
     try{
         hearing::Store db;std::vector<hearing::Chunk> plan;hearing::Prefix prefix;
-        ok=database(db)&&db.saved(key(id,duration),duration,plan,prefix)&&hearing::preview(prefix,plan,duration,result);
+        ok=database(db)&&db.saved(key(id,duration),duration,plan,prefix)&&hearing::preview(prefix,plan,duration,result)&&db.brain_annotate(key(id,duration),result);
     }catch(...){}
     std::lock_guard<std::mutex> g(lock);
     if(generation==restore_generation){
@@ -237,7 +309,7 @@ DWORD WINAPI worker(void*){
 }
 }
 extern "C" int hearing_start(const HearingConfig*c){
-    if(!c||!c->identity[0]||!c->duration||!c->file_count||c->file_count>HEAR_MAX_FILES||c->existing_count>128||c->language>2||!c->threads||c->threads>128)return 0;
+    if(!c||!c->identity[0]||!c->duration||!c->file_count||c->file_count>HEAR_MAX_FILES||c->existing_count>128||c->language>2||!c->threads||c->threads>128||(c->brain_on&&!c->brain_model[0]))return 0;
     std::lock_guard<std::mutex> g(lock);if(status.running)return 0;
     if(thread){WaitForSingleObject(thread,INFINITE);CloseHandle(thread);thread=nullptr;}
     // Do not clear the old prefix during staging. Once prepare/load is
@@ -283,4 +355,27 @@ extern "C" int hearing_delete(const WCHAR*id,unsigned duration){
         if(duration==config.duration&&!wcscmp(id,config.identity))status={};
         return 1;
     }catch(...){return 0;}
+}
+
+extern "C" int hearing_brain_eval(const WCHAR*model,const WCHAR*fixture){
+    try{
+        cancel=false;pause=false;
+        std::wstring failure;OfflineSandbox box(failure,false,true);
+        if(!box.create())return 2;
+        Cleanup cleanup{box};
+        WCHAR exe[MAX_PATH];DWORD n=GetModuleFileNameW(nullptr,exe,MAX_PATH);
+        if(!n||n>=MAX_PATH)return 2;
+        uint64_t bytes=0;
+        if(!copy(fs::path(exe).parent_path()/L"MANTRA-Brain.exe",box.dir/L"MANTRA-Brain.exe",128ull<<20,bytes,nullptr)||
+           !copy(model,box.dir/L"brain.gguf",brain::max_model,bytes,nullptr)||
+           !copy(fixture,box.dir/L"brain_cases.txt",1ull<<20,bytes,nullptr))return 2;
+        if(run(box,L"MANTRA-Brain.exe --eval 6 0",true,true))return 2;
+        std::string answer;if(!read_small(box.dir/L"eval.txt",answer,brain::max_eval_report))return 2;
+        // The worker writes only its aggregate score; display it as well as print
+        // it because MANTRA is a GUI executable on Windows.
+        WCHAR wide[brain::max_eval_report+1]{};if(!MultiByteToWideChar(CP_UTF8,MB_ERR_INVALID_CHARS,answer.c_str(),-1,wide,(int)(brain::max_eval_report+1)))return 2;
+        if(AttachConsole(ATTACH_PARENT_PROCESS)){FILE*f=nullptr;freopen_s(&f,"CONOUT$","w",stdout);}
+        fprintf(stdout,"%s",answer.c_str());fflush(stdout);
+        MessageBoxW(nullptr,wide,L"MANTRA · Brain evaluation",MB_OK|MB_ICONINFORMATION);return 0;
+    }catch(...){return 2;}
 }

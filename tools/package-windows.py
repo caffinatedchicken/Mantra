@@ -20,11 +20,11 @@ def main(out):
     out.mkdir(parents=True,exist_ok=True)
     file=out/f'MANTRA-{version}-Windows-x64.zip'
     with zipfile.ZipFile(file,'w') as archive:
-        for name in ('MANTRA.exe','MantraShare.dll','share-source.zip','WebView2Loader.dll','ffmpeg.exe','MANTRA-Hearing.exe'):write(archive,name,(Path('build')/name).read_bytes())
+        for name in ('MANTRA.exe','MantraShare.dll','share-source.zip','WebView2Loader.dll','ffmpeg.exe','MANTRA-Hearing.exe','MANTRA-Brain.exe'):write(archive,name,(Path('build')/name).read_bytes())
         for source in sorted((Path('build')/'ffmpeg-source').iterdir()):
             write(archive,'ffmpeg-source/'+source.name,source.read_bytes())
         for name in names:
-            if name in ('LICENSE','START-HER.txt') or (name.startswith(('assets/sources/','third_party/')) and any(tok in Path(name).name for tok in ('LICENSE','NOTICE','UPSTREAM','COPYING'))):
+            if name in ('LICENSE','START-HER.txt','tests/brain_cases.txt') or (name.startswith(('assets/sources/','third_party/')) and any(tok in Path(name).name for tok in ('LICENSE','NOTICE','UPSTREAM','COPYING'))):
                 write(archive,name,Path(name).read_bytes())
         write(archive,'source.zip',src.getvalue())
     with zipfile.ZipFile(file) as archive:assert archive.testzip() is None

@@ -772,6 +772,51 @@ def check_book(owner,scene):
                 assert send(get_item(review,6537),0x18b,0,0)>=count-1
                 send(review,16,0,0);send(panel,16,0,0)
                 print("PASS Story Engine episodes, partial reopen after process restart, accept, different thread resume")
+            # Brain: use the same stored transcript, no new speech chunks.
+            brain_worker=exe.parent/"MANTRA-Brain.exe";brain_real=brain_worker.with_suffix(".real")
+            brain_stub=Path("build/brain-stub.exe").resolve()
+            brain_model=Path(folder)/"brain-fixture.gguf"
+            import struct
+            brain_model.write_bytes(b"GGUF"+struct.pack("<IQQ",3,1,1)+bytes(104))
+            brain_worker.rename(brain_real)
+            try:
+                shutil.copyfile(brain_stub,brain_worker)
+                with player() as brain_host:
+                    panel=open_panel(brain_host);load(episode_book);until(playing)
+                    send(panel,273,6103,0);review=open_sensor()
+                    until(lambda:"4 of 4 chunks" in scene_text(review,6565))
+                    visible=send(get_item(review,6537),0x18b,0,0)
+                    assert visible>0
+                    post(review,273,6545,0)
+                    cfg=until(lambda:find("#32770","MANTRA · Local transcription"))
+                    post(get_item(cfg,6566),0xf5,0,0)
+                    post(cfg,273,6568,0)
+                    picker=until(lambda:find("#32770","Choose local language model"))
+                    until(lambda:get_item(picker,2881));story_edit(picker,2881,brain_model);post(picker,273,1,0)
+                    until(lambda:not find("#32770","Choose local language model"))
+                    post(cfg,273,1,0);until(lambda:not find("#32770","MANTRA · Local transcription"))
+                    deadline=time.monotonic()+90
+                    while "Local transcript ready" not in scene_text(review,6549) and time.monotonic()<deadline: time.sleep(.1)
+                    assert "Local transcript ready" in scene_text(review,6549),scene_text(review,6549)
+                    until(lambda:"hidden" in scene_text(review,6569))
+                    assert send(get_item(review,6537),0x18b,0,0)==0
+                    assert send(get_item(review,6503),0x18b,0,0)==1
+                    post(get_item(review,6569),0xf5,0,0)
+                    until(lambda:send(get_item(review,6537),0x18b,0,0)==visible)
+                    send(review,273,6538,0)
+                    assert send(get_item(review,6503),0x18b,0,0)==2
+                    send(review,16,0,0);send(panel,16,0,0)
+                with player() as brain_host:
+                    panel=open_panel(brain_host);load(episode_book);until(playing)
+                    send(panel,273,6103,0);review=open_sensor()
+                    until(lambda:"hidden" in scene_text(review,6569) and "4 of 4 chunks" in scene_text(review,6565))
+                    assert send(get_item(review,6537),0x18b,0,0)==0
+                    assert send(get_item(review,6503),0x18b,0,0)==2
+                    send(review,16,0,0);send(panel,16,0,0)
+                print("PASS brain sandbox token, veto and hidden override, no auto-accept, cache after restart")
+            finally:
+                brain_worker.unlink(missing_ok=True);brain_real.rename(brain_worker)
+
         finally:
             worker.unlink(missing_ok=True);real.rename(worker)
 

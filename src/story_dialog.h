@@ -218,7 +218,7 @@ static INT_PTR CALLBACK story_dialog(HWND h,UINT msg,WPARAM wp,LPARAM lp){
         SetDlgItemInt(h,6540,85,FALSE);SendDlgItemMessageW(h,6540,EM_SETLIMITTEXT,3,0);
         const WCHAR *episodes[]={L"30 min",L"1 hour",L"Rest of book"};
         chant_choices(h,6563,episodes,3);SendDlgItemMessageW(h,6563,CB_SETCURSEL,book_choice(L"HearingEpisode",3,0),0);
-        hearing_seen=0;st_sensor_list(h);st_hear_poll();SetTimer(h,1,100,NULL);
+        hearing_seen=0;st_brain_show=0;st_sensor_list(h);st_hear_poll();SetTimer(h,1,100,NULL);
         return TRUE;
     }
     if(msg==WM_DESTROY){KillTimer(h,1);story_window=NULL;st_sensor_stop(0);return TRUE;}
@@ -238,7 +238,7 @@ static INT_PTR CALLBACK story_dialog(HWND h,UINT msg,WPARAM wp,LPARAM lp){
     int row=(int)SendDlgItemMessageW(h,6503,LB_GETCURSEL,0,0);
     int id=LOWORD(wp);
     if((id>=6545 && id<=6548)||id==6562){st_hear_action(h,id);return TRUE;}
-    if(id>=6536 && id<=6544 && id!=6540 && id!=6542){st_sensor_action(h,id);return TRUE;}
+    if(id==6569||(id>=6536 && id<=6544 && id!=6540 && id!=6542)){st_sensor_action(h,id);return TRUE;}
     StoryTags tags={st_sel(h,6508),st_sel(h,6509),st_slider(h,6511,6531,-1),st_sel(h,6510)};
     switch(id){
     case 6501:
